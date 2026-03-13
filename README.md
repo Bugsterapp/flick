@@ -17,7 +17,8 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 |-------|-----------|
 | Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS |
 | Backend | Python 3.12, FastAPI, SQLAlchemy (async) |
-| Database | PostgreSQL 16 |
+| Database | Supabase Postgres |
+| Auth | Supabase Auth |
 | AI | Anthropic Claude API |
 | Infrastructure | Docker Compose |
 
@@ -26,6 +27,7 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 ### Prerequisites
 
 - Docker and Docker Compose
+- A Supabase project
 - An Anthropic API key (for AI analysis)
 - A PostHog account with session recordings enabled
 
@@ -38,6 +40,12 @@ cd ux-monitor
 Create a `.env` file in the project root (or set environment variables in `docker-compose.yml`):
 
 ```env
+DATABASE_URL=postgresql+asyncpg://postgres:[YOUR_DB_PASSWORD]@db.[YOUR_PROJECT_REF].supabase.co:5432/postgres
+SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
+SUPABASE_ANON_KEY=eyJ...
+SUPABASE_SERVICE_ROLE_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
 ANTHROPIC_API_KEY=sk-ant-...
 ```
 
@@ -53,12 +61,12 @@ This starts three services:
 |---------|-----|-------------|
 | Frontend | http://localhost:3000 | Next.js web app |
 | Backend | http://localhost:8000 | FastAPI REST API |
-| Postgres | localhost:5432 | Database |
+| Supabase | Hosted | Database + Auth |
 
 ### 3. Create an account
 
 1. Open http://localhost:3000
-2. Click **Sign Up** and create an account
+2. Click **Sign Up** and create an account with Supabase Auth
 3. You'll be redirected to the dashboard
 
 ### 4. Connect PostHog
@@ -142,8 +150,7 @@ ux-monitor/
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/auth/signup` | Create account |
-| POST | `/api/auth/login` | Login (returns JWT) |
+| GET | `/api/auth/me` | Return current Supabase user |
 | GET | `/api/projects` | List projects |
 | POST | `/api/projects` | Create project |
 | GET | `/api/projects/{id}/issues` | List issues (with filters) |
@@ -163,15 +170,19 @@ ux-monitor/
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | (set in docker-compose) | PostgreSQL connection string |
-| `JWT_SECRET` | `change-me-in-production` | Secret for JWT signing |
+| `DATABASE_URL` | — | Supabase Postgres connection string |
+| `SUPABASE_URL` | — | Supabase project URL |
+| `SUPABASE_ANON_KEY` | — | Used to validate bearer tokens |
+| `SUPABASE_SERVICE_ROLE_KEY` | — | Reserved for privileged backend operations |
 | `ANTHROPIC_API_KEY` | — | Required for AI analysis |
 
 ### Frontend
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL (privileged operations) |
+| `NEXT_PUBLIC_SUPABASE_URL` | — | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | — | Supabase public client key |
 
 ## Development
 
@@ -191,10 +202,33 @@ npm install
 npm run dev
 ```
 
-**Database:**
+**Database (optional local fallback):**
 ```bash
-docker compose up postgres
+docker compose --profile local-db up postgres
 ```
+
+### Supabase schema setup
+
+Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using the Supabase SQL editor or CLI before first run.
+
+### Debugging with breakpoints (Python)
+
+When the backend runs via `docker compose up`, it has no TTY, so `breakpoint()` or `pdb.set_trace()` won't give you an interactive console. To debug with breakpoints:
+
+**Terminal 1 — rest of the app (frontend + optional local postgres):**
+```bash
+chmod +x scripts/run-rest.sh scripts/debug-backend.sh   # once
+./scripts/run-rest.sh
+```
+This starts frontend (and local Postgres if enabled in scripts). You get the UI at http://localhost:3000; the API will be available once you start the backend in Terminal 2.
+
+**Terminal 2 — backend with TTY (so breakpoints work):**
+```bash
+./scripts/debug-backend.sh
+```
+Backend runs at http://localhost:8000. Use `breakpoint()` in your code; when it hits, you get a pdb prompt in this terminal.
+
+To start only local postgres (no frontend): `docker compose --profile local-db up -d postgres`. To run the backend command by hand: `docker compose stop backend && docker compose run --rm -it --service-ports backend uvicorn app.main:app --host 0.0.0.0 --port 8000`.
 
 ## Issue Types Detected
 

@@ -1,7 +1,15 @@
-from app.models.user import User
 from app.models.project import Project
+from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.models.integration import Integration
+from app.models.integration_credential import IntegrationCredential
 from app.models.analysis_run import AnalysisRun
 
-__all__ = ["User", "Project", "Issue", "Integration", "AnalysisRun"]
+__all__ = [
+    "Project",
+    "ProjectCredential",
+    "Issue",
+    "Integration",
+    "IntegrationCredential",
+    "AnalysisRun",
+]

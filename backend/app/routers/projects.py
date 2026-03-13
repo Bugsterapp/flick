@@ -1,5 +1,5 @@
 import uuid
-from typing import List, Optional
+from typing import List
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import httpx
 
 from app.database import get_db
-from app.models.user import User
 from app.models.project import Project
-from app.auth import get_current_user
+from app.models.project_credential import ProjectCredential
+from app.auth import AuthUser, get_current_user
 from app.services.posthog_client import PostHogClient
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -34,12 +34,8 @@ class ProjectResponse(BaseModel):
         from_attributes = True
 
 
-class ProjectDetail(ProjectResponse):
-    posthog_api_key: str
-
-
 @router.get("/", response_model=List[ProjectResponse])
-async def list_projects(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_projects(user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Project).where(Project.user_id == user.id).order_by(Project.created_at.desc()))
     projects = result.scalars().all()
     return [
@@ -51,8 +47,8 @@ async def list_projects(user: User = Depends(get_current_user), db: AsyncSession
     ]
 
 
-@router.post("/", response_model=ProjectDetail)
-async def create_project(req: ProjectCreate, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+@router.post("/", response_model=ProjectResponse)
+async def create_project(req: ProjectCreate, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     client = PostHogClient(
         api_key=req.posthog_api_key,
         host=req.posthog_host.rstrip("/"),
@@ -83,23 +79,29 @@ async def create_project(req: ProjectCreate, user: User = Depends(get_current_us
     project = Project(
         user_id=user.id,
         name=req.name,
-        posthog_api_key=req.posthog_api_key,
         posthog_host=req.posthog_host.rstrip("/"),
         posthog_project_id=req.posthog_project_id,
     )
     db.add(project)
+    await db.flush()
+
+    credentials = ProjectCredential(
+        project_id=project.id,
+        posthog_api_key=req.posthog_api_key,
+    )
+    db.add(credentials)
     await db.commit()
     await db.refresh(project)
 
-    return ProjectDetail(
-        id=str(project.id), name=project.name, posthog_api_key=project.posthog_api_key,
+    return ProjectResponse(
+        id=str(project.id), name=project.name,
         posthog_host=project.posthog_host, posthog_project_id=project.posthog_project_id,
         created_at=project.created_at.isoformat()
     )
 
 
-@router.get("/{project_id}", response_model=ProjectDetail)
-async def get_project(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+@router.get("/{project_id}", response_model=ProjectResponse)
+async def get_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
     )
@@ -107,15 +109,15 @@ async def get_project(project_id: str, user: User = Depends(get_current_user), d
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
-    return ProjectDetail(
-        id=str(project.id), name=project.name, posthog_api_key=project.posthog_api_key,
+    return ProjectResponse(
+        id=str(project.id), name=project.name,
         posthog_host=project.posthog_host, posthog_project_id=project.posthog_project_id,
         created_at=project.created_at.isoformat()
     )
 
 
 @router.delete("/{project_id}")
-async def delete_project(project_id: str, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def delete_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
     )

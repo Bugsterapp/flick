@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@/lib/api";
-import { setToken } from "@/lib/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Activity, Loader2 } from "lucide-react";
 
 export default function SignupPage() {
@@ -12,19 +11,35 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setNotice("");
     if (password.length < 6) {
       setError("Password must be at least 6 characters");
       return;
     }
     setLoading(true);
     try {
-      const data = await auth.signup(email, password);
-      setToken(data.access_token);
+      const supabase = getSupabaseBrowserClient();
+      const { data, error: signupError } = await supabase.auth.signUp({
+        email,
+        password,
+      });
+      if (signupError) {
+        throw signupError;
+      }
+
+      if (!data.session) {
+        setNotice(
+          "Account created. Check your email to confirm your address, then sign in."
+        );
+        return;
+      }
+
       router.push("/dashboard");
     } catch (err: any) {
       setError(err.message || "Signup failed");
@@ -48,6 +63,11 @@ export default function SignupPage() {
           {error && (
             <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
               {error}
+            </div>
+          )}
+          {notice && (
+            <div className="text-sm text-green-700 bg-green-50 px-3 py-2 rounded-lg">
+              {notice}
             </div>
           )}
 

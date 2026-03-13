@@ -1,18 +1,28 @@
 "use client";
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
+"use client";
+
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+export async function isAuthenticated(): Promise<boolean> {
+  const supabase = getSupabaseBrowserClient();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    return false;
+  }
+  return !!data.session;
 }
 
-export function setToken(token: string) {
-  localStorage.setItem("token", token);
+export async function getAccessToken(): Promise<string | null> {
+  const supabase = getSupabaseBrowserClient();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) {
+    return null;
+  }
+  return data.session?.access_token || null;
 }
 
-export function clearToken() {
-  localStorage.removeItem("token");
-}
-
-export function isAuthenticated(): boolean {
-  return !!getToken();
+export async function signOut(): Promise<void> {
+  const supabase = getSupabaseBrowserClient();
+  await supabase.auth.signOut();
 }

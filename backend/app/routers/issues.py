@@ -7,10 +7,9 @@ from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.user import User
 from app.models.project import Project
 from app.models.issue import Issue
-from app.auth import get_current_user
+from app.auth import AuthUser, get_current_user
 
 router = APIRouter(prefix="/api/projects/{project_id}/issues", tags=["issues"])
 
@@ -48,7 +47,7 @@ class IssueUpdateRequest(BaseModel):
     linear_issue_id: Optional[str] = None
 
 
-async def _verify_project(project_id: str, user: User, db: AsyncSession) -> Project:
+async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
     result = await db.execute(
         select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
     )
@@ -66,7 +65,7 @@ async def list_issues(
     status: Optional[str] = Query(None),
     limit: int = Query(50, le=200),
     offset: int = Query(0),
-    user: User = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -99,7 +98,7 @@ async def list_issues(
 @router.get("/stats", response_model=IssueStatsResponse)
 async def get_issue_stats(
     project_id: str,
-    user: User = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -122,7 +121,7 @@ async def get_issue_stats(
 @router.get("/{issue_id}", response_model=IssueResponse)
 async def get_issue(
     project_id: str, issue_id: str,
-    user: User = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -147,7 +146,7 @@ async def get_issue(
 @router.patch("/{issue_id}", response_model=IssueResponse)
 async def update_issue(
     project_id: str, issue_id: str, req: IssueUpdateRequest,
-    user: User = Depends(get_current_user),
+    user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
