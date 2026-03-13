@@ -26,6 +26,7 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 ### Prerequisites
 
 - Docker and Docker Compose
+- Bun 1.x (for local frontend development without Docker)
 - An Anthropic API key (for AI analysis)
 - A PostHog account with session recordings enabled
 
@@ -166,6 +167,7 @@ ux-monitor/
 | `DATABASE_URL` | (set in docker-compose) | PostgreSQL connection string |
 | `JWT_SECRET` | `change-me-in-production` | Secret for JWT signing |
 | `ANTHROPIC_API_KEY` | — | Required for AI analysis |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://frontend:3000` | Comma-separated frontend origins allowed to call the API |
 
 ### Frontend
 
@@ -187,14 +189,25 @@ uvicorn app.main:app --reload --port 8000
 **Frontend:**
 ```bash
 cd frontend
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 **Database:**
 ```bash
 docker compose up postgres
 ```
+
+## Deploy frontend to Vercel (Bun runtime)
+
+1. Set the Vercel project **Root Directory** to `frontend`.
+2. Keep Bun runtime enabled via `frontend/vercel.json` (`bunVersion: "1.x"`).
+3. Set frontend env var in Vercel:
+   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>`
+4. Configure backend CORS in the backend deployment:
+   - `CORS_ALLOW_ORIGINS=https://<your-vercel-domain>,https://<your-preview-domain>`
+
+If your backend is deployed separately, make sure both `NEXT_PUBLIC_API_URL` and `CORS_ALLOW_ORIGINS` are updated together whenever the frontend domain changes.
 
 ## Issue Types Detected
 
