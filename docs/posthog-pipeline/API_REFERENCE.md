@@ -6,28 +6,40 @@ import httpx
 
 headers = {"Authorization": f"Bearer {POSTHOG_API_KEY}"}
 ```
-Key scope required: `session_recording:read`, `sharing_configuration:read/write`, `query:read`
+
+Minimum scopes for this pipeline:
+- `session_recording:read` (list/get recordings + snapshots)
+- `sharing_configuration:read` and `sharing_configuration:write` (if enabling share links)
+- `query:read` (HogQL query endpoint)
 
 ## Base URLs
-- US Cloud: `https://us.posthog.com`
-- EU Cloud: `https://eu.posthog.com`
+- US Cloud (private API): `https://us.posthog.com`
+- EU Cloud (private API): `https://eu.posthog.com`
 
-## Rate Limits
-- Analytics endpoints (recordings, queries): **240/min**, **1,200/hr**
-- CRUD endpoints: 480/min, 4,800/hr
-- At ~5 API calls per session, you can process ~48 sessions/minute
+## Rate Limits (Important for Throughput Planning)
+- Analytics endpoints (includes session recordings): **240/min**, **1,200/hr**
+- Query endpoint (`/query/`): **2,400/hr** (+ query concurrency limits)
+- Other private CRUD endpoints: **480/min**, **4,800/hr**
+
+At ~5 API calls/session, replay ingestion is typically constrained by analytics endpoint limits (~48 sessions/min) and possibly by `/query/` cadence.
 
 ---
 
 ## Endpoints
 
-### 1. List Session Recordings
+### 1. List Session Recordings (Phase 0 discovery)
 ```
-GET /api/environments/{env_id}/session_recordings/
+GET /api/environments/{environment_id}/session_recordings/
 ```
-Query params: `limit` (max 100), `offset`, `date_from`, `date_to` (ISO 8601)
+Alternative path style:
+```
+GET /api/projects/{project_id}/session_recordings/
+```
+Official query params: `limit` (max 100), `offset`
 
-Response model:
+Note: `date_from` / `date_to` are not documented for this endpoint. Filter by `start_time` / `end_time` client-side after retrieval.
+
+Response model (subset used by pipeline):
 ```python
 from pydantic import BaseModel
 from typing import Optional
@@ -36,18 +48,18 @@ from typing import Optional
 class Person(BaseModel):
     id: int
     name: str
-    distinct_ids: str
+    distinct_ids: str | list[str]
     uuid: str
 
 
 class SessionRecording(BaseModel):
-    id: str                    # session_id, use for all subsequent calls
+    id: str                    # session_id used in downstream calls
     distinct_id: str
     recording_duration: float  # seconds
     active_seconds: float
     inactive_seconds: float
     start_time: str            # ISO 8601
-    end_time: Optional[str]    # None if ongoing
+    end_time: Optional[str]
     click_count: int
     keypress_count: int
     mouse_activity_count: int
@@ -55,28 +67,28 @@ class SessionRecording(BaseModel):
     console_warn_count: int
     console_error_count: int
     start_url: str
-    activity_score: float      # 0-1, higher = more interaction
-    snapshot_source: str       # "web" | "mobile"
-    ongoing: bool              # True = still recording, skip these
+    activity_score: float      # 0-1
+    snapshot_source: str       # e.g. "web", "mobile"
+    ongoing: bool              # skip if True
     person: Person
 
 
 class RecordingsListResponse(BaseModel):
     count: int
-    next: Optional[str]        # pagination URL
+    next: Optional[str]
     previous: Optional[str]
     results: list[SessionRecording]
 ```
 
 ### 2. Get Single Recording
 ```
-GET /api/environments/{env_id}/session_recordings/{session_id}/
+GET /api/environments/{environment_id}/session_recordings/{session_id}/
 ```
-Returns: single `SessionRecording` object.
+Returns one `SessionRecording`.
 
 ### 3. Get Snapshot Sources (Phase 1, Step 1)
 ```
-GET /api/environments/{env_id}/session_recordings/{session_id}/snapshots?blob_v2=true
+GET /api/environments/{environment_id}/session_recordings/{session_id}/snapshots?blob_v2=true
 ```
 Response:
 ```python
@@ -84,22 +96,25 @@ class BlobSource(BaseModel):
     source: str            # "blob_v2"
     start_timestamp: str   # ISO 8601
     end_timestamp: str
-    blob_key: str          # "0", "1", "2", etc.
+    blob_key: str          # "0", "1", ...
 
 
 class SnapshotSourcesResponse(BaseModel):
     sources: list[BlobSource]
 ```
-**NOT idempotent** — sources list can change second to second.
+
+This sources-list response can change while recording is still in progress, so process only recordings older than 24h for immutable exports.
 
 ### 4. Fetch Blob Data (Phase 1, Step 2)
 ```
-GET /api/environments/{env_id}/session_recordings/{session_id}/snapshots?source=blob_v2&blob_key={key}&decompress=false
+GET /api/environments/{environment_id}/session_recordings/{session_id}/snapshots?source=blob_v2&blob_key={key}&decompress=false
 ```
-Batch multiple: `?source=blob_v2&start_blob_key={first}&end_blob_key={last}`
-- Max 20 keys per request (recommend 10 to avoid timeouts)
-- `decompress=false` → returns Snappy-compressed binary (much faster)
-- `decompress=true` (default) → returns JSONL text
+Batch multiple:
+`?source=blob_v2&start_blob_key={first}&end_blob_key={last}`
+
+- Max 20 keys per request (recommend <=10 to reduce timeout risk)
+- `decompress=false` -> Snappy-compressed binary (faster transport)
+- `decompress=true` (default) -> JSONL text
 
 Example fetch:
 ```python
@@ -109,13 +124,13 @@ import orjson
 
 async def fetch_blob(
     client: httpx.AsyncClient,
-    env_id: str,
+    environment_id: str,
     session_id: str,
     blob_key: str,
 ) -> list[tuple[str, dict]]:
-    """Fetch and parse a single blob. Returns list of (window_id, event) tuples."""
+    """Fetch and parse a single blob into (window_id, rrweb_event)."""
     url = (
-        f"{POSTHOG_HOST}/api/environments/{env_id}"
+        f"{POSTHOG_HOST}/api/environments/{environment_id}"
         f"/session_recordings/{session_id}/snapshots"
     )
     params = {
@@ -126,54 +141,61 @@ async def fetch_blob(
     resp = await client.get(url, params=params)
     resp.raise_for_status()
 
-    # Snappy decompress
     decompressed = snappy.decompress(resp.content)
 
-    # Parse JSONL
     events = []
     for line in decompressed.split(b"\n"):
         if not line.strip():
             continue
-        parsed = orjson.loads(line)  # [window_id, rrweb_event]
-        events.append((parsed[0], parsed[1]))
+        window_id, rrweb_event = orjson.loads(line)  # [windowId, event]
+        events.append((window_id, rrweb_event))
     return events
 ```
 
-### 5. Sharing API (for replay deep-links)
+### 5. Sharing API (for replay links)
 Get sharing config:
 ```
-GET /api/environments/{env_id}/session_recordings/{session_id}/sharing/
+GET /api/environments/{environment_id}/session_recordings/{session_id}/sharing/
 ```
-Enable sharing:
+Other documented sharing endpoints:
 ```
-PATCH /api/environments/{env_id}/session_recordings/{session_id}/sharing/
+POST   /api/environments/{environment_id}/session_recordings/{session_id}/sharing/passwords/
+DELETE /api/environments/{environment_id}/session_recordings/{session_id}/sharing/passwords/{password_id}/
+POST   /api/environments/{environment_id}/session_recordings/{session_id}/sharing/refresh/
+```
+Enable sharing (documented in PostHog sharing guide):
+```
+PATCH /api/projects/{project_id}/session_recordings/{session_id}/sharing/
 Body: { "enabled": true }
-→ Response: { "access_token": "string", "enabled": true, ... }
 ```
-Embed URL: `https://app.posthog.com/embedded/{access_token}`
-Deep link: `https://us.posthog.com/project/{project_id}/replay/{session_id}?t={seconds}`
 
-### 6. Events API (HogQL) — Complementary Data
+Embed URL pattern: `{POSTHOG_HOST}/embedded/{access_token}`
+Replay deep-link pattern: `{POSTHOG_HOST}/project/{project_id}/replay/{session_id}?t={seconds}`
+
+### 6. Events API (HogQL) - complementary metadata
 ```
-POST /api/environments/{env_id}/query/
+POST /api/projects/{project_id}/query/
 ```
 Body:
 ```python
 payload = {
-    "kind": "HogQLQuery",
-    "query": (
-        f"SELECT * FROM events "
-        f"WHERE $session_id = '{session_id}' "
-        f"AND event IN ('$exception', '$pageview', '$pageleave') "
-        f"ORDER BY timestamp"
-    ),
+    "query": {
+        "kind": "HogQLQuery",
+        "query": (
+            "SELECT timestamp, event, distinct_id, properties "
+            "FROM events "
+            f"WHERE properties.$session_id = '{session_id}' "
+            "AND event IN ('$exception', '$pageview', '$pageleave') "
+            "ORDER BY timestamp"
+        ),
+    },
+    "name": "replay_session_events",
 }
-resp = await client.post(f"{POSTHOG_HOST}/api/environments/{env_id}/query/", json=payload)
-```
-Returns structured event data with properties, timestamps, person info.
 
-### 7. Error Tracking (cross-reference)
+resp = await client.post(
+    f"{POSTHOG_HOST}/api/projects/{project_id}/query/",
+    json=payload,
+)
+resp.raise_for_status()
 ```
-GET /api/environments/{env_id}/error_tracking/issues/
-```
-Use to check if a detected bug already exists as a tracked error. Avoid duplicate noise.
+Returns structured rows under `results` (plus query metadata).
