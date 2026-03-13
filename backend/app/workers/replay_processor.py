@@ -2,6 +2,7 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime
+from typing import Optional
 
 from sqlalchemy import select
 
@@ -13,6 +14,10 @@ from app.models.integration import Integration
 from app.services.posthog_client import PostHogClient
 from app.services.analyzer import SessionAnalyzer
 from app.services.slack_client import SlackClient
+from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+from src.posthog_pipeline.client.types import SessionRecordingMetadata
+from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
+from src.posthog_pipeline.ingestion.session_discovery import build_manual_ui_context, discover_sessions
 
 logger = logging.getLogger(__name__)
 
@@ -41,18 +46,20 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
+            retrieval_client = PipelinePostHogClient(
+                api_key=project.posthog_api_key,
+                host=project.posthog_host,
+                project_id=project.posthog_project_id,
+            )
             analyzer = SessionAnalyzer()
 
-            # Fetch recordings with frustration signals
-            logger.info(f"Fetching {session_count} recordings with frustration signals...")
-            recordings = await posthog.list_recordings_with_frustration(
-                limit=session_count, date_from="-7d"
+            # Phase 0 discovery (manual UI trigger mode).
+            logger.info(f"Discovering up to {session_count} completed recordings...")
+            discovery_context = build_manual_ui_context(
+                session_limit=session_count,
+                date_from="-7d",
             )
-
-            if not recordings:
-                # Fallback: get recent recordings even without explicit frustration signals
-                logger.info("No recordings with frustration signals, fetching recent recordings...")
-                recordings = await posthog.list_recordings(limit=session_count, date_from="-7d")
+            recordings = await discover_sessions(retrieval_client, discovery_context)
 
             run.sessions_total = len(recordings)
             await db.commit()
@@ -64,7 +71,17 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
             for i in range(0, len(recordings), batch_size):
                 batch = recordings[i:i + batch_size]
 
-                tasks = [_process_single_recording(posthog, analyzer, rec, project, db) for rec in batch]
+                tasks = [
+                    _process_single_recording(
+                        posthog_sharing_client=posthog,
+                        retrieval_client=retrieval_client,
+                        analyzer=analyzer,
+                        recording=rec,
+                        project=project,
+                        db=db,
+                    )
+                    for rec in batch
+                ]
                 results = await asyncio.gather(*tasks, return_exceptions=True)
 
                 for result in results:
@@ -157,25 +174,23 @@ async def _send_slack_notifications(
 
 
 async def _process_single_recording(
-    posthog: PostHogClient,
+    posthog_sharing_client: PostHogClient,
+    retrieval_client: PipelinePostHogClient,
     analyzer: SessionAnalyzer,
-    recording: dict,
+    recording: SessionRecordingMetadata,
     project: Project,
     db,
 ) -> list:
-    """Process a single recording: get details, analyze, save issues."""
-    session_id = recording.get("id", "")
+    """Process a single recording: ingest events, analyze, save issues."""
+    session_id = recording.id
     logger.info(f"Processing session: {session_id}")
 
     try:
-        # Get detailed recording data
-        recording_detail = await posthog.get_recording(session_id)
-
-        # Extract events from the recording detail
-        events = recording_detail.get("snapshot_data", {}).get("events", [])
-        if not events:
-            # Try getting events from the top-level
-            events = recording_detail.get("events", [])
+        ingestion_result = await ingest_session_for_analysis(
+            client=retrieval_client,
+            recording=recording,
+        )
+        events = ingestion_result.analyzer_events
 
         if not events:
             logger.info(f"No events found for session {session_id}, skipping")
@@ -183,19 +198,24 @@ async def _process_single_recording(
 
         # Enable sharing to get embed URL
         try:
-            embed_token = await posthog.enable_sharing(session_id)
-            embed_url = posthog.get_embed_url(embed_token) if embed_token else None
+            embed_token = await posthog_sharing_client.enable_sharing(session_id)
+            embed_url = posthog_sharing_client.get_embed_url(embed_token) if embed_token else None
         except Exception as e:
             logger.warning(f"Could not enable sharing for {session_id}: {e}")
             embed_token = None
             embed_url = None
 
         # AI Analysis
-        detected_issues = await analyzer.analyze_session(session_id, recording_detail, events)
+        detected_issues = await analyzer.analyze_session(
+            session_id=session_id,
+            recording_data=recording.model_dump(mode="json"),
+            events=events,
+        )
 
         # Save issues to DB
         saved_issues = []
         for issue_data in detected_issues:
+            person_label = _person_display(recording)
             issue = Issue(
                 project_id=project.id,
                 session_id=session_id,
@@ -209,16 +229,20 @@ async def _process_single_recording(
                     "raw_analysis": issue_data.get("technical_details", ""),
                     "console_errors": analyzer.extract_console_errors(events),
                     "network_failures": analyzer.extract_network_failures(events),
+                    "blob_events_count": ingestion_result.blob_events_count,
                 },
                 replay_url=embed_url,
                 replay_embed_token=embed_token,
                 session_metadata={
-                    "duration": recording_detail.get("recording_duration", 0),
-                    "start_time": recording.get("start_time"),
-                    "end_time": recording.get("end_time"),
-                    "click_count": recording.get("click_count", 0),
-                    "keypress_count": recording.get("keypress_count", 0),
-                    "person": recording.get("person", {}).get("name") or recording.get("person", {}).get("distinct_ids", [None])[0] if recording.get("person") else None,
+                    "duration": recording.recording_duration,
+                    "start_time": recording.start_time,
+                    "end_time": recording.end_time,
+                    "click_count": recording.click_count,
+                    "keypress_count": recording.keypress_count,
+                    "person": person_label,
+                    "console_error_count": recording.console_error_count,
+                    "start_url": recording.start_url,
+                    "activity_score": recording.activity_score,
                 },
             )
             db.add(issue)
@@ -231,3 +255,17 @@ async def _process_single_recording(
     except Exception as e:
         logger.error(f"Error processing session {session_id}: {e}")
         return []
+
+
+def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
+    person = recording.person
+    if person is None:
+        return None
+    if person.name:
+        return person.name
+    distinct_ids = person.distinct_ids
+    if isinstance(distinct_ids, list) and distinct_ids:
+        return str(distinct_ids[0])
+    if isinstance(distinct_ids, str):
+        return distinct_ids
+    return None
