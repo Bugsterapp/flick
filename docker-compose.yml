@@ -43,7 +43,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
-    command: node node_modules/next/dist/bin/next dev
+    command: bun run dev
 
 volumes:
   pgdata:
