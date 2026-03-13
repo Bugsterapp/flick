@@ -1,0 +1,3 @@
+Goal: Automatically find bugs in web applications by analyzing PostHog Session Replay data — without anyone having to watch a single replay.
+PostHog records user sessions as DOM snapshots (via rrweb), not video. This project pulls those snapshots through an API, parses the raw DOM state, network requests, navigation events, and console logs, and runs heuristic detectors that flag things like "undefined" rendered in the UI, redirect loops, oversized API payloads, or broken images. Each finding gets deduplicated across sessions, escalated by frequency, and surfaced as an actionable issue with a direct link to the exact moment in the replay where the bug occurred.
+In short: turn passive session recordings into an automated QA engineer that never sleeps.

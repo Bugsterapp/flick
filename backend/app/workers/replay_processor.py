@@ -65,6 +65,11 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
+            retrieval_client = PipelinePostHogClient(
+                api_key=project.posthog_api_key,
+                host=project.posthog_host,
+                project_id=project.posthog_project_id,
+            )
             analyzer = SessionAnalyzer()
 
             # Phase 0 discovery (manual UI trigger mode).

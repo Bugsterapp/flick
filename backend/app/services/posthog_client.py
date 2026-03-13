@@ -1,6 +1,8 @@
 import httpx
 from typing import Optional
 
+from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+
 
 class PostHogClient:
     def __init__(self, api_key: str, host: str, project_id: str):
@@ -13,17 +15,15 @@ class PostHogClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+        self.pipeline_client = PipelinePostHogClient(
+            api_key=api_key,
+            host=host,
+            project_id=project_id,
+        )
 
     async def test_connection(self) -> dict:
         """Test if the API key and project ID are valid."""
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(
-                f"{self.base_url}/session_recordings/",
-                headers=self.headers,
-                params={"limit": 1},
-            )
-            resp.raise_for_status()
-            return resp.json()
+        return await self.pipeline_client.test_connection()
 
     async def list_recordings(
         self,
@@ -31,91 +31,55 @@ class PostHogClient:
         date_from: str = "-7d",
         events_filter: Optional[list] = None,
     ) -> list:
-        """List session recordings with optional event filters."""
-        params = {"limit": limit, "date_from": date_from}
+        """
+        List session recordings.
 
-        async with httpx.AsyncClient(timeout=30) as client:
-            if events_filter:
-                # Some PostHog deployments accept POST bodies for event-filtered recording queries.
-                # If unsupported, we fall back to standard listing.
-                body = {"events": events_filter}
-                resp = await client.post(
-                    f"{self.base_url}/session_recordings/",
-                    headers=self.headers,
-                    params=params,
-                    json=body,
-                )
-                if resp.status_code in (400, 404, 405):
-                    resp = await client.get(
-                        f"{self.base_url}/session_recordings/",
-                        headers=self.headers,
-                        params=params,
-                    )
-            else:
-                resp = await client.get(
-                    f"{self.base_url}/session_recordings/",
-                    headers=self.headers,
-                    params=params,
-                )
-            resp.raise_for_status()
-            data = resp.json()
-            return data.get("results", [])
+        `events_filter` is accepted for backward compatibility but ignored; filtering
+        now happens in the pipeline discovery layer.
+        """
+        _ = events_filter
+        page = await self.pipeline_client.list_recordings(
+            limit=limit,
+            offset=0,
+            date_from=date_from,
+        )
+        return [recording.model_dump(mode="json") for recording in page.results]
 
     async def list_recordings_with_frustration(self, limit: int = 25, date_from: str = "-7d") -> list:
-        """List recordings that have frustration signals (rage clicks, dead clicks, exceptions)."""
-        events_filter = [
-            {"id": "$rageclick", "type": "events"},
-            {"id": "$dead_click", "type": "events"},
-            {"id": "$exception", "type": "events"},
-        ]
+        """
+        Backward-compatible shim.
+
+        Historically this used API-side event filters; now discovery controls
+        selection strategy, so this returns the same as `list_recordings`.
+        """
         try:
-            return await self.list_recordings(limit=limit, date_from=date_from, events_filter=events_filter)
+            return await self.list_recordings(limit=limit, date_from=date_from)
         except httpx.HTTPError:
             return []
 
     async def get_recording(self, session_id: str) -> dict:
         """Get detailed recording metadata including events."""
-        async with httpx.AsyncClient(timeout=30) as client:
-            resp = await client.get(
-                f"{self.base_url}/session_recordings/{session_id}/",
-                headers=self.headers,
-            )
-            resp.raise_for_status()
-            return resp.json()
+        recording = await self.pipeline_client.get_recording(session_id)
+        return recording.model_dump(mode="json")
 
     async def enable_sharing(self, session_id: str) -> str:
         """Enable sharing for a recording and return the embed token."""
-        async with httpx.AsyncClient(timeout=15) as client:
-            # First check if sharing is already enabled
-            resp = await client.get(
-                f"{self.base_url}/session_recordings/{session_id}/sharing/",
-                headers=self.headers,
-            )
+        sharing = await self.pipeline_client.get_sharing(session_id)
+        if sharing.get("enabled"):
+            return sharing.get("access_token", "")
+        if sharing.get("results") and len(sharing["results"]) > 0:
+            existing = sharing["results"][0]
+            if existing.get("enabled"):
+                return existing.get("access_token", "")
 
-            if resp.status_code == 200:
-                data = resp.json()
-                if data.get("enabled"):
-                    return data.get("access_token", "")
-                if data.get("results") and len(data["results"]) > 0:
-                    existing = data["results"][0]
-                    if existing.get("enabled"):
-                        return existing.get("access_token", "")
-
-            # Enable sharing
-            resp = await client.post(
-                f"{self.base_url}/session_recordings/{session_id}/sharing/refresh/",
-                headers=self.headers,
-                json={},
-            )
-            resp.raise_for_status()
-            result = resp.json()
-            return result.get("access_token", "")
+        refreshed = await self.pipeline_client.refresh_sharing(session_id)
+        return refreshed.get("access_token", "")
 
     def get_embed_url(self, access_token: str) -> str:
         """Get the embed URL for a shared recording."""
         return f"{self.host}/embedded/{access_token}"
 
     async def get_recording_events(self, session_id: str) -> list:
-        """Extract events from a recording's detail endpoint."""
-        recording = await self.get_recording(session_id)
-        return recording.get("snapshot_data", {}).get("events", [])
+        """Fetch query-backed event stream used by the analyzer pipeline."""
+        events = await self.pipeline_client.query_session_events(session_id)
+        return [event.model_dump(mode="json") for event in events]

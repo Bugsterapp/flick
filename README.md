@@ -28,6 +28,7 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 
 - Docker and Docker Compose
 - A Supabase project
+- Bun 1.x (for local frontend development without Docker)
 - An Anthropic API key (for AI analysis)
 - A PostHog account with session recordings enabled
 
@@ -175,6 +176,7 @@ ux-monitor/
 | `SUPABASE_ANON_KEY` | — | Used to validate bearer tokens |
 | `SUPABASE_SERVICE_ROLE_KEY` | — | Reserved for privileged backend operations |
 | `ANTHROPIC_API_KEY` | — | Required for AI analysis |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://frontend:3000` | Comma-separated frontend origins allowed to call the API |
 
 ### Frontend
 
@@ -198,8 +200,8 @@ uvicorn app.main:app --reload --port 8000
 **Frontend:**
 ```bash
 cd frontend
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
 **Database (optional local fallback):**
@@ -211,24 +213,16 @@ docker compose --profile local-db up postgres
 
 Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using the Supabase SQL editor or CLI before first run.
 
-### Debugging with breakpoints (Python)
+## Deploy frontend to Vercel (Bun runtime)
 
-When the backend runs via `docker compose up`, it has no TTY, so `breakpoint()` or `pdb.set_trace()` won't give you an interactive console. To debug with breakpoints:
+1. Set the Vercel project **Root Directory** to `frontend`.
+2. Keep Bun runtime enabled via `frontend/vercel.json` (`bunVersion: "1.x"`).
+3. Set frontend env var in Vercel:
+   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>`
+4. Configure backend CORS in the backend deployment:
+   - `CORS_ALLOW_ORIGINS=https://<your-vercel-domain>,https://<your-preview-domain>`
 
-**Terminal 1 — rest of the app (frontend + optional local postgres):**
-```bash
-chmod +x scripts/run-rest.sh scripts/debug-backend.sh   # once
-./scripts/run-rest.sh
-```
-This starts frontend (and local Postgres if enabled in scripts). You get the UI at http://localhost:3000; the API will be available once you start the backend in Terminal 2.
-
-**Terminal 2 — backend with TTY (so breakpoints work):**
-```bash
-./scripts/debug-backend.sh
-```
-Backend runs at http://localhost:8000. Use `breakpoint()` in your code; when it hits, you get a pdb prompt in this terminal.
-
-To start only local postgres (no frontend): `docker compose --profile local-db up -d postgres`. To run the backend command by hand: `docker compose stop backend && docker compose run --rm -it --service-ports backend uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+If your backend is deployed separately, make sure both `NEXT_PUBLIC_API_URL` and `CORS_ALLOW_ORIGINS` are updated together whenever the frontend domain changes.
 
 ## Issue Types Detected
 
