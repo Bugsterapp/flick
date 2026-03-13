@@ -11,3 +11,5 @@ bcrypt==4.0.1
 httpx==0.28.1
 anthropic==0.40.0
 python-multipart==0.0.19
+python-snappy==0.7.3
+orjson==3.10.16
