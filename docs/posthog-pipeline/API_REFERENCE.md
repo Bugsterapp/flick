@@ -1,182 +1,98 @@
-# PostHog Session Replay API Reference
+# PostHog Session Replay API Reference (Implemented)
+
+This document reflects the endpoints and request patterns currently used by code in:
+- `backend/src/posthog_pipeline/client/posthog_client.py`
+- `backend/app/services/posthog_client.py`
 
 ## Authentication
-```python
-import httpx
 
+```python
 headers = {"Authorization": f"Bearer {POSTHOG_API_KEY}"}
 ```
 
-Minimum scopes for this pipeline:
-- `session_recording:read` (list/get recordings + snapshots)
-- `sharing_configuration:read` and `sharing_configuration:write` (if enabling share links)
-- `query:read` (HogQL query endpoint)
+Required capabilities:
+- read session recordings and snapshots
+- read query endpoint (`/query/`)
+- read/write sharing config (if replay embedding is enabled)
 
 ## Base URLs
-- US Cloud (private API): `https://us.posthog.com`
-- EU Cloud (private API): `https://eu.posthog.com`
+- US Cloud: `https://us.posthog.com`
+- EU Cloud: `https://eu.posthog.com`
 
-## Rate Limits (Important for Throughput Planning)
-- Analytics endpoints (includes session recordings): **240/min**, **1,200/hr**
-- Query endpoint (`/query/`): **2,400/hr** (+ query concurrency limits)
-- Other private CRUD endpoints: **480/min**, **4,800/hr**
-
-At ~5 API calls/session, replay ingestion is typically constrained by analytics endpoint limits (~48 sessions/min) and possibly by `/query/` cadence.
+Code uses project-scoped paths:
+`{POSTHOG_HOST}/api/projects/{project_id}/...`
 
 ---
 
-## Endpoints
+## Trigger Entry (App API)
 
-### 1. List Session Recordings (Phase 0 discovery)
+Current manual trigger:
 ```
-GET /api/environments/{environment_id}/session_recordings/
+POST /api/projects/{project_id}/analysis/start
 ```
-Alternative path style:
+This is the app backend endpoint that starts the Phase 0/1 retrieval worker.
+
+Future trigger modes (`cron_batch`, `event_triggered`, `on_demand_selection`) are represented in discovery code but do not have dedicated endpoints yet.
+
+---
+
+## Phase 0: Session Discovery Endpoints
+
+### 1) List session recordings
 ```
 GET /api/projects/{project_id}/session_recordings/
 ```
-Official query params: `limit` (max 100), `offset`
 
-Note: `date_from` / `date_to` are not documented for this endpoint. Filter by `start_time` / `end_time` client-side after retrieval.
+Params used by implementation:
+- `limit` (<=100)
+- `offset`
+- `date_from` (optional)
+- `date_to` (optional)
 
-Response model (subset used by pipeline):
+Example:
 ```python
-from pydantic import BaseModel
-from typing import Optional
-
-
-class Person(BaseModel):
-    id: int
-    name: str
-    distinct_ids: str | list[str]
-    uuid: str
-
-
-class SessionRecording(BaseModel):
-    id: str                    # session_id used in downstream calls
-    distinct_id: str
-    recording_duration: float  # seconds
-    active_seconds: float
-    inactive_seconds: float
-    start_time: str            # ISO 8601
-    end_time: Optional[str]
-    click_count: int
-    keypress_count: int
-    mouse_activity_count: int
-    console_log_count: int
-    console_warn_count: int
-    console_error_count: int
-    start_url: str
-    activity_score: float      # 0-1
-    snapshot_source: str       # e.g. "web", "mobile"
-    ongoing: bool              # skip if True
-    person: Person
-
-
-class RecordingsListResponse(BaseModel):
-    count: int
-    next: Optional[str]
-    previous: Optional[str]
-    results: list[SessionRecording]
+resp = await client.get(
+    f"{POSTHOG_HOST}/api/projects/{project_id}/session_recordings/",
+    headers=headers,
+    params={"limit": 100, "offset": 0, "date_from": "-7d"},
+)
 ```
 
-### 2. Get Single Recording
-```
-GET /api/environments/{environment_id}/session_recordings/{session_id}/
-```
-Returns one `SessionRecording`.
+Selection behavior in app code:
+- only completed recordings (`ongoing == false`, `end_time` present)
+- only recordings older than `min_completed_age_hours` (default 24h)
+- no ranking/prioritization yet
 
-### 3. Get Snapshot Sources (Phase 1, Step 1)
+### 2) Get single recording metadata
 ```
-GET /api/environments/{environment_id}/session_recordings/{session_id}/snapshots?blob_v2=true
+GET /api/projects/{project_id}/session_recordings/{session_id}/
 ```
-Response:
-```python
-class BlobSource(BaseModel):
-    source: str            # "blob_v2"
-    start_timestamp: str   # ISO 8601
-    end_timestamp: str
-    blob_key: str          # "0", "1", ...
+Used for app-level compatibility and metadata retrieval.
 
+---
 
-class SnapshotSourcesResponse(BaseModel):
-    sources: list[BlobSource]
+## Phase 1: Session Ingestion Endpoints
+
+### 3) Snapshot sources (blob_v2)
 ```
-
-This sources-list response can change while recording is still in progress, so process only recordings older than 24h for immutable exports.
-
-### 4. Fetch Blob Data (Phase 1, Step 2)
+GET /api/projects/{project_id}/session_recordings/{session_id}/snapshots?blob_v2=true
 ```
-GET /api/environments/{environment_id}/session_recordings/{session_id}/snapshots?source=blob_v2&blob_key={key}&decompress=false
+Returns `sources[]` with `blob_key`.
+
+### 4) Fetch one blob payload
 ```
-Batch multiple:
-`?source=blob_v2&start_blob_key={first}&end_blob_key={last}`
-
-- Max 20 keys per request (recommend <=10 to reduce timeout risk)
-- `decompress=false` -> Snappy-compressed binary (faster transport)
-- `decompress=true` (default) -> JSONL text
-
-Example fetch:
-```python
-import snappy
-import orjson
-
-
-async def fetch_blob(
-    client: httpx.AsyncClient,
-    environment_id: str,
-    session_id: str,
-    blob_key: str,
-) -> list[tuple[str, dict]]:
-    """Fetch and parse a single blob into (window_id, rrweb_event)."""
-    url = (
-        f"{POSTHOG_HOST}/api/environments/{environment_id}"
-        f"/session_recordings/{session_id}/snapshots"
-    )
-    params = {
-        "source": "blob_v2",
-        "blob_key": blob_key,
-        "decompress": "false",
-    }
-    resp = await client.get(url, params=params)
-    resp.raise_for_status()
-
-    decompressed = snappy.decompress(resp.content)
-
-    events = []
-    for line in decompressed.split(b"\n"):
-        if not line.strip():
-            continue
-        window_id, rrweb_event = orjson.loads(line)  # [windowId, event]
-        events.append((window_id, rrweb_event))
-    return events
+GET /api/projects/{project_id}/session_recordings/{session_id}/snapshots?source=blob_v2&blob_key={blob_key}&decompress=false
 ```
+- `decompress=false` is used by implementation.
+- Response body is Snappy-compressed bytes.
+- After decompressing, payload is JSONL where each line is `[windowId, rrwebEvent]`.
 
-### 5. Sharing API (for replay links)
-Get sharing config:
-```
-GET /api/environments/{environment_id}/session_recordings/{session_id}/sharing/
-```
-Other documented sharing endpoints:
-```
-POST   /api/environments/{environment_id}/session_recordings/{session_id}/sharing/passwords/
-DELETE /api/environments/{environment_id}/session_recordings/{session_id}/sharing/passwords/{password_id}/
-POST   /api/environments/{environment_id}/session_recordings/{session_id}/sharing/refresh/
-```
-Enable sharing (documented in PostHog sharing guide):
-```
-PATCH /api/projects/{project_id}/session_recordings/{session_id}/sharing/
-Body: { "enabled": true }
-```
-
-Embed URL pattern: `{POSTHOG_HOST}/embedded/{access_token}`
-Replay deep-link pattern: `{POSTHOG_HOST}/project/{project_id}/replay/{session_id}?t={seconds}`
-
-### 6. Events API (HogQL) - complementary metadata
+### 5) Fetch complementary event stream (HogQL)
 ```
 POST /api/projects/{project_id}/query/
 ```
-Body:
+
+Implementation query shape:
 ```python
 payload = {
     "query": {
@@ -185,17 +101,47 @@ payload = {
             "SELECT timestamp, event, distinct_id, properties "
             "FROM events "
             f"WHERE properties.$session_id = '{session_id}' "
-            "AND event IN ('$exception', '$pageview', '$pageleave') "
+            "AND event IN (...) "
             "ORDER BY timestamp"
         ),
     },
-    "name": "replay_session_events",
+    "name": "phase0_phase1_session_events",
 }
-
-resp = await client.post(
-    f"{POSTHOG_HOST}/api/projects/{project_id}/query/",
-    json=payload,
-)
-resp.raise_for_status()
 ```
-Returns structured rows under `results` (plus query metadata).
+
+Event names currently requested:
+- `$exception`
+- `$pageview`
+- `$pageleave`
+- `$rageclick`
+- `$dead_click`
+- `$autocapture`
+- `$web_vitals`
+- `$network_request`
+- `$performance_event`
+
+---
+
+## Sharing Endpoints (Replay Embed)
+
+### 6) Get sharing state
+```
+GET /api/projects/{project_id}/session_recordings/{session_id}/sharing/
+```
+
+### 7) Refresh/create sharing token
+```
+POST /api/projects/{project_id}/session_recordings/{session_id}/sharing/refresh/
+```
+
+Embed URL format used by app:
+```
+{POSTHOG_HOST}/embedded/{access_token}
+```
+
+---
+
+## Notes
+
+- Discovery includes metadata fields needed for future prioritization (`console_error_count`, `recording_duration`, `start_url`, `activity_score`) but does not rank/filter by them yet.
+- Ingestion currently prepares data for existing analyzer input contract and does not include rrweb replay reconstruction.
