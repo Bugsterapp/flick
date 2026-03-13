@@ -1,7 +1,7 @@
 import uuid
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,13 +11,14 @@ from app.models.user import User
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
 from app.auth import get_current_user
+from app.services.analysis_progress import get_run_progress, initialize_run_progress
 from app.workers.replay_processor import process_replays
 
 router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis"])
 
 
 class AnalysisRequest(BaseModel):
-    session_count: int = 25
+    session_count: int = Field(default=10, ge=1, le=10)
 
 
 class AnalysisRunResponse(BaseModel):
@@ -28,6 +29,12 @@ class AnalysisRunResponse(BaseModel):
     issues_found: int
     started_at: str
     completed_at: Optional[str]
+    current_phase: Optional[str] = None
+    phase_message: Optional[str] = None
+    current_session_id: Optional[str] = None
+    current_session_index: Optional[int] = None
+    current_session_total: Optional[int] = None
+    phase_updated_at: Optional[str] = None
 
 
 async def _verify_project(project_id: str, user: User, db: AsyncSession) -> Project:
@@ -49,6 +56,7 @@ async def start_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     project = await _verify_project(project_id, user, db)
+    requested_count = min(req.session_count, 10)
 
     # Check if there's already a running analysis
     result = await db.execute(
@@ -63,26 +71,22 @@ async def start_analysis(
 
     run = AnalysisRun(
         project_id=project.id,
-        sessions_total=req.session_count,
+        sessions_total=requested_count,
     )
     db.add(run)
     await db.commit()
     await db.refresh(run)
+    initialize_run_progress(str(run.id), requested_count)
 
     # Launch background task
     background_tasks.add_task(
         process_replays,
         project_id=str(project.id),
         run_id=str(run.id),
-        session_count=req.session_count,
+        session_count=requested_count,
     )
 
-    return AnalysisRunResponse(
-        id=str(run.id), status=run.status,
-        sessions_total=run.sessions_total, sessions_processed=run.sessions_processed,
-        issues_found=run.issues_found, started_at=run.started_at.isoformat(),
-        completed_at=None
-    )
+    return _to_run_response(run)
 
 
 @router.get("/runs", response_model=list[AnalysisRunResponse])
@@ -102,12 +106,7 @@ async def list_analysis_runs(
     runs = result.scalars().all()
 
     return [
-        AnalysisRunResponse(
-            id=str(r.id), status=r.status,
-            sessions_total=r.sessions_total, sessions_processed=r.sessions_processed,
-            issues_found=r.issues_found, started_at=r.started_at.isoformat(),
-            completed_at=r.completed_at.isoformat() if r.completed_at else None
-        )
+        _to_run_response(r)
         for r in runs
     ]
 
@@ -130,9 +129,23 @@ async def get_analysis_run(
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
 
+    return _to_run_response(run)
+
+
+def _to_run_response(run: AnalysisRun) -> AnalysisRunResponse:
+    progress = get_run_progress(str(run.id)) or {}
     return AnalysisRunResponse(
-        id=str(run.id), status=run.status,
-        sessions_total=run.sessions_total, sessions_processed=run.sessions_processed,
-        issues_found=run.issues_found, started_at=run.started_at.isoformat(),
-        completed_at=run.completed_at.isoformat() if run.completed_at else None
+        id=str(run.id),
+        status=run.status,
+        sessions_total=run.sessions_total,
+        sessions_processed=run.sessions_processed,
+        issues_found=run.issues_found,
+        started_at=run.started_at.isoformat(),
+        completed_at=run.completed_at.isoformat() if run.completed_at else None,
+        current_phase=progress.get("current_phase"),
+        phase_message=progress.get("phase_message"),
+        current_session_id=progress.get("current_session_id"),
+        current_session_index=progress.get("current_session_index"),
+        current_session_total=progress.get("current_session_total"),
+        phase_updated_at=progress.get("phase_updated_at"),
     )

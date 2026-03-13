@@ -13,6 +13,11 @@ from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.services.posthog_client import PostHogClient
 from app.services.analyzer import SessionAnalyzer
+from app.services.analysis_progress import (
+    complete_run_progress,
+    fail_run_progress,
+    update_run_progress,
+)
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
@@ -54,6 +59,13 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
             analyzer = SessionAnalyzer()
 
             # Phase 0 discovery (manual UI trigger mode).
+            update_run_progress(
+                run_id=run_id,
+                phase="phase0_discovery",
+                message="Phase 0: discovering completed sessions",
+                current_session_index=0,
+                current_session_total=session_count,
+            )
             logger.info(f"Discovering up to {session_count} completed recordings...")
             discovery_context = build_manual_ui_context(
                 session_limit=session_count,
@@ -65,6 +77,14 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
             await db.commit()
 
             total_issues_found = 0
+            if not recordings:
+                update_run_progress(
+                    run_id=run_id,
+                    phase="phase0_discovery",
+                    message="No eligible sessions found after discovery filters",
+                    current_session_index=0,
+                    current_session_total=0,
+                )
 
             # Process recordings in batches
             batch_size = 5
@@ -73,14 +93,17 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
 
                 tasks = [
                     _process_single_recording(
+                        run_id=run_id,
                         posthog_sharing_client=posthog,
                         retrieval_client=retrieval_client,
                         analyzer=analyzer,
                         recording=rec,
+                        session_index=i + idx + 1,
+                        session_total=len(recordings),
                         project=project,
                         db=db,
                     )
-                    for rec in batch
+                    for idx, rec in enumerate(batch)
                 ]
                 results = await asyncio.gather(*tasks, return_exceptions=True)
 
@@ -107,6 +130,13 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
 
             # Send Slack notifications if configured
             try:
+                update_run_progress(
+                    run_id=run_id,
+                    phase="notifying",
+                    message="Sending integration notifications",
+                    current_session_index=len(recordings),
+                    current_session_total=len(recordings),
+                )
                 new_issues_result = await db.execute(
                     select(Issue)
                     .where(Issue.project_id == project.id)
@@ -123,9 +153,11 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 f"Analysis complete: {len(recordings)} sessions processed, "
                 f"{total_issues_found} issues found"
             )
+            complete_run_progress(run_id, issues_found=total_issues_found)
 
         except Exception as e:
             logger.error(f"Analysis failed: {e}")
+            fail_run_progress(run_id, error_message=str(e))
             # Update run status
             try:
                 result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
@@ -174,10 +206,13 @@ async def _send_slack_notifications(
 
 
 async def _process_single_recording(
+    run_id: str,
     posthog_sharing_client: PostHogClient,
     retrieval_client: PipelinePostHogClient,
     analyzer: SessionAnalyzer,
     recording: SessionRecordingMetadata,
+    session_index: int,
+    session_total: int,
     project: Project,
     db,
 ) -> list:
@@ -186,6 +221,14 @@ async def _process_single_recording(
     logger.info(f"Processing session: {session_id}")
 
     try:
+        update_run_progress(
+            run_id=run_id,
+            phase="phase1_ingestion",
+            message=f"Phase 1: ingesting session {session_index}/{session_total}",
+            current_session_id=session_id,
+            current_session_index=session_index,
+            current_session_total=session_total,
+        )
         ingestion_result = await ingest_session_for_analysis(
             client=retrieval_client,
             recording=recording,
@@ -206,6 +249,14 @@ async def _process_single_recording(
             embed_url = None
 
         # AI Analysis
+        update_run_progress(
+            run_id=run_id,
+            phase="analysis",
+            message=f"Analyzing session {session_index}/{session_total}",
+            current_session_id=session_id,
+            current_session_index=session_index,
+            current_session_total=session_total,
+        )
         detected_issues = await analyzer.analyze_session(
             session_id=session_id,
             recording_data=recording.model_dump(mode="json"),
@@ -213,6 +264,14 @@ async def _process_single_recording(
         )
 
         # Save issues to DB
+        update_run_progress(
+            run_id=run_id,
+            phase="persisting",
+            message=f"Persisting findings for session {session_index}/{session_total}",
+            current_session_id=session_id,
+            current_session_index=session_index,
+            current_session_total=session_total,
+        )
         saved_issues = []
         for issue_data in detected_issues:
             person_label = _person_display(recording)

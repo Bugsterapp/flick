@@ -23,7 +23,7 @@ class SessionDiscoveryContext:
     date_from: Optional[str] = None
     date_to: Optional[str] = None
     selected_session_ids: Optional[list[str]] = None
-    min_completed_age_hours: int = 24
+    min_completed_age_hours: int = 2
 
 
 async def discover_sessions(
@@ -43,7 +43,6 @@ async def discover_sessions(
     offset = 0
     page_limit = min(100, max(25, session_limit))
     max_pages = 10
-
     for _ in range(max_pages):
         page = await client.list_recordings(
             limit=page_limit,
@@ -62,14 +61,15 @@ async def discover_sessions(
             if selected_ids and recording.id not in selected_ids:
                 continue
             collected.append(recording)
-            if len(collected) >= session_limit:
-                return collected
 
         offset += page_limit
-        if not page.next:
+        # Some PostHog deployments return next=None even when offset pagination works.
+        # Continue while we still receive full pages.
+        if len(page.results) < page_limit:
             break
 
-    return collected
+    sorted_sessions = sorted(collected, key=_session_sort_key, reverse=True)
+    return sorted_sessions[:session_limit]
 
 
 def build_manual_ui_context(session_limit: int, date_from: str = "-7d") -> SessionDiscoveryContext:
@@ -108,3 +108,17 @@ def _parse_iso_datetime(value: str) -> Optional[datetime]:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=timezone.utc)
     return parsed
+
+
+def _session_sort_key(recording: SessionRecordingMetadata) -> datetime:
+    """
+    Sort by latest finished session first.
+    Fallback order: end_time -> start_time -> unix epoch.
+    """
+    end_dt = _parse_iso_datetime(recording.end_time) if recording.end_time else None
+    if end_dt:
+        return end_dt
+    start_dt = _parse_iso_datetime(recording.start_time) if recording.start_time else None
+    if start_dt:
+        return start_dt
+    return datetime.fromtimestamp(0, tz=timezone.utc)
