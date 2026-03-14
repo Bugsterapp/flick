@@ -134,8 +134,8 @@ class PipelinePostHogClient:
             "$network_request",
             "$performance_event",
         ]
-        quoted_events = ", ".join(f"'{name}'" for name in names)
-        sanitized_session_id = session_id.replace("\\", "\\\\").replace("'", "\\'")
+        quoted_events = ", ".join(f"'{_escape_hogql(name)}'" for name in names)
+        sanitized_session_id = _escape_hogql(session_id)
         query = (
             "SELECT timestamp, event, distinct_id, properties "
             "FROM events "
@@ -180,6 +180,11 @@ class PipelinePostHogClient:
             )
             resp.raise_for_status()
             return resp.json()
+
+
+def _escape_hogql(value: str) -> str:
+    """Escape a value for safe interpolation inside a single-quoted HogQL string literal."""
+    return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
 def _parse_hogql_results(payload: dict[str, Any]) -> list[SessionQueryEvent]:
