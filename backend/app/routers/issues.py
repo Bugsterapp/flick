@@ -30,7 +30,13 @@ class IssueResponse(BaseModel):
     status: str
     linear_issue_id: Optional[str]
     fingerprint: Optional[str]
+    source: Optional[str]
     created_at: str
+
+
+class SourceCount(BaseModel):
+    source: str
+    count: int
 
 
 class IssueStatsResponse(BaseModel):
@@ -41,6 +47,7 @@ class IssueStatsResponse(BaseModel):
     low: int
     open: int
     resolved: int
+    by_source: List[SourceCount]
 
 
 class IssueUpdateRequest(BaseModel):
@@ -56,7 +63,7 @@ def _issue_to_response(i: Issue) -> IssueResponse:
         replay_url=i.replay_url, replay_embed_token=i.replay_embed_token,
         session_metadata=i.session_metadata, status=i.status,
         linear_issue_id=i.linear_issue_id, fingerprint=i.fingerprint,
-        created_at=i.created_at.isoformat(),
+        source=i.source, created_at=i.created_at.isoformat(),
     )
 
 
@@ -77,6 +84,7 @@ async def list_issues(
     type: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     session_id: Optional[str] = Query(None),
+    source: Optional[str] = Query(None),
     limit: int = Query(50, le=200),
     offset: int = Query(0),
     user: AuthUser = Depends(get_current_user),
@@ -93,6 +101,8 @@ async def list_issues(
         query = query.where(Issue.status == status)
     if session_id:
         query = query.where(Issue.session_id == session_id)
+    if source:
+        query = query.where(Issue.source == source)
 
     query = query.order_by(desc(Issue.created_at)).limit(limit).offset(offset)
     result = await db.execute(query)
@@ -118,9 +128,18 @@ async def get_issue_stats(
     open_count = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "open"))
     resolved = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "resolved"))
 
+    source_rows = await db.execute(
+        select(Issue.source, func.count())
+        .where(Issue.project_id == pid, Issue.source.is_not(None))
+        .group_by(Issue.source)
+        .order_by(func.count().desc())
+    )
+    by_source = [SourceCount(source=row[0], count=row[1]) for row in source_rows]
+
     return IssueStatsResponse(
         total=total or 0, critical=critical or 0, high=high or 0,
-        medium=medium or 0, low=low or 0, open=open_count or 0, resolved=resolved or 0
+        medium=medium or 0, low=low or 0, open=open_count or 0, resolved=resolved or 0,
+        by_source=by_source,
     )
 
 
