@@ -29,6 +29,7 @@ class IssueResponse(BaseModel):
     session_metadata: Optional[dict]
     status: str
     linear_issue_id: Optional[str]
+    fingerprint: Optional[str]
     created_at: str
 
 
@@ -47,6 +48,18 @@ class IssueUpdateRequest(BaseModel):
     linear_issue_id: Optional[str] = None
 
 
+def _issue_to_response(i: Issue) -> IssueResponse:
+    return IssueResponse(
+        id=str(i.id), session_id=i.session_id, type=i.type, severity=i.severity,
+        title=i.title, description=i.description, affected_element=i.affected_element,
+        user_journey=i.user_journey, technical_details=i.technical_details,
+        replay_url=i.replay_url, replay_embed_token=i.replay_embed_token,
+        session_metadata=i.session_metadata, status=i.status,
+        linear_issue_id=i.linear_issue_id, fingerprint=i.fingerprint,
+        created_at=i.created_at.isoformat(),
+    )
+
+
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
     result = await db.execute(
         select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
@@ -63,6 +76,7 @@ async def list_issues(
     severity: Optional[str] = Query(None),
     type: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
+    session_id: Optional[str] = Query(None),
     limit: int = Query(50, le=200),
     offset: int = Query(0),
     user: AuthUser = Depends(get_current_user),
@@ -77,22 +91,14 @@ async def list_issues(
         query = query.where(Issue.type == type)
     if status:
         query = query.where(Issue.status == status)
+    if session_id:
+        query = query.where(Issue.session_id == session_id)
 
     query = query.order_by(desc(Issue.created_at)).limit(limit).offset(offset)
     result = await db.execute(query)
     issues = result.scalars().all()
 
-    return [
-        IssueResponse(
-            id=str(i.id), session_id=i.session_id, type=i.type, severity=i.severity,
-            title=i.title, description=i.description, affected_element=i.affected_element,
-            user_journey=i.user_journey, technical_details=i.technical_details,
-            replay_url=i.replay_url, replay_embed_token=i.replay_embed_token,
-            session_metadata=i.session_metadata, status=i.status,
-            linear_issue_id=i.linear_issue_id, created_at=i.created_at.isoformat()
-        )
-        for i in issues
-    ]
+    return [_issue_to_response(i) for i in issues]
 
 
 @router.get("/stats", response_model=IssueStatsResponse)
@@ -133,14 +139,56 @@ async def get_issue(
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
 
-    return IssueResponse(
-        id=str(issue.id), session_id=issue.session_id, type=issue.type, severity=issue.severity,
-        title=issue.title, description=issue.description, affected_element=issue.affected_element,
-        user_journey=issue.user_journey, technical_details=issue.technical_details,
-        replay_url=issue.replay_url, replay_embed_token=issue.replay_embed_token,
-        session_metadata=issue.session_metadata, status=issue.status,
-        linear_issue_id=issue.linear_issue_id, created_at=issue.created_at.isoformat()
+    return _issue_to_response(issue)
+
+
+@router.delete("/{issue_id}", status_code=204)
+async def delete_issue(
+    project_id: str, issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+
+    result = await db.execute(
+        select(Issue).where(Issue.id == uuid.UUID(issue_id), Issue.project_id == uuid.UUID(project_id))
     )
+    issue = result.scalar_one_or_none()
+    if not issue:
+        raise HTTPException(status_code=404, detail="Issue not found")
+
+    await db.delete(issue)
+    await db.commit()
+
+
+@router.get("/{issue_id}/related", response_model=List[IssueResponse])
+async def get_related_issues(
+    project_id: str, issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return other issues with the same fingerprint (same bug in other sessions)."""
+    await _verify_project(project_id, user, db)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        select(Issue).where(Issue.id == uuid.UUID(issue_id), Issue.project_id == pid)
+    )
+    issue = result.scalar_one_or_none()
+    if not issue:
+        raise HTTPException(status_code=404, detail="Issue not found")
+
+    if not issue.fingerprint:
+        return []
+
+    result = await db.execute(
+        select(Issue)
+        .where(Issue.project_id == pid, Issue.fingerprint == issue.fingerprint, Issue.id != issue.id)
+        .order_by(desc(Issue.created_at))
+        .limit(50)
+    )
+    related = result.scalars().all()
+    return [_issue_to_response(i) for i in related]
 
 
 @router.patch("/{issue_id}", response_model=IssueResponse)
@@ -166,11 +214,4 @@ async def update_issue(
     await db.commit()
     await db.refresh(issue)
 
-    return IssueResponse(
-        id=str(issue.id), session_id=issue.session_id, type=issue.type, severity=issue.severity,
-        title=issue.title, description=issue.description, affected_element=issue.affected_element,
-        user_journey=issue.user_journey, technical_details=issue.technical_details,
-        replay_url=issue.replay_url, replay_embed_token=issue.replay_embed_token,
-        session_metadata=issue.session_metadata, status=issue.status,
-        linear_issue_id=issue.linear_issue_id, created_at=issue.created_at.isoformat()
-    )
+    return _issue_to_response(issue)
