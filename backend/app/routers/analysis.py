@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis
 
 
 class AnalysisRequest(BaseModel):
-    session_count: int = Field(default=10, ge=1, le=10)
+    session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
 
 
@@ -59,7 +60,7 @@ async def start_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     project = await _verify_project(project_id, user, db)
-    requested_count = min(req.session_count, 10)
+    requested_count = min(req.session_count, settings.MAX_SESSIONS_PER_ANALYSIS)
 
     # Check if there's already a running analysis
     result = await db.execute(
@@ -105,6 +106,16 @@ async def start_analysis(
     )
 
     return _to_run_response(run)
+
+
+@router.get("/config")
+async def get_analysis_config(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    return {"max_session_count": settings.MAX_SESSIONS_PER_ANALYSIS}
 
 
 @router.get("/runs", response_model=list[AnalysisRunResponse])
