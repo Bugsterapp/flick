@@ -42,14 +42,21 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [projectList, setProjectList] = useState<any[]>(() => readCachedProjects());
-  const [currentProject, setCurrentProject] = useState<any>(() => {
-    const cached = readCachedProjects();
-    const savedId = typeof window !== "undefined" ? localStorage.getItem(CACHE_KEY_SELECTED) : null;
-    return cached.find((p: any) => p.id === savedId) ?? cached[0] ?? null;
-  });
+  const [projectList, setProjectList] = useState<any[]>([]);
+  const [currentProject, setCurrentProject] = useState<any>(null);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
-  const [loading, setLoading] = useState(!currentProject);
+  const [loading, setLoading] = useState(true);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const cached = readCachedProjects();
+    const savedId = localStorage.getItem(CACHE_KEY_SELECTED);
+    const found = cached.find((p: any) => p.id === savedId) ?? cached[0] ?? null;
+    setProjectList(cached);
+    setCurrentProject(found);
+    setLoading(!found);
+    setHydrated(true);
+  }, []);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   const loadProjects = useCallback(async () => {

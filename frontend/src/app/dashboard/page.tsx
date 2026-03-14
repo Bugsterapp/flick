@@ -95,6 +95,17 @@ export default function DashboardPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && detail?.remaining_seconds != null) {
+        const mins = Math.floor(detail.remaining_seconds / 60);
+        const secs = detail.remaining_seconds % 60;
+        setToast(`Analysis in progress. Try again in ${mins}m ${secs}s.`);
+      } else {
+        setToast(`Error: ${err.message || "Failed to start analysis"}`);
+      }
+      setTimeout(() => setToast(""), 6000);
+    },
   });
 
   const sendLinear = useMutation({
@@ -206,19 +217,43 @@ export default function DashboardPage() {
         </div>
       )}
       {latestRun?.status === "running" && (
-        <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
-          <p className="text-sm font-medium text-blue-800">Proceso en curso: {phaseText}</p>
-          {latestRun?.phase_message && (
-            <p className="mt-1 text-sm text-blue-700">{latestRun.phase_message}</p>
-          )}
-          <p className="mt-1 text-sm text-blue-700">
-            Sesiones procesadas: {latestRun.sessions_processed}/{latestRun.sessions_total}
-          </p>
-          {latestRun?.current_session_id && (
-            <p className="mt-1 text-xs text-blue-700">
-              Session actual: {latestRun.current_session_id}
-            </p>
-          )}
+        <div className="mb-8 bg-[#FFF] border border-bugster-dark rounded p-6 shadow-[2px_2px_0px_0px_#1A1A1A]">
+          <div className="flex items-center gap-4 mb-4">
+            <Loader2 className="h-8 w-8 animate-spin text-bugster-blue" />
+            <div>
+              <h2 className="text-xl font-bold font-mono text-bugster-dark tracking-tight">Analyzing Sessions...</h2>
+              <p className="text-sm text-gray-600 mt-1">
+                This process uses AI to deeply analyze DOM replays. It typically takes 4-7 minutes.
+              </p>
+            </div>
+          </div>
+          
+          <div className="bg-gray-50 border border-bugster-dark/20 rounded p-4">
+            <div className="flex justify-between items-center mb-3">
+              <span className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider">
+                Phase: {phaseText}
+              </span>
+              <span className="text-xs font-mono font-semibold text-bugster-dark tracking-wider bg-white px-2 py-1 rounded border border-bugster-dark/20">
+                Processed: {latestRun.sessions_processed} / {latestRun.sessions_total}
+              </span>
+            </div>
+            <div className="w-full h-4 border border-bugster-dark rounded-full bg-bugster-bg overflow-hidden shadow-inner">
+              <div 
+                className="h-full bg-bugster-blue transition-all duration-500 ease-in-out border-r border-bugster-dark" 
+                style={{ width: `${Math.max(2, (latestRun.sessions_processed / Math.max(1, latestRun.sessions_total)) * 100)}%` }} 
+              />
+            </div>
+            {latestRun?.phase_message && (
+              <p className="text-xs text-gray-600 mt-3 font-mono">
+                &gt; {latestRun.phase_message}
+              </p>
+            )}
+            {latestRun?.current_session_id && (
+              <p className="text-xs text-gray-400 mt-1 font-mono truncate">
+                Current session: {latestRun.current_session_id}
+              </p>
+            )}
+          </div>
         </div>
       )}
 

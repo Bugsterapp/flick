@@ -39,7 +39,11 @@ async function requestBackend<T>(path: string, options: RequestInit = {}): Promi
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new ApiError(body.detail || res.statusText, res.status);
+    const detail = body.detail;
+    const message = typeof detail === "object" && detail?.message ? detail.message : (detail || res.statusText);
+    const err = new ApiError(message, res.status);
+    (err as any).detail = detail;
+    throw err;
   }
 
   return res.json();

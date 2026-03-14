@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -12,6 +13,8 @@ from app.models.analysis_run import AnalysisRun
 from app.auth import AuthUser, get_current_user
 from app.services.analysis_progress import get_run_progress, initialize_run_progress
 from app.workers.replay_processor import process_replays
+
+STALE_RUN_THRESHOLD = timedelta(minutes=10)
 
 router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis"])
 
@@ -67,7 +70,21 @@ async def start_analysis(
     )
     running = result.scalar_one_or_none()
     if running:
-        raise HTTPException(status_code=400, detail="Analysis already running")
+        age = datetime.now(timezone.utc) - running.started_at
+        if age > STALE_RUN_THRESHOLD:
+            running.status = "failed"
+            running.completed_at = datetime.now(timezone.utc)
+            await db.commit()
+        else:
+            remaining = STALE_RUN_THRESHOLD - age
+            remaining_secs = max(int(remaining.total_seconds()), 0)
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": "Analysis already running",
+                    "remaining_seconds": remaining_secs,
+                },
+            )
 
     run = AnalysisRun(
         project_id=project.id,
