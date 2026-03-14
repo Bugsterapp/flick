@@ -22,3 +22,4 @@ class AnalysisRun(Base):
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     project = relationship("Project", back_populates="analysis_runs")
+    session_processing_logs = relationship("SessionProcessingLog", back_populates="analysis_run", cascade="all, delete-orphan")
