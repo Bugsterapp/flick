@@ -17,13 +17,16 @@ from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
 from app.auth import AuthUser, get_current_user
 from app.services.linear_client import LinearClient, LinearClientError
-from app.services.slack_client import SlackClient
+from app.services.slack_client import SlackClient, SlackApiError
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
 LINEAR_AUTHORIZE_URL = "https://linear.app/oauth/authorize"
 LINEAR_TOKEN_URL = "https://api.linear.app/oauth/token"
 LINEAR_REVOKE_URL = "https://api.linear.app/oauth/revoke"
+
+SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
+SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access"
 
 
 class IntegrationSaveRequest(BaseModel):
@@ -46,6 +49,10 @@ class SendToSlackRequest(BaseModel):
 
 
 class LinearOAuthCallbackRequest(BaseModel):
+    code: str
+
+
+class SlackOAuthCallbackRequest(BaseModel):
     code: str
 
 
@@ -169,8 +176,9 @@ async def delete_integration(
     if not integration:
         raise HTTPException(status_code=404, detail="Integration not found")
 
+    config = await _get_integration_config(integration.project_id, integration_type, db)
+
     if integration_type == "linear":
-        config = await _get_integration_config(integration.project_id, "linear", db)
         access_token = config.get("access_token")
         if access_token:
             try:
@@ -181,6 +189,13 @@ async def delete_integration(
                         headers={"Content-Type": "application/x-www-form-urlencoded"},
                     )
             except httpx.HTTPError:
+                pass
+    elif integration_type == "slack":
+        bot_token = config.get("bot_token")
+        if bot_token:
+            try:
+                await SlackClient.revoke_token(bot_token)
+            except (httpx.HTTPError, SlackApiError):
                 pass
 
     creds_result = await db.execute(
@@ -393,6 +408,142 @@ async def _get_valid_linear_token(project_id: uuid.UUID, db: AsyncSession) -> tu
     return access_token, team_id
 
 
+# ── Slack OAuth endpoints ────────────────────────────────────────────────
+
+
+@router.get("/slack/oauth/authorize")
+async def slack_oauth_authorize(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+
+    if not settings.SLACK_CLIENT_ID:
+        raise HTTPException(status_code=500, detail="Slack OAuth is not configured on the server")
+
+    state = f"{project_id}:{secrets.token_urlsafe(32)}"
+
+    params = {
+        "client_id": settings.SLACK_CLIENT_ID,
+        "redirect_uri": settings.SLACK_OAUTH_REDIRECT_URI,
+        "scope": "chat:write,channels:read,groups:read",
+        "state": state,
+    }
+
+    authorize_url = f"{SLACK_AUTHORIZE_URL}?{urlencode(params)}"
+    return {"authorize_url": authorize_url, "state": state}
+
+
+@router.post("/slack/oauth/callback")
+async def slack_oauth_callback(
+    project_id: str,
+    req: SlackOAuthCallbackRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+
+    if not settings.SLACK_CLIENT_ID or not settings.SLACK_CLIENT_SECRET:
+        raise HTTPException(status_code=500, detail="Slack OAuth is not configured on the server")
+
+    token_data = await _exchange_slack_code(req.code)
+    bot_token = token_data.get("access_token")
+    if not bot_token:
+        raise HTTPException(status_code=502, detail="Slack did not return a bot token")
+
+    team_info = token_data.get("team", {})
+    incoming_webhook = token_data.get("incoming_webhook", {})
+
+    try:
+        channels = await SlackClient.list_channels(bot_token)
+    except (SlackApiError, httpx.HTTPError):
+        channels = []
+
+    default_channel_id = incoming_webhook.get("channel_id", "")
+    default_channel_name = incoming_webhook.get("channel", "")
+    if not default_channel_id and channels:
+        general = next((c for c in channels if c["name"] == "general"), None)
+        if general:
+            default_channel_id = general["id"]
+            default_channel_name = general["name"]
+
+    config = {
+        "bot_token": bot_token,
+        "team_id": team_info.get("id", ""),
+        "team_name": team_info.get("name", ""),
+        "channels": channels,
+        "channel_id": default_channel_id,
+        "channel_name": default_channel_name,
+        "auto_notify": False,
+        "notify_severities": ["critical", "high"],
+    }
+
+    result = await db.execute(
+        select(Integration).where(
+            Integration.project_id == project.id,
+            Integration.type == "slack",
+        )
+    )
+    integration = result.scalar_one_or_none()
+    if not integration:
+        integration = Integration(project_id=project.id, type="slack")
+        db.add(integration)
+        await db.flush()
+
+    creds_result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == project.id,
+            IntegrationCredential.type == "slack",
+        )
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if credentials:
+        credentials.config = config
+    else:
+        db.add(IntegrationCredential(
+            project_id=project.id,
+            type="slack",
+            config=config,
+        ))
+
+    await db.commit()
+
+    return {
+        "ok": True,
+        "team_name": config["team_name"],
+        "channel_id": config["channel_id"],
+        "channel_name": config["channel_name"],
+        "channels": channels,
+    }
+
+
+async def _exchange_slack_code(code: str) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            SLACK_TOKEN_URL,
+            data={
+                "code": code,
+                "client_id": settings.SLACK_CLIENT_ID,
+                "client_secret": settings.SLACK_CLIENT_SECRET,
+                "redirect_uri": settings.SLACK_OAUTH_REDIRECT_URI,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if not resp.is_success:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Failed to exchange Slack OAuth code: {resp.text}",
+            )
+        data = resp.json()
+        if not data.get("ok"):
+            raise HTTPException(
+                status_code=502,
+                detail=f"Slack OAuth error: {data.get('error', 'unknown')}",
+            )
+        return data
+
+
 # ── Send to Linear / Slack ──────────────────────────────────────────────
 
 
@@ -465,6 +616,11 @@ async def send_to_slack(
     if not integration_config:
         raise HTTPException(status_code=400, detail="Slack integration not configured")
 
+    bot_token = integration_config.get("bot_token", "")
+    channel_id = integration_config.get("channel_id", "")
+    if not bot_token or not channel_id:
+        raise HTTPException(status_code=400, detail="Slack bot token or channel not configured")
+
     result = await db.execute(
         select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
     )
@@ -472,8 +628,11 @@ async def send_to_slack(
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
 
-    client = SlackClient(integration_config.get("webhook_url", ""))
-    await client.send_issue(issue)
+    client = SlackClient(bot_token, channel_id)
+    try:
+        await client.send_issue(issue)
+    except SlackApiError as exc:
+        raise HTTPException(status_code=502, detail=f"Slack API error: {exc.error}") from exc
 
     return {"ok": True}
 
@@ -535,10 +694,13 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
         }
     if integration_type == "slack":
         return {
-            "channel": config.get("channel"),
+            "team_name": config.get("team_name", ""),
+            "channels": config.get("channels", []),
+            "channel_id": config.get("channel_id", ""),
+            "channel_name": config.get("channel_name", ""),
             "auto_notify": bool(config.get("auto_notify")),
             "notify_severities": config.get("notify_severities", ["critical", "high"]),
-            "has_webhook_url": bool(config.get("webhook_url")),
+            "has_bot_token": bool(config.get("bot_token")),
         }
     return {}
 
@@ -551,11 +713,10 @@ def _normalize_config(integration_type: str, config: dict) -> dict:
             normalized["team_id"] = config.get("team_id")
         return normalized
     if integration_type == "slack":
-        normalized = {}
-        if "webhook_url" in config:
-            normalized["webhook_url"] = config.get("webhook_url")
-        if "channel" in config:
-            normalized["channel"] = config.get("channel")
+        normalized: dict = {}
+        if "channel_id" in config:
+            normalized["channel_id"] = config.get("channel_id")
+            normalized["channel_name"] = config.get("channel_name", "")
         if "auto_notify" in config:
             normalized["auto_notify"] = config.get("auto_notify")
         if "notify_severities" in config:
