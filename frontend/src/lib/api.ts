@@ -227,6 +227,12 @@ export const issues = {
     }
     return data || [];
   },
+
+  enableReplayEmbed: async (projectId: string, issueId: string) =>
+    requestBackend<any>(
+      `/api/projects/${projectId}/issues/${issueId}/enable-replay-embed`,
+      { method: "POST" },
+    ),
 };
 
 export const analysis = {
@@ -319,6 +325,17 @@ export const integrations = {
     requestBackend<{ ok: boolean; team_name: string; channel_id: string; channel_name: string; channels: any[] }>(
       `/api/projects/${projectId}/integrations/slack/oauth/callback`,
       { method: "POST", body: JSON.stringify({ code }) },
+    ),
+
+  getPostHogOAuthUrl: (projectId: string) =>
+    requestBackend<{ authorize_url: string; state: string; code_verifier: string }>(
+      `/api/projects/${projectId}/integrations/posthog/oauth/authorize`,
+    ),
+
+  posthogOAuthCallback: (projectId: string, code: string, codeVerifier: string) =>
+    requestBackend<{ ok: boolean; posthog_project_id: string; posthog_host: string }>(
+      `/api/projects/${projectId}/integrations/posthog/oauth/callback`,
+      { method: "POST", body: JSON.stringify({ code, code_verifier: codeVerifier }) },
     ),
 };
 
