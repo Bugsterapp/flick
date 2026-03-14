@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     SLACK_CLIENT_ID: str = ""
     SLACK_CLIENT_SECRET: str = ""
     SLACK_OAUTH_REDIRECT_URI: str = "http://localhost:3000/auth/slack/callback"
+    POSTHOG_OAUTH_CLIENT_ID: str = ""
+    POSTHOG_OAUTH_CLIENT_SECRET: str = ""
+    POSTHOG_OAUTH_REDIRECT_URI: str = "http://localhost:3000/auth/posthog/callback"
+    POSTHOG_OAUTH_HOST: str = "https://us.posthog.com"
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
 
