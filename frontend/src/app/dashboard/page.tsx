@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issues as issuesApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueCard } from "@/components/IssueCard";
+import { formatSourceLabel } from "@/components/SourceBadge";
 import {
   AlertTriangle,
   Play,
@@ -44,6 +45,8 @@ export default function DashboardPage() {
   const [severityFilter, setSeverityFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [sessionIdFilter, setSessionIdFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("");
   const [sessionCount] = useState(10);
   const [toast, setToast] = useState("");
 
@@ -51,6 +54,8 @@ export default function DashboardPage() {
   if (severityFilter) params.severity = severityFilter;
   if (typeFilter) params.type = typeFilter;
   if (statusFilter) params.status = statusFilter;
+  if (sessionIdFilter) params.session_id = sessionIdFilter;
+  if (sourceFilter) params.source = sourceFilter;
 
   const { data: issuesList = [], isLoading } = useQuery({
     queryKey: ["issues", project?.id, params],
@@ -116,6 +121,20 @@ export default function DashboardPage() {
     },
   });
 
+  const deleteIssueMut = useMutation({
+    mutationFn: (issueId: string) => issuesApi.delete(project.id, issueId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["issues", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["issues-stats", project?.id] });
+      setToast("Issue deleted");
+      setTimeout(() => setToast(""), 4000);
+    },
+    onError: (err: any) => {
+      setToast(`Error: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    },
+  });
+
   const latestRun = runs[0];
   const isRunning = latestRun?.status === "running";
   const phaseText = phaseLabel(latestRun?.current_phase);
@@ -129,23 +148,23 @@ export default function DashboardPage() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold">Issues</h1>
-          <p className="text-sm text-gray-500 mt-1">
+          <h1 className="text-3xl font-semibold font-mono tracking-tight text-bugster-dark">Issues</h1>
+          <p className="text-base text-gray-600 mt-1">
             UX issues detected from session replay analysis
           </p>
         </div>
 
         {/* Analysis trigger */}
         <div className="flex items-center gap-3">
-          <div className="px-3 py-2 border rounded-lg text-sm bg-gray-50 text-gray-700">
+          <div className="px-4 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm">
             Latest 10 sessions
           </div>
           <button
             onClick={() => startAnalysis.mutate()}
             disabled={isRunning || startAnalysis.isPending}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 transition-colors border border-transparent"
           >
             {isRunning ? (
               <>
@@ -154,7 +173,7 @@ export default function DashboardPage() {
               </>
             ) : (
               <>
-                <Play className="h-4 w-4" />
+                <Play className="h-4 w-4 fill-current" />
                 Analyze Sessions
               </>
             )}
@@ -216,49 +235,78 @@ export default function DashboardPage() {
       )}
 
       {stats && (
-        <div className="grid grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-4 gap-4 mb-8">
           {[
             {
-              label: "Total Issues",
+              label: "TOTAL ISSUES",
               value: Object.values(stats.by_severity || {}).reduce(
                 (a: number, b: any) => a + b,
                 0
               ),
-              color: "text-gray-900",
+              color: "text-bugster-dark",
             },
             {
-              label: "Critical",
+              label: "CRITICAL",
               value: stats.by_severity?.critical || 0,
-              color: "text-red-600",
+              color: "text-bugster-red",
             },
             {
-              label: "High",
+              label: "HIGH",
               value: stats.by_severity?.high || 0,
-              color: "text-orange-600",
+              color: "text-orange-500",
             },
             {
-              label: "Open",
+              label: "OPEN",
               value: stats.by_status?.open || 0,
-              color: "text-blue-600",
+              color: "text-bugster-blue",
             },
           ].map((s) => (
-            <div key={s.label} className="bg-white border rounded-lg p-4">
-              <p className="text-xs text-gray-500 uppercase tracking-wide">
+            <div key={s.label} className="bg-[#FFF] border border-bugster-dark rounded p-5 flex flex-col justify-between shadow-sm">
+              <p className="text-xs font-mono text-gray-500 uppercase tracking-wider">
                 {s.label}
               </p>
-              <p className={`text-2xl font-bold mt-1 ${s.color}`}>{s.value}</p>
+              <p className={`text-4xl font-semibold font-mono mt-2 ${s.color}`}>{s.value}</p>
             </div>
           ))}
         </div>
       )}
 
+      {/* Source breakdown */}
+      {stats?.by_source && Object.keys(stats.by_source).length > 0 && (
+        <div className="mb-8">
+          <h2 className="text-xs font-mono font-semibold uppercase text-gray-500 tracking-wider mb-3">
+            Issues by Source
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(stats.by_source as Record<string, number>)
+              .sort(([, a], [, b]) => b - a)
+              .map(([src, count]) => (
+                <button
+                  key={src}
+                  onClick={() => setSourceFilter(sourceFilter === src ? "" : src)}
+                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border text-sm transition-colors ${
+                    sourceFilter === src
+                      ? "border-blue-500 bg-blue-50 text-blue-700"
+                      : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
+                  }`}
+                >
+                  <span className="font-medium">{formatSourceLabel(src)}</span>
+                  <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded-full font-mono">
+                    {count}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+
       {/* Filters */}
-      <div className="flex items-center gap-3 mb-4">
+      <div className="flex items-center gap-3 mb-6">
         <Filter className="h-4 w-4 text-gray-400" />
         <select
           value={severityFilter}
           onChange={(e) => setSeverityFilter(e.target.value)}
-          className="px-3 py-1.5 border rounded-lg text-sm"
+          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
         >
           <option value="">All severities</option>
           {SEVERITY_ORDER.map((s) => (
@@ -270,7 +318,7 @@ export default function DashboardPage() {
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="px-3 py-1.5 border rounded-lg text-sm"
+          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
         >
           <option value="">All types</option>
           {ISSUE_TYPES.map((t) => (
@@ -282,20 +330,44 @@ export default function DashboardPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-1.5 border rounded-lg text-sm"
+          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
         >
           <option value="">All statuses</option>
           <option value="open">Open</option>
           <option value="sent">Sent</option>
           <option value="resolved">Resolved</option>
         </select>
+        <select
+          value={sourceFilter}
+          onChange={(e) => setSourceFilter(e.target.value)}
+          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+        >
+          <option value="">All sources</option>
+          {stats?.by_source &&
+            Object.keys(stats.by_source)
+              .sort()
+              .map((s) => (
+                <option key={s} value={s}>
+                  {formatSourceLabel(s)} ({stats.by_source[s]})
+                </option>
+              ))}
+        </select>
+        <input
+          type="text"
+          placeholder="Filter by session ID..."
+          value={sessionIdFilter}
+          onChange={(e) => setSessionIdFilter(e.target.value)}
+          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue w-48 placeholder:text-gray-400 font-medium shadow-sm"
+        />
         <button
           onClick={() => {
             setSeverityFilter("");
             setTypeFilter("");
             setStatusFilter("");
+            setSessionIdFilter("");
+            setSourceFilter("");
           }}
-          className="text-sm text-gray-500 hover:text-gray-700"
+          className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
         >
           Clear
         </button>
@@ -308,31 +380,42 @@ export default function DashboardPage() {
           Loading issues...
         </div>
       ) : issuesList.length === 0 ? (
-        <div className="text-center py-12 bg-white border rounded-lg">
+        <div className="text-center py-12 bg-[#FFF] border border-bugster-dark rounded shadow-sm">
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-          <h3 className="font-medium text-gray-600">No issues found</h3>
-          <p className="text-sm text-gray-400 mt-1">
+          <h3 className="font-medium text-bugster-dark">No issues found</h3>
+          <p className="text-sm text-gray-500 mt-1">
             {Object.keys(params).length > 0
               ? "Try adjusting your filters"
               : "Run an analysis to detect UX issues from your session replays"}
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {issuesList.map((issue: any) => (
-            <IssueCard
-              key={issue.id}
-              issue={issue}
-              onSendToLinear={
-                isLinearConfigured ? (issueId) => sendLinear.mutate(issueId) : undefined
-              }
-              isSendingToLinear={sendLinear.isPending && sendLinear.variables === issue.id}
-              onSendToSlack={
-                isSlackConfigured ? (issueId) => sendSlack.mutate(issueId) : undefined
-              }
-              isSendingToSlack={sendSlack.isPending && sendSlack.variables === issue.id}
-            />
-          ))}
+        <div className="bg-[#FFF] border border-bugster-dark rounded shadow-sm overflow-hidden">
+          {/* Table Header */}
+          <div className="grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 border-b border-bugster-dark bg-gray-50/50">
+            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Issue</div>
+            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Tags</div>
+            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">Last Seen</div>
+            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right w-[100px]">Actions</div>
+          </div>
+          <div className="divide-y divide-bugster-dark/20">
+            {issuesList.map((issue: any) => (
+              <IssueCard
+                key={issue.id}
+                issue={issue}
+                onSendToLinear={
+                  isLinearConfigured ? (issueId) => sendLinear.mutate(issueId) : undefined
+                }
+                isSendingToLinear={sendLinear.isPending && sendLinear.variables === issue.id}
+                onSendToSlack={
+                  isSlackConfigured ? (issueId) => sendSlack.mutate(issueId) : undefined
+                }
+                isSendingToSlack={sendSlack.isPending && sendSlack.variables === issue.id}
+                onDelete={(issueId) => deleteIssueMut.mutate(issueId)}
+                isDeleting={deleteIssueMut.isPending && deleteIssueMut.variables === issue.id}
+              />
+            ))}
+          </div>
         </div>
       )}
     </div>
