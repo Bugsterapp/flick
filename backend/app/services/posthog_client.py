@@ -78,6 +78,10 @@ class PostHogClient:
         """Get the embed URL for a shared recording."""
         return f"{self.host}/embedded/{access_token}"
 
+    def get_direct_replay_url(self, session_id: str) -> str:
+        """Direct link to the replay in PostHog (no sharing token needed)."""
+        return f"{self.host}/project/{self.project_id}/replay/{session_id}"
+
     async def get_recording_events(self, session_id: str) -> list:
         """Fetch query-backed event stream used by the analyzer pipeline."""
         events = await self.pipeline_client.query_session_events(session_id)
