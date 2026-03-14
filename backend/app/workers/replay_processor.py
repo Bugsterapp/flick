@@ -256,13 +256,16 @@ async def _process_single_recording(
             logger.info(f"No events found for session {session_id}, skipping")
             return []
 
+        embed_token = None
+        embed_url = None
         try:
             embed_token = await posthog_sharing_client.enable_sharing(session_id)
-            embed_url = posthog_sharing_client.get_embed_url(embed_token) if embed_token else None
+            if embed_token:
+                embed_url = posthog_sharing_client.get_embed_url(embed_token)
         except Exception as e:
             logger.warning(f"Could not enable sharing for {session_id}: {e}")
-            embed_token = None
-            embed_url = None
+        if not embed_url:
+            embed_url = posthog_sharing_client.get_direct_replay_url(session_id)
 
         update_run_progress(
             run_id=run_id,
