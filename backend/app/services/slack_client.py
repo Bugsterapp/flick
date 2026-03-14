@@ -1,6 +1,8 @@
 import httpx
 
 
+SLACK_API_BASE = "https://slack.com/api"
+
 SEVERITY_COLORS = {
     "critical": "#DC2626",
     "high": "#EA580C",
@@ -16,12 +18,36 @@ SEVERITY_EMOJI = {
 }
 
 
+class SlackApiError(Exception):
+    def __init__(self, method: str, error: str):
+        self.method = method
+        self.error = error
+        super().__init__(f"Slack API {method} failed: {error}")
+
+
 class SlackClient:
-    def __init__(self, webhook_url: str):
-        self.webhook_url = webhook_url
+    def __init__(self, bot_token: str, channel: str):
+        self.bot_token = bot_token
+        self.channel = channel
+        self._headers = {
+            "Authorization": f"Bearer {bot_token}",
+            "Content-Type": "application/json; charset=utf-8",
+        }
+
+    async def _post(self, method: str, payload: dict) -> dict:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(
+                f"{SLACK_API_BASE}/{method}",
+                json=payload,
+                headers=self._headers,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            if not data.get("ok"):
+                raise SlackApiError(method, data.get("error", "unknown_error"))
+            return data
 
     async def send_issue(self, issue) -> None:
-        """Send an issue notification to Slack via webhook."""
         color = SEVERITY_COLORS.get(issue.severity, "#6B7280")
         emoji = SEVERITY_EMOJI.get(issue.severity, ":white_circle:")
 
@@ -71,19 +97,15 @@ class SlackClient:
                 ],
             })
 
-        payload = {
+        await self._post("chat.postMessage", {
+            "channel": self.channel,
             "blocks": blocks,
             "attachments": [{"color": color, "blocks": []}],
-        }
-
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(self.webhook_url, json=payload)
-            resp.raise_for_status()
+        })
 
     async def send_analysis_summary(
         self, sessions_processed: int, issues: list, dashboard_url: str = ""
     ) -> None:
-        """Send a Block Kit summary after analysis completes."""
         severity_counts: dict[str, int] = {}
         for issue in issues:
             sev = getattr(issue, "severity", "unknown")
@@ -119,7 +141,6 @@ class SlackClient:
             },
         ]
 
-        # Top 3 critical/high issues preview
         top_issues = [
             i for i in issues if getattr(i, "severity", "") in ("critical", "high")
         ][:3]
@@ -153,13 +174,12 @@ class SlackClient:
                 }
             )
 
-        payload = {"blocks": blocks}
-        async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(self.webhook_url, json=payload)
-            resp.raise_for_status()
+        await self._post("chat.postMessage", {
+            "channel": self.channel,
+            "blocks": blocks,
+        })
 
     async def send_critical_alert(self, issue) -> None:
-        """Send an urgent-style alert for a single critical/high issue."""
         emoji = SEVERITY_EMOJI.get(issue.severity, ":white_circle:")
         color = SEVERITY_COLORS.get(issue.severity, "#6B7280")
 
@@ -205,10 +225,64 @@ class SlackClient:
                 }
             )
 
-        payload = {
+        await self._post("chat.postMessage", {
+            "channel": self.channel,
             "blocks": blocks,
             "attachments": [{"color": color, "blocks": []}],
+        })
+
+    @staticmethod
+    async def list_channels(bot_token: str) -> list[dict]:
+        """Fetch channels the bot can post to (public + private it's been added to)."""
+        headers = {
+            "Authorization": f"Bearer {bot_token}",
+            "Content-Type": "application/json; charset=utf-8",
         }
+        channels: list[dict] = []
+        cursor = None
+
+        async with httpx.AsyncClient(timeout=15) as client:
+            while True:
+                params: dict = {
+                    "types": "public_channel,private_channel",
+                    "exclude_archived": "true",
+                    "limit": "200",
+                }
+                if cursor:
+                    params["cursor"] = cursor
+
+                resp = await client.get(
+                    f"{SLACK_API_BASE}/conversations.list",
+                    params=params,
+                    headers=headers,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                if not data.get("ok"):
+                    raise SlackApiError("conversations.list", data.get("error", "unknown_error"))
+
+                for ch in data.get("channels", []):
+                    channels.append({
+                        "id": ch["id"],
+                        "name": ch["name"],
+                        "is_private": ch.get("is_private", False),
+                    })
+
+                cursor = data.get("response_metadata", {}).get("next_cursor")
+                if not cursor:
+                    break
+
+        return channels
+
+    @staticmethod
+    async def revoke_token(bot_token: str) -> None:
         async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.post(self.webhook_url, json=payload)
+            resp = await client.post(
+                f"{SLACK_API_BASE}/auth.revoke",
+                headers={
+                    "Authorization": f"Bearer {bot_token}",
+                    "Content-Type": "application/json; charset=utf-8",
+                },
+                json={},
+            )
             resp.raise_for_status()
