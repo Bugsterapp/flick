@@ -1,6 +1,8 @@
+import logging
 import uuid
 from typing import List, Optional
 
+import httpx
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, desc
@@ -8,8 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.project import Project
+from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.auth import AuthUser, get_current_user
+from app.services.posthog_client import PostHogClient
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/projects/{project_id}/issues", tags=["issues"])
 
@@ -230,6 +236,65 @@ async def update_issue(
     if req.linear_issue_id is not None:
         issue.linear_issue_id = req.linear_issue_id
 
+    await db.commit()
+    await db.refresh(issue)
+
+    return _issue_to_response(issue)
+
+
+@router.post("/{issue_id}/enable-replay-embed", response_model=IssueResponse)
+async def enable_replay_embed(
+    project_id: str, issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Enable PostHog sharing for this issue's session and update the embed URL."""
+    project = await _verify_project(project_id, user, db)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        select(Issue).where(Issue.id == uuid.UUID(issue_id), Issue.project_id == pid)
+    )
+    issue = result.scalar_one_or_none()
+    if not issue:
+        raise HTTPException(status_code=404, detail="Issue not found")
+
+    if issue.replay_embed_token:
+        return _issue_to_response(issue)
+
+    creds_result = await db.execute(
+        select(ProjectCredential).where(ProjectCredential.project_id == project.id)
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(status_code=400, detail="Project credentials not configured")
+
+    posthog = PostHogClient(
+        api_key=credentials.posthog_api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+
+    try:
+        embed_token = await posthog.enable_sharing(issue.session_id)
+    except httpx.HTTPStatusError as e:
+        logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
+        if e.response.status_code == 403:
+            raise HTTPException(
+                status_code=403,
+                detail="PostHog API key missing 'sharing_configuration:write' scope. "
+                       "Update your key at PostHog > Settings > Personal API Keys.",
+            )
+        raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
+    except Exception as e:
+        logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
+        raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
+
+    if not embed_token:
+        raise HTTPException(status_code=502, detail="PostHog returned empty sharing token")
+
+    issue.replay_embed_token = embed_token
+    issue.replay_url = posthog.get_embed_url(embed_token)
     await db.commit()
     await db.refresh(issue)
 
