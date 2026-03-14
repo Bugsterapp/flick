@@ -31,10 +31,17 @@ async def ingest_session_blobs(
 
 
 def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
-    decompressed = snappy.decompress(blob_payload)
+    if blob_payload and blob_payload[0:1] in (b"[", b"{"):
+        data = blob_payload
+    else:
+        try:
+            data = snappy.decompress(blob_payload)
+        except Exception:
+            data = blob_payload
+
     parsed: list[ParsedBlobEvent] = []
 
-    for line in decompressed.split(b"\n"):
+    for line in data.split(b"\n"):
         if not line.strip():
             continue
         window_and_event = orjson.loads(line)
