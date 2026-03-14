@@ -12,8 +12,27 @@ import {
   LogOut,
   ChevronDown,
   Plus,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { ProjectContext } from "@/lib/project-context";
+
+const CACHE_KEY_PROJECTS = "cachedProjects";
+const CACHE_KEY_SELECTED = "currentProjectId";
+
+function readCachedProjects(): any[] {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY_PROJECTS);
+    if (raw) return JSON.parse(raw);
+  } catch { /* ignore corrupt cache */ }
+  return [];
+}
+
+function writeCachedProjects(list: any[]) {
+  try {
+    localStorage.setItem(CACHE_KEY_PROJECTS, JSON.stringify(list));
+  } catch { /* quota exceeded, etc. */ }
+}
 
 export default function DashboardLayout({
   children,
@@ -22,25 +41,36 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [projectList, setProjectList] = useState<any[]>([]);
-  const [currentProject, setCurrentProject] = useState<any>(null);
+  const [projectList, setProjectList] = useState<any[]>(() => readCachedProjects());
+  const [currentProject, setCurrentProject] = useState<any>(() => {
+    const cached = readCachedProjects();
+    const savedId = typeof window !== "undefined" ? localStorage.getItem(CACHE_KEY_SELECTED) : null;
+    return cached.find((p: any) => p.id === savedId) ?? cached[0] ?? null;
+  });
   const [showProjectMenu, setShowProjectMenu] = useState(false);
+  const [loading, setLoading] = useState(!currentProject);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   const loadProjects = useCallback(async () => {
     try {
       const list = await projectsApi.list();
       setProjectList(list);
-      // Auto-select first project or from localStorage
-      const savedId = localStorage.getItem("currentProjectId");
+      writeCachedProjects(list);
+
+      const savedId = localStorage.getItem(CACHE_KEY_SELECTED);
       const found = list.find((p: any) => p.id === savedId);
       if (found) {
         setCurrentProject(found);
       } else if (list.length > 0) {
         setCurrentProject(list[0]);
-        localStorage.setItem("currentProjectId", list[0].id);
+        localStorage.setItem(CACHE_KEY_SELECTED, list[0].id);
+      } else {
+        setCurrentProject(null);
       }
     } catch {
       // Will redirect via API client if 401
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -72,7 +102,7 @@ export default function DashboardLayout({
 
   function selectProject(project: any) {
     setCurrentProject(project);
-    localStorage.setItem("currentProjectId", project.id);
+    localStorage.setItem(CACHE_KEY_SELECTED, project.id);
     setShowProjectMenu(false);
   }
 
@@ -88,35 +118,35 @@ export default function DashboardLayout({
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings");
 
   return (
-    <div className="min-h-screen flex">
+    <div className="min-h-screen flex bg-bugster-bg">
       {/* Sidebar */}
-      <aside className="w-60 bg-white border-r flex flex-col">
-        <div className="p-4 border-b">
-          <Link href="/dashboard" className="flex items-center gap-2 font-bold">
-            <Activity className="h-5 w-5 text-brand-600" />
-            UX Monitor
+      <aside className="w-60 bg-[#FFF] border-r border-bugster-dark flex flex-col">
+        <div className="p-4 border-b border-bugster-dark">
+          <Link href="/dashboard" className="flex items-center gap-2 font-mono font-bold text-xl text-bugster-dark tracking-tight">
+            <Activity className="h-6 w-6 text-bugster-blue" />
+            Flicker
           </Link>
         </div>
 
         {/* Project selector */}
-        <div className="p-3 border-b">
+        <div className="p-4 border-b border-bugster-dark">
           <div className="relative">
             <button
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              className="w-full flex items-center justify-between px-3 py-2 text-sm bg-gray-50 rounded-lg hover:bg-gray-100"
+              className="w-full flex items-center justify-between px-3 py-2 text-sm border border-bugster-dark bg-[#FFF] rounded hover:bg-bugster-yellow/20 transition-colors"
             >
-              <span className="truncate font-medium">
+              <span className="truncate font-medium text-bugster-dark">
                 {currentProject?.name || "Select project"}
               </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+              <ChevronDown className="h-4 w-4 shrink-0 text-bugster-dark" />
             </button>
             {showProjectMenu && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg z-10">
+              <div className="absolute top-full left-0 right-0 mt-1 bg-[#FFF] border border-bugster-dark rounded shadow-lg z-10 overflow-hidden">
                 {projectList.map((p) => (
                   <button
                     key={p.id}
                     onClick={() => selectProject(p)}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 first:rounded-t-lg last:rounded-b-lg"
+                    className="w-full text-left px-3 py-2 text-sm text-bugster-dark hover:bg-bugster-yellow/20 border-b border-bugster-dark/10 last:border-0"
                   >
                     {p.name}
                   </button>
@@ -124,7 +154,7 @@ export default function DashboardLayout({
                 <Link
                   href="/dashboard/settings?tab=project"
                   onClick={() => setShowProjectMenu(false)}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-brand-600 hover:bg-gray-50 border-t"
+                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-bugster-blue hover:bg-bugster-yellow/20 border-t border-bugster-dark font-medium"
                 >
                   <Plus className="h-3 w-3" /> New project
                 </Link>
@@ -134,20 +164,20 @@ export default function DashboardLayout({
         </div>
 
         {/* Nav links */}
-        <nav className="flex-1 p-3 space-y-1">
+        <nav className="flex-1 p-4 space-y-2">
           {nav.map((item) => {
-            const active = pathname === item.href;
+            const active = pathname === item.href || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"));
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2 px-3 py-2 text-sm rounded-lg ${
+                className={`flex items-center gap-2 px-3 py-2 text-sm rounded transition-all border ${
                   active
-                    ? "bg-brand-50 text-brand-700 font-medium"
-                    : "text-gray-600 hover:bg-gray-50"
+                    ? "bg-bugster-blue text-white border-bugster-dark shadow-[2px_2px_0px_0px_#1A1A1A] font-semibold"
+                    : "text-bugster-dark border-transparent hover:border-bugster-dark hover:bg-bugster-yellow/20 font-medium"
                 }`}
               >
-                <item.icon className="h-4 w-4" />
+                <item.icon className={`h-4 w-4 ${active ? 'text-white' : 'text-bugster-dark'}`} />
                 {item.label}
               </Link>
             );
@@ -155,10 +185,10 @@ export default function DashboardLayout({
         </nav>
 
         {/* Logout */}
-        <div className="p-3 border-t">
+        <div className="p-4 border-t border-bugster-dark">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-2 w-full px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-lg"
+            className="flex items-center gap-2 w-full px-3 py-2 text-sm font-medium text-bugster-red border border-transparent hover:border-bugster-red hover:bg-red-50 rounded transition-colors"
           >
             <LogOut className="h-4 w-4" />
             Log out
@@ -172,6 +202,10 @@ export default function DashboardLayout({
           <ProjectContext.Provider value={currentProject}>
             {children}
           </ProjectContext.Provider>
+        ) : loading ? (
+          <div className="flex items-center justify-center h-full text-gray-400">
+            Loading...
+          </div>
         ) : projectList.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
