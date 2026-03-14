@@ -24,6 +24,7 @@ from app.services.analysis_progress import (
     fail_run_progress,
     update_run_progress,
 )
+from app.routers.integrations import get_valid_posthog_token
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
@@ -75,13 +76,16 @@ async def process_replays(
                 logger.error(f"Analysis run {run_id} not found")
                 return
 
+            oauth_token = await get_valid_posthog_token(project.id, db)
+            api_key = oauth_token or credentials.posthog_api_key
+
             posthog = PostHogClient(
-                api_key=credentials.posthog_api_key,
+                api_key=api_key,
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
             retrieval_client = PipelinePostHogClient(
-                api_key=credentials.posthog_api_key,
+                api_key=api_key,
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
