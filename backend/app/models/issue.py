@@ -28,6 +28,7 @@ class Issue(Base):
     status: Mapped[str] = mapped_column(String(20), default="open")
     linear_issue_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     fingerprint: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    source: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="issues")
