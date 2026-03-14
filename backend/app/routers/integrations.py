@@ -1,3 +1,5 @@
+import hashlib
+import base64
 import secrets
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -12,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.database import get_db
 from app.models.project import Project
+from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -27,6 +30,13 @@ LINEAR_REVOKE_URL = "https://api.linear.app/oauth/revoke"
 
 SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 SLACK_TOKEN_URL = "https://slack.com/api/oauth.v2.access"
+
+POSTHOG_OAUTH_SCOPES = (
+    "openid profile email "
+    "session_recording:read session_recording:write "
+    "sharing_configuration:read sharing_configuration:write "
+    "query:read"
+)
 
 
 class IntegrationSaveRequest(BaseModel):
@@ -54,6 +64,11 @@ class LinearOAuthCallbackRequest(BaseModel):
 
 class SlackOAuthCallbackRequest(BaseModel):
     code: str
+
+
+class PostHogOAuthCallbackRequest(BaseModel):
+    code: str
+    code_verifier: str
 
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
@@ -108,7 +123,7 @@ async def save_integration(
 ):
     project = await _verify_project(project_id, user, db)
 
-    if integration_type not in ("linear", "slack"):
+    if integration_type not in ("linear", "slack", "posthog"):
         raise HTTPException(status_code=400, detail="Invalid integration type")
     incoming_config = _normalize_config(integration_type, req.config)
 
@@ -197,6 +212,8 @@ async def delete_integration(
                 await SlackClient.revoke_token(bot_token)
             except (httpx.HTTPError, SlackApiError):
                 pass
+    elif integration_type == "posthog":
+        pass
 
     creds_result = await db.execute(
         select(IntegrationCredential).where(
@@ -544,6 +561,240 @@ async def _exchange_slack_code(code: str) -> dict:
         return data
 
 
+# ── PostHog OAuth endpoints ──────────────────────────────────────────────
+
+
+@router.get("/posthog/oauth/authorize")
+async def posthog_oauth_authorize(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+
+    if not settings.POSTHOG_OAUTH_CLIENT_ID:
+        raise HTTPException(status_code=500, detail="PostHog OAuth is not configured on the server")
+
+    state = f"{project_id}:{secrets.token_urlsafe(32)}"
+    code_verifier = secrets.token_urlsafe(32)
+    digest = hashlib.sha256(code_verifier.encode("utf-8")).digest()
+    code_challenge = base64.urlsafe_b64encode(digest).decode("utf-8").replace("=", "")
+
+    posthog_host = settings.POSTHOG_OAUTH_HOST.rstrip("/")
+
+    params = {
+        "response_type": "code",
+        "client_id": settings.POSTHOG_OAUTH_CLIENT_ID,
+        "redirect_uri": settings.POSTHOG_OAUTH_REDIRECT_URI,
+        "scope": POSTHOG_OAUTH_SCOPES,
+        "code_challenge": code_challenge,
+        "code_challenge_method": "S256",
+        "state": state,
+        "required_access_level": "project",
+    }
+
+    authorize_url = f"{posthog_host}/oauth/authorize/?{urlencode(params)}"
+    return {
+        "authorize_url": authorize_url,
+        "state": state,
+        "code_verifier": code_verifier,
+    }
+
+
+@router.post("/posthog/oauth/callback")
+async def posthog_oauth_callback(
+    project_id: str,
+    req: PostHogOAuthCallbackRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+
+    if not settings.POSTHOG_OAUTH_CLIENT_ID or not settings.POSTHOG_OAUTH_CLIENT_SECRET:
+        raise HTTPException(status_code=500, detail="PostHog OAuth is not configured on the server")
+
+    token_data = await _exchange_posthog_code(req.code, req.code_verifier)
+    access_token = token_data.get("access_token")
+    if not access_token:
+        raise HTTPException(status_code=502, detail="PostHog did not return an access token")
+
+    expires_in = token_data.get("expires_in", 36000)
+    expires_at = (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat()
+
+    scoped_teams = token_data.get("scoped_teams", [])
+    posthog_project_id = str(scoped_teams[0]) if scoped_teams else ""
+
+    posthog_host = settings.POSTHOG_OAUTH_HOST.rstrip("/")
+
+    config = {
+        "access_token": access_token,
+        "refresh_token": token_data.get("refresh_token", ""),
+        "expires_at": expires_at,
+        "posthog_host": posthog_host,
+        "posthog_project_id": posthog_project_id,
+        "scoped_teams": scoped_teams,
+    }
+
+    result = await db.execute(
+        select(Integration).where(
+            Integration.project_id == project.id,
+            Integration.type == "posthog",
+        )
+    )
+    integration = result.scalar_one_or_none()
+    if not integration:
+        integration = Integration(project_id=project.id, type="posthog")
+        db.add(integration)
+        await db.flush()
+
+    creds_result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == project.id,
+            IntegrationCredential.type == "posthog",
+        )
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if credentials:
+        credentials.config = config
+    else:
+        db.add(IntegrationCredential(
+            project_id=project.id,
+            type="posthog",
+            config=config,
+        ))
+
+    if posthog_project_id:
+        project.posthog_host = posthog_host
+        project.posthog_project_id = posthog_project_id
+
+        cred_result = await db.execute(
+            select(ProjectCredential).where(ProjectCredential.project_id == project.id)
+        )
+        proj_cred = cred_result.scalar_one_or_none()
+        if proj_cred:
+            proj_cred.posthog_api_key = access_token
+        else:
+            db.add(ProjectCredential(
+                project_id=project.id,
+                posthog_api_key=access_token,
+            ))
+
+    await db.commit()
+
+    return {
+        "ok": True,
+        "posthog_project_id": posthog_project_id,
+        "posthog_host": posthog_host,
+    }
+
+
+async def _exchange_posthog_code(code: str, code_verifier: str) -> dict:
+    posthog_host = settings.POSTHOG_OAUTH_HOST.rstrip("/")
+    token_url = f"{posthog_host}/oauth/token/"
+
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            token_url,
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": settings.POSTHOG_OAUTH_REDIRECT_URI,
+                "client_id": settings.POSTHOG_OAUTH_CLIENT_ID,
+                "client_secret": settings.POSTHOG_OAUTH_CLIENT_SECRET,
+                "code_verifier": code_verifier,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if not resp.is_success:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Failed to exchange PostHog OAuth code: {resp.text}",
+            )
+        return resp.json()
+
+
+async def _refresh_posthog_token(refresh_token: str) -> dict:
+    posthog_host = settings.POSTHOG_OAUTH_HOST.rstrip("/")
+    token_url = f"{posthog_host}/oauth/token/"
+
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            token_url,
+            data={
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token,
+                "client_id": settings.POSTHOG_OAUTH_CLIENT_ID,
+                "client_secret": settings.POSTHOG_OAUTH_CLIENT_SECRET,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if not resp.is_success:
+            raise HTTPException(status_code=502, detail="Failed to refresh PostHog access token")
+        return resp.json()
+
+
+async def get_valid_posthog_token(project_id: uuid.UUID, db: AsyncSession) -> str | None:
+    """Return a valid PostHog OAuth access_token, refreshing if needed. Returns None if not configured."""
+    config = await _get_integration_config(project_id, "posthog", db)
+    if not config:
+        return None
+
+    access_token = config.get("access_token", "")
+    if not access_token:
+        return None
+
+    expires_at_str = config.get("expires_at", "")
+    needs_refresh = False
+    if expires_at_str:
+        try:
+            expires_at = datetime.fromisoformat(expires_at_str)
+            if expires_at <= datetime.now(timezone.utc) + timedelta(minutes=5):
+                needs_refresh = True
+        except (ValueError, TypeError):
+            needs_refresh = True
+
+    if needs_refresh:
+        refresh_token = config.get("refresh_token", "")
+        if not refresh_token:
+            return None
+
+        token_data = await _refresh_posthog_token(refresh_token)
+        new_access_token = token_data.get("access_token", "")
+        if not new_access_token:
+            return None
+
+        new_expires_in = token_data.get("expires_in", 36000)
+        new_expires_at = (datetime.now(timezone.utc) + timedelta(seconds=new_expires_in)).isoformat()
+
+        config["access_token"] = new_access_token
+        config["refresh_token"] = token_data.get("refresh_token", refresh_token)
+        config["expires_at"] = new_expires_at
+
+        creds_result = await db.execute(
+            select(IntegrationCredential).where(
+                IntegrationCredential.project_id == project_id,
+                IntegrationCredential.type == "posthog",
+            )
+        )
+        creds = creds_result.scalar_one_or_none()
+        if creds:
+            creds.config = config
+            await db.commit()
+
+        # Also keep project_credentials in sync
+        proj_cred_result = await db.execute(
+            select(ProjectCredential).where(ProjectCredential.project_id == project_id)
+        )
+        proj_cred = proj_cred_result.scalar_one_or_none()
+        if proj_cred:
+            proj_cred.posthog_api_key = new_access_token
+            await db.commit()
+
+        access_token = new_access_token
+
+    return access_token
+
+
 # ── Send to Linear / Slack ──────────────────────────────────────────────
 
 
@@ -702,6 +953,12 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
             "notify_severities": config.get("notify_severities", ["critical", "high"]),
             "has_bot_token": bool(config.get("bot_token")),
         }
+    if integration_type == "posthog":
+        return {
+            "posthog_host": config.get("posthog_host", ""),
+            "posthog_project_id": config.get("posthog_project_id", ""),
+            "has_access_token": bool(config.get("access_token")),
+        }
     return {}
 
 
@@ -722,4 +979,6 @@ def _normalize_config(integration_type: str, config: dict) -> dict:
         if "notify_severities" in config:
             normalized["notify_severities"] = config.get("notify_severities")
         return normalized
+    if integration_type == "posthog":
+        return {}
     return {}
