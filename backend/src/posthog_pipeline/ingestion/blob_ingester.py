@@ -44,7 +44,10 @@ def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
     for line in data.split(b"\n"):
         if not line.strip():
             continue
-        window_and_event = orjson.loads(line)
+        try:
+            window_and_event = orjson.loads(line)
+        except (orjson.JSONDecodeError, UnicodeDecodeError):
+            continue
         if not isinstance(window_and_event, list) or len(window_and_event) != 2:
             continue
 
