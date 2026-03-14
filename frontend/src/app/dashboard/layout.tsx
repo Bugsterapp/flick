@@ -120,28 +120,60 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen flex bg-bugster-bg">
       {/* Sidebar */}
-      <aside className="w-60 bg-[#FFF] border-r border-bugster-dark flex flex-col">
-        <div className="p-4 border-b border-bugster-dark">
-          <Link href="/dashboard" className="flex items-center gap-2 font-mono font-bold text-xl text-bugster-dark tracking-tight">
-            <Activity className="h-6 w-6 text-bugster-blue" />
+      <aside className={`${isSidebarOpen ? 'w-60' : 'w-16'} bg-[#FFF] border-r border-bugster-dark flex flex-col transition-all duration-300`}>
+        <div className="p-4 border-b border-bugster-dark flex items-center justify-between">
+          <Link href="/dashboard" className={`flex items-center gap-2 font-mono font-bold text-xl text-bugster-dark tracking-tight ${!isSidebarOpen && 'hidden'}`}>
+            <Activity className="h-6 w-6 text-bugster-blue shrink-0" />
             Flicker
           </Link>
+          {!isSidebarOpen && (
+            <Link href="/dashboard" className="mx-auto flex items-center justify-center">
+              <Activity className="h-6 w-6 text-bugster-blue" />
+            </Link>
+          )}
+          <button
+            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+            className={`text-bugster-dark hover:text-bugster-blue transition-colors ${!isSidebarOpen && 'hidden'}`}
+          >
+            <PanelLeftClose className="h-5 w-5" />
+          </button>
         </div>
+
+        {/* Toggle open button when closed */}
+        {!isSidebarOpen && (
+          <div className="p-4 border-b border-bugster-dark flex justify-center">
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className="text-bugster-dark hover:text-bugster-blue transition-colors"
+            >
+              <PanelLeftOpen className="h-5 w-5" />
+            </button>
+          </div>
+        )}
 
         {/* Project selector */}
         <div className="p-4 border-b border-bugster-dark">
           <div className="relative">
             <button
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              className="w-full flex items-center justify-between px-3 py-2 text-sm border border-bugster-dark bg-[#FFF] rounded hover:bg-bugster-yellow/20 transition-colors"
+              className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-0'} py-2 text-sm border border-bugster-dark bg-[#FFF] rounded hover:bg-bugster-yellow/20 transition-colors`}
+              title={!isSidebarOpen ? currentProject?.name || "Select project" : undefined}
             >
-              <span className="truncate font-medium text-bugster-dark">
-                {currentProject?.name || "Select project"}
-              </span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-bugster-dark" />
+              {isSidebarOpen ? (
+                <>
+                  <span className="truncate font-medium text-bugster-dark">
+                    {currentProject?.name || "Select project"}
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-bugster-dark" />
+                </>
+              ) : (
+                <span className="font-bold text-bugster-dark">
+                  {currentProject?.name?.charAt(0).toUpperCase() || "P"}
+                </span>
+              )}
             </button>
             {showProjectMenu && (
-              <div className="absolute top-full left-0 right-0 mt-1 bg-[#FFF] border border-bugster-dark rounded shadow-lg z-10 overflow-hidden">
+              <div className={`absolute top-full ${isSidebarOpen ? 'left-0 right-0' : 'left-full ml-2 w-48'} mt-1 bg-[#FFF] border border-bugster-dark rounded shadow-lg z-50 overflow-hidden`}>
                 {projectList.map((p) => (
                   <button
                     key={p.id}
@@ -171,14 +203,15 @@ export default function DashboardLayout({
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2 px-3 py-2 text-sm rounded transition-all border ${
+                title={!isSidebarOpen ? item.label : undefined}
+                className={`flex items-center ${isSidebarOpen ? 'gap-2 px-3' : 'justify-center px-0'} py-2 text-sm rounded transition-all border ${
                   active
                     ? "bg-bugster-blue text-white border-bugster-dark shadow-[2px_2px_0px_0px_#1A1A1A] font-semibold"
                     : "text-bugster-dark border-transparent hover:border-bugster-dark hover:bg-bugster-yellow/20 font-medium"
                 }`}
               >
-                <item.icon className={`h-4 w-4 ${active ? 'text-white' : 'text-bugster-dark'}`} />
-                {item.label}
+                <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-bugster-dark'}`} />
+                {isSidebarOpen && item.label}
               </Link>
             );
           })}
@@ -188,10 +221,11 @@ export default function DashboardLayout({
         <div className="p-4 border-t border-bugster-dark">
           <button
             onClick={handleLogout}
-            className="flex items-center gap-2 w-full px-3 py-2 text-sm font-medium text-bugster-red border border-transparent hover:border-bugster-red hover:bg-red-50 rounded transition-colors"
+            title={!isSidebarOpen ? "Log out" : undefined}
+            className={`flex items-center ${isSidebarOpen ? 'gap-2 px-3' : 'justify-center px-0'} w-full py-2 text-sm font-medium text-bugster-red border border-transparent hover:border-bugster-red hover:bg-red-50 rounded transition-colors`}
           >
-            <LogOut className="h-4 w-4" />
-            Log out
+            <LogOut className="h-4 w-4 shrink-0" />
+            {isSidebarOpen && "Log out"}
           </button>
         </div>
       </aside>
