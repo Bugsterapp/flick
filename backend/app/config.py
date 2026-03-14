@@ -1,11 +1,12 @@
+import sys
+
 from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+asyncpg://uxmonitor:uxmonitor_dev@localhost:5432/uxmonitor"
     SUPABASE_URL: str = ""
-    SUPABASE_ANON_KEY: str = ""
-    SUPABASE_SERVICE_ROLE_KEY: str = ""
+    SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_AUTH_TIMEOUT_SECONDS: float = 5.0
     ANTHROPIC_API_KEY: str = ""
 
@@ -14,3 +15,24 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def _validate_supabase_config() -> None:
+    errors: list[str] = []
+    if not settings.SUPABASE_URL:
+        errors.append("SUPABASE_URL is required but not set")
+    if not settings.SUPABASE_PUBLISHABLE_KEY:
+        errors.append("SUPABASE_PUBLISHABLE_KEY is required but not set")
+    elif not settings.SUPABASE_PUBLISHABLE_KEY.startswith("sb_publishable_"):
+        errors.append(
+            "SUPABASE_PUBLISHABLE_KEY must start with 'sb_publishable_' "
+            "(legacy anon/service_role keys are no longer supported)"
+        )
+    if errors:
+        print("Supabase configuration errors:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        sys.exit(1)
+
+
+_validate_supabase_config()

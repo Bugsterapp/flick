@@ -20,10 +20,15 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> AuthUser:
     token = credentials.credentials
-    if not settings.SUPABASE_URL or not settings.SUPABASE_ANON_KEY:
+    if not settings.SUPABASE_URL or not settings.SUPABASE_PUBLISHABLE_KEY:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Supabase auth is not configured",
+        )
+    if not settings.SUPABASE_PUBLISHABLE_KEY.startswith("sb_publishable_"):
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Invalid Supabase publishable key configuration",
         )
 
     try:
@@ -32,7 +37,7 @@ async def get_current_user(
                 f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user",
                 headers={
                     "Authorization": f"Bearer {token}",
-                    "apikey": settings.SUPABASE_ANON_KEY,
+                    "apikey": settings.SUPABASE_PUBLISHABLE_KEY,
                 },
             )
     except httpx.HTTPError as exc:

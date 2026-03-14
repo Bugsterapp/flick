@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 import httpx
+import orjson
 
 from .types import (
     RecordingsListResponse,
@@ -25,7 +26,7 @@ class PipelinePostHogClient:
         self.api_key = api_key
         self.host = host.rstrip("/")
         self.project_id = project_id
-        self.project_base_url = f"{self.host}/api/projects/{self.project_id}"
+        self.project_base_url = f"{self.host}/api/environments/{self.project_id}"
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -89,13 +90,28 @@ class PipelinePostHogClient:
         blob_key: str,
         decompress: bool = False,
     ) -> bytes:
+        return await self.fetch_blob_range(
+            session_id=session_id,
+            start_blob_key=blob_key,
+            end_blob_key=blob_key,
+            decompress=decompress,
+        )
+
+    async def fetch_blob_range(
+        self,
+        session_id: str,
+        start_blob_key: str,
+        end_blob_key: str,
+        decompress: bool = False,
+    ) -> bytes:
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             resp = await client.get(
                 f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
                 headers=self.headers,
                 params={
                     "source": "blob_v2",
-                    "blob_key": blob_key,
+                    "start_blob_key": start_blob_key,
+                    "end_blob_key": end_blob_key,
                     "decompress": str(decompress).lower(),
                 },
             )
@@ -125,7 +141,8 @@ class PipelinePostHogClient:
             "FROM events "
             f"WHERE properties.$session_id = '{sanitized_session_id}' "
             f"AND event IN ({quoted_events}) "
-            "ORDER BY timestamp"
+            "ORDER BY timestamp "
+            "LIMIT 1000"
         )
 
         payload = {
@@ -171,7 +188,8 @@ def _parse_hogql_results(payload: dict[str, Any]) -> list[SessionQueryEvent]:
         return []
 
     if isinstance(raw_results[0], dict):
-        return [SessionQueryEvent.model_validate(row) for row in raw_results]
+        rows = [_coerce_properties(row) for row in raw_results]
+        return [SessionQueryEvent.model_validate(row) for row in rows]
 
     columns = payload.get("columns", [])
     parsed: list[SessionQueryEvent] = []
@@ -179,5 +197,20 @@ def _parse_hogql_results(payload: dict[str, Any]) -> list[SessionQueryEvent]:
         if not isinstance(row, list):
             continue
         mapped = {key: row[idx] for idx, key in enumerate(columns) if idx < len(row)}
-        parsed.append(SessionQueryEvent.model_validate(mapped))
+        mapped = _coerce_properties(mapped)
+        try:
+            parsed.append(SessionQueryEvent.model_validate(mapped))
+        except Exception:
+            continue
     return parsed
+
+
+def _coerce_properties(row: dict[str, Any]) -> dict[str, Any]:
+    """HogQL sometimes returns properties as a JSON string; parse it to a dict."""
+    props = row.get("properties")
+    if isinstance(props, str):
+        try:
+            row = {**row, "properties": orjson.loads(props)}
+        except Exception:
+            row = {**row, "properties": {}}
+    return row

@@ -9,8 +9,7 @@ class PostHogClient:
         self.api_key = api_key
         self.host = host.rstrip("/")
         self.project_id = project_id
-        # Use project-scoped session recording endpoints to avoid environment-id ambiguity.
-        self.base_url = f"{self.host}/api/projects/{self.project_id}"
+        self.base_url = f"{self.host}/api/environments/{self.project_id}"
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",

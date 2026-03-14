@@ -43,12 +43,13 @@ Create a `.env` file in the project root (or set environment variables in `docke
 ```env
 DATABASE_URL=postgresql+asyncpg://postgres:[YOUR_DB_PASSWORD]@db.[YOUR_PROJECT_REF].supabase.co:5432/postgres
 SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
-SUPABASE_ANON_KEY=eyJ...
-SUPABASE_SERVICE_ROLE_KEY=eyJ...
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 NEXT_PUBLIC_SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ANTHROPIC_API_KEY=sk-ant-...
 ```
+
+Breaking change: legacy key names are no longer supported in this repo. Use `SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 
 ### 2. Start the services
 
@@ -173,8 +174,7 @@ ux-monitor/
 |----------|---------|-------------|
 | `DATABASE_URL` | — | Supabase Postgres connection string |
 | `SUPABASE_URL` | — | Supabase project URL |
-| `SUPABASE_ANON_KEY` | — | Used to validate bearer tokens |
-| `SUPABASE_SERVICE_ROLE_KEY` | — | Reserved for privileged backend operations |
+| `SUPABASE_PUBLISHABLE_KEY` | — | Used to validate bearer tokens via Supabase Auth |
 | `ANTHROPIC_API_KEY` | — | Required for AI analysis |
 | `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://frontend:3000` | Comma-separated frontend origins allowed to call the API |
 
@@ -184,7 +184,7 @@ ux-monitor/
 |----------|---------|-------------|
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL (privileged operations) |
 | `NEXT_PUBLIC_SUPABASE_URL` | — | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | — | Supabase public client key |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — | Supabase publishable client key (`sb_publishable_...`) |
 
 ## Development
 
@@ -209,6 +209,11 @@ bun run dev
 docker compose --profile local-db up postgres
 ```
 
+**Guard against legacy key names:**
+```bash
+./check-no-legacy-supabase-keys.sh
+```
+
 ### Supabase schema setup
 
 Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using the Supabase SQL editor or CLI before first run.
@@ -219,8 +224,13 @@ Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using t
 2. Keep Bun runtime enabled via `frontend/vercel.json` (`bunVersion: "1.x"`).
 3. Set frontend env var in Vercel:
    - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>`
+   - `NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
 4. Configure backend CORS in the backend deployment:
    - `CORS_ALLOW_ORIGINS=https://<your-vercel-domain>,https://<your-preview-domain>`
+5. Set backend Supabase env vars in deployment:
+   - `SUPABASE_URL=https://<your-project-ref>.supabase.co`
+   - `SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
 
 If your backend is deployed separately, make sure both `NEXT_PUBLIC_API_URL` and `CORS_ALLOW_ORIGINS` are updated together whenever the frontend domain changes.
 

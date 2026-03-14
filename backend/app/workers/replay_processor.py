@@ -65,11 +65,6 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
-            retrieval_client = PipelinePostHogClient(
-                api_key=project.posthog_api_key,
-                host=project.posthog_host,
-                project_id=project.posthog_project_id,
-            )
             analyzer = SessionAnalyzer()
 
             # Phase 0 discovery (manual UI trigger mode).
@@ -114,8 +109,7 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                         recording=rec,
                         session_index=i + idx + 1,
                         session_total=len(recordings),
-                        project=project,
-                        db=db,
+                        project_id=project.id,
                     )
                     for idx, rec in enumerate(batch)
                 ]
@@ -125,14 +119,15 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                     if isinstance(result, Exception):
                         logger.error(f"Error processing recording: {result}")
                     elif isinstance(result, list):
+                        for issue_dict in result:
+                            issue = Issue(**issue_dict)
+                            db.add(issue)
                         total_issues_found += len(result)
 
-                # Update progress
                 run.sessions_processed = min(i + batch_size, len(recordings))
                 run.issues_found = total_issues_found
                 await db.commit()
 
-                # Small delay to respect rate limits
                 await asyncio.sleep(0.5)
 
             # Mark as completed
@@ -236,10 +231,9 @@ async def _process_single_recording(
     recording: SessionRecordingMetadata,
     session_index: int,
     session_total: int,
-    project: Project,
-    db,
-) -> list:
-    """Process a single recording: ingest events, analyze, save issues."""
+    project_id: uuid.UUID,
+) -> list[dict]:
+    """Process a single recording and return issue dicts (no DB access)."""
     session_id = recording.id
     logger.info(f"Processing session: {session_id}")
 
@@ -262,7 +256,6 @@ async def _process_single_recording(
             logger.info(f"No events found for session {session_id}, skipping")
             return []
 
-        # Enable sharing to get embed URL
         try:
             embed_token = await posthog_sharing_client.enable_sharing(session_id)
             embed_url = posthog_sharing_client.get_embed_url(embed_token) if embed_token else None
@@ -271,7 +264,6 @@ async def _process_single_recording(
             embed_token = None
             embed_url = None
 
-        # AI Analysis
         update_run_progress(
             run_id=run_id,
             phase="analysis",
@@ -286,36 +278,27 @@ async def _process_single_recording(
             events=events,
         )
 
-        # Save issues to DB
-        update_run_progress(
-            run_id=run_id,
-            phase="persisting",
-            message=f"Persisting findings for session {session_index}/{session_total}",
-            current_session_id=session_id,
-            current_session_index=session_index,
-            current_session_total=session_total,
-        )
-        saved_issues = []
+        person_label = _person_display(recording)
+        issue_dicts = []
         for issue_data in detected_issues:
-            person_label = _person_display(recording)
-            issue = Issue(
-                project_id=project.id,
-                session_id=session_id,
-                type=issue_data.get("type", "unknown"),
-                severity=issue_data.get("severity", "medium"),
-                title=issue_data.get("title", "Untitled Issue"),
-                description=issue_data.get("description"),
-                affected_element=issue_data.get("affected_element"),
-                user_journey=issue_data.get("user_journey", []),
-                technical_details={
+            issue_dicts.append({
+                "project_id": project_id,
+                "session_id": session_id,
+                "type": issue_data.get("type", "unknown"),
+                "severity": issue_data.get("severity", "medium"),
+                "title": issue_data.get("title", "Untitled Issue"),
+                "description": issue_data.get("description"),
+                "affected_element": issue_data.get("affected_element"),
+                "user_journey": issue_data.get("user_journey", []),
+                "technical_details": {
                     "raw_analysis": issue_data.get("technical_details", ""),
                     "console_errors": analyzer.extract_console_errors(events),
                     "network_failures": analyzer.extract_network_failures(events),
                     "blob_events_count": ingestion_result.blob_events_count,
                 },
-                replay_url=embed_url,
-                replay_embed_token=embed_token,
-                session_metadata={
+                "replay_url": embed_url,
+                "replay_embed_token": embed_token,
+                "session_metadata": {
                     "duration": recording.recording_duration,
                     "start_time": recording.start_time,
                     "end_time": recording.end_time,
@@ -326,13 +309,10 @@ async def _process_single_recording(
                     "start_url": recording.start_url,
                     "activity_score": recording.activity_score,
                 },
-            )
-            db.add(issue)
-            saved_issues.append(issue)
+            })
 
-        await db.commit()
-        logger.info(f"Session {session_id}: found {len(saved_issues)} issues")
-        return saved_issues
+        logger.info(f"Session {session_id}: found {len(issue_dicts)} issues")
+        return issue_dicts
 
     except Exception as e:
         logger.error(f"Error processing session {session_id}: {e}")

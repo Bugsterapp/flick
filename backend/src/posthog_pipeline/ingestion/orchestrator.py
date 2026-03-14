@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -11,6 +12,8 @@ from src.posthog_pipeline.ingestion.blob_ingester import (
     ingest_session_blobs,
 )
 from src.posthog_pipeline.ingestion.events_fetcher import fetch_session_events
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(slots=True)
@@ -26,7 +29,19 @@ async def ingest_session_for_analysis(
 ) -> SessionIngestionResult:
     blob_task = ingest_session_blobs(client=client, session_id=recording.id)
     query_task = fetch_session_events(client=client, session_id=recording.id)
-    blob_events, query_events = await asyncio.gather(blob_task, query_task, return_exceptions=False)
+    blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
+
+    if isinstance(blob_result, BaseException):
+        logger.warning("Blob ingestion failed for session %s: %s", recording.id, blob_result)
+        blob_events = []
+    else:
+        blob_events = blob_result
+
+    if isinstance(query_result, BaseException):
+        logger.warning("Query event fetch failed for session %s: %s", recording.id, query_result)
+        query_events = []
+    else:
+        query_events = query_result
 
     rrweb_events = blob_events_to_analyzer_events(blob_events)
     analyzer_events = query_events if query_events else rrweb_events
