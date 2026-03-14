@@ -12,6 +12,7 @@ from src.posthog_pipeline.ingestion.blob_ingester import (
     ingest_session_blobs,
 )
 from src.posthog_pipeline.ingestion.events_fetcher import fetch_session_events
+from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 class SessionIngestionResult:
     recording: SessionRecordingMetadata
     blob_events_count: int
+    blob_events: list[ParsedBlobEvent]
     analyzer_events: list[dict[str, Any]]
 
 
@@ -53,5 +55,6 @@ async def ingest_session_for_analysis(
     return SessionIngestionResult(
         recording=recording,
         blob_events_count=len(blob_events),
+        blob_events=blob_events,
         analyzer_events=analyzer_events,
     )
