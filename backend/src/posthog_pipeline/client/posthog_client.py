@@ -176,7 +176,7 @@ class PipelinePostHogClient:
             resp = await client.post(
                 f"{self.project_base_url}/session_recordings/{session_id}/sharing/refresh/",
                 headers=self.headers,
-                json={},
+                json={"enabled": True},
             )
             resp.raise_for_status()
             return resp.json()
