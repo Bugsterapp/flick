@@ -4,10 +4,22 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, AlertTriangle, Wifi } from "lucide-react";
 
 interface Details {
-  console_errors?: string[];
-  network_errors?: { url?: string; status?: number; method?: string }[];
+  console_errors?: string | string[];
+  network_errors?: string | { url?: string; status?: number; method?: string }[];
+  network_failures?: string | string[];
   performance?: Record<string, any>;
   [key: string]: any;
+}
+
+function toStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    return value
+      .split("\n")
+      .map((l) => l.replace(/^- /, "").trim())
+      .filter((l) => l && l !== "None");
+  }
+  return [];
 }
 
 function Section({
@@ -46,8 +58,10 @@ function Section({
 }
 
 export function TechnicalDetails({ details }: { details: Details }) {
-  const consoleErrors = details.console_errors || [];
-  const networkErrors = details.network_errors || [];
+  const consoleErrors = toStringArray(details.console_errors);
+  const networkFailures = toStringArray(
+    details.network_failures ?? details.network_errors,
+  );
 
   return (
     <div className="space-y-2">
@@ -69,18 +83,15 @@ export function TechnicalDetails({ details }: { details: Details }) {
       <Section
         title="Network Failures"
         icon={<Wifi className="h-3.5 w-3.5 text-orange-500" />}
-        count={networkErrors.length}
+        count={networkFailures.length}
       >
-        {networkErrors.map((err, i) => (
-          <div
+        {networkFailures.map((line, i) => (
+          <pre
             key={i}
-            className="text-xs bg-orange-50 text-orange-800 p-2 rounded flex items-center gap-2"
+            className="text-xs bg-orange-50 text-orange-800 p-2 rounded overflow-x-auto whitespace-pre-wrap break-all"
           >
-            <span className="font-mono font-medium">
-              {err.method || "GET"} {err.status || "ERR"}
-            </span>
-            <span className="truncate opacity-75">{err.url}</span>
-          </div>
+            {line}
+          </pre>
         ))}
       </Section>
 
