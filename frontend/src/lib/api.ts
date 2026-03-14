@@ -230,11 +230,16 @@ export const issues = {
 };
 
 export const analysis = {
+  config: (projectId: string) =>
+    requestBackend<{ max_session_count: number }>(
+      `/api/projects/${projectId}/analysis/config`,
+    ),
+
   start: (projectId: string, sessionCount?: number, forceReprocess?: boolean) =>
     requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
       body: JSON.stringify({
-        session_count: sessionCount || 25,
+        session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
       }),
     }),
@@ -282,6 +287,17 @@ export const integrations = {
       method: "DELETE",
     }),
 
+  getLinearOAuthUrl: (projectId: string) =>
+    requestBackend<{ authorize_url: string; state: string }>(
+      `/api/projects/${projectId}/integrations/linear/oauth/authorize`,
+    ),
+
+  linearOAuthCallback: (projectId: string, code: string) =>
+    requestBackend<{ ok: boolean; teams: any[]; team_id: string }>(
+      `/api/projects/${projectId}/integrations/linear/oauth/callback`,
+      { method: "POST", body: JSON.stringify({ code }) },
+    ),
+
   sendToLinear: (projectId: string, issueId: string) =>
     requestBackend<any>(`/api/projects/${projectId}/integrations/linear/send`, {
       method: "POST",
@@ -293,6 +309,17 @@ export const integrations = {
       method: "POST",
       body: JSON.stringify({ issue_id: issueId }),
     }),
+
+  getSlackOAuthUrl: (projectId: string) =>
+    requestBackend<{ authorize_url: string; state: string }>(
+      `/api/projects/${projectId}/integrations/slack/oauth/authorize`,
+    ),
+
+  slackOAuthCallback: (projectId: string, code: string) =>
+    requestBackend<{ ok: boolean; team_name: string; channel_id: string; channel_name: string; channels: any[] }>(
+      `/api/projects/${projectId}/integrations/slack/oauth/callback`,
+      { method: "POST", body: JSON.stringify({ code }) },
+    ),
 };
 
 export const auditLogs = {

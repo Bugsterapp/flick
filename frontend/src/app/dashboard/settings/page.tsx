@@ -3,19 +3,23 @@
 import { useProject } from "@/lib/project-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projects as projectsApi, integrations as intApi } from "@/lib/api";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Loader2,
   CheckCircle2,
   AlertCircle,
   Plus,
-  Trash2,
+  ExternalLink,
 } from "lucide-react";
 
 function PostHogSettings({ project }: { project: any }) {
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+      <div className="flex items-center gap-2">
+        <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+      </div>
       <div className="bg-green-100 border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
         <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
           <CheckCircle2 className="h-5 w-5 text-green-600" />
@@ -36,21 +40,10 @@ function PostHogSettings({ project }: { project: any }) {
   );
 }
 
-function IntegrationForm({
-  projectId,
-  type,
-  title,
-  description,
-  fields,
-}: {
-  projectId: string;
-  type: string;
-  title: string;
-  description: string;
-  fields: { key: string; label: string; placeholder: string; type?: string }[];
-}) {
+function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const searchParams = useSearchParams();
+  const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
 
   const { data: integrations } = useQuery({
@@ -59,47 +52,103 @@ function IntegrationForm({
     enabled: !!projectId,
   });
 
-  const existing = integrations?.find((i: any) => i.type === type);
+  const existing = integrations?.find((i: any) => i.type === "linear");
+  const config = existing?.config || {};
+  const teams: { id: string; name: string; key: string }[] = config.teams || [];
 
-  const save = useMutation({
-    mutationFn: () => intApi.save(projectId, type, values),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      setToast("Saved!");
-      setTimeout(() => setToast(""), 3000);
-    },
-    onError: (err: any) => {
-      setToast(`Error: ${err.message}`);
-      setTimeout(() => setToast(""), 4000);
-    },
-  });
+  useEffect(() => {
+    if (searchParams.get("linear") === "connected") {
+      setToast("Linear connected successfully!");
+      const timer = setTimeout(() => setToast(""), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
 
   const remove = useMutation({
-    mutationFn: () => intApi.delete(projectId, type),
+    mutationFn: () => intApi.delete(projectId, "linear"),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      setValues({});
     },
   });
 
+  const selectTeam = useMutation({
+    mutationFn: (teamId: string) => intApi.save(projectId, "linear", { team_id: teamId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    },
+  });
+
+  async function handleConnect() {
+    setRedirecting(true);
+    try {
+      const { authorize_url, state } = await intApi.getLinearOAuthUrl(projectId);
+      sessionStorage.setItem("linear_oauth_state", state);
+      window.location.href = authorize_url;
+    } catch (err: any) {
+      setRedirecting(false);
+      setToast(`Error: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    }
+  }
+
   if (existing) {
+    const selectedTeam = teams.find((t) => t.id === config.team_id);
+
     return (
       <div className="space-y-4">
-        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">{title}</h3>
-        <div className="bg-[#FFF] border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="flex items-center gap-2">
+          <img src="/linear-icon.png" alt="Linear" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Linear</h3>
+        </div>
+        <div className="bg-[#FFF] border border-bugster-dark rounded p-4 flex flex-col gap-4 shadow-[2px_2px_0px_0px_#1A1A1A]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
-              Connected to {title}
+              Connected to Linear
             </div>
             <button
               onClick={() => remove.mutate()}
+              disabled={remove.isPending}
               className="px-3 py-1.5 text-xs font-mono font-medium border border-bugster-red text-bugster-red bg-red-50 hover:bg-red-100 rounded transition-colors"
             >
               Disconnect
             </button>
           </div>
+
+          {teams.length > 1 && (
+            <div className="pt-3 border-t border-bugster-dark/10">
+              <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+                Team
+              </label>
+              <select
+                value={config.team_id || ""}
+                onChange={(e) => selectTeam.mutate(e.target.value)}
+                className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all"
+              >
+                <option value="">Select a team</option>
+                {teams.map((team) => (
+                  <option key={team.id} value={team.id}>
+                    {team.name} ({team.key})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {teams.length === 1 && selectedTeam && (
+            <div className="pt-3 border-t border-bugster-dark/10">
+              <span className="text-xs font-mono text-gray-500 uppercase tracking-wider">Team</span>
+              <p className="text-sm font-medium text-bugster-dark mt-0.5">
+                {selectedTeam.name} ({selectedTeam.key})
+              </p>
+            </div>
+          )}
         </div>
+        {toast && (
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+            {toast}
+          </span>
+        )}
       </div>
     );
   }
@@ -107,37 +156,37 @@ function IntegrationForm({
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">{title}</h3>
-        <p className="text-sm text-gray-500 mt-1">{description}</p>
+        <div className="flex items-center gap-2">
+          <img src="/linear-icon.png" alt="Linear" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Linear</h3>
+        </div>
+        <p className="text-sm text-gray-500 mt-1">
+          Create issues in Linear directly from detected UX problems.
+        </p>
       </div>
       <div className="bg-[#FFF] border border-bugster-dark rounded p-5 shadow-sm space-y-4">
-        {fields.map((f) => (
-          <div key={f.key}>
-            <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
-              {f.label}
-            </label>
-            <input
-              type={f.type || "text"}
-              placeholder={f.placeholder}
-              value={values[f.key] || ""}
-              onChange={(e) =>
-                setValues((v) => ({ ...v, [f.key]: e.target.value }))
-              }
-              className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
-            />
-          </div>
-        ))}
-        <div className="flex items-center gap-3 pt-2">
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => save.mutate()}
-            disabled={save.isPending || fields.some((f) => !values[f.key])}
+            onClick={handleConnect}
+            disabled={redirecting}
             className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
           >
-            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Connect {title}
+            {redirecting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ExternalLink className="h-4 w-4" />
+            )}
+            Integrate with Linear
           </button>
-          {toast && <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">{toast}</span>}
+          {toast && (
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+              {toast}
+            </span>
+          )}
         </div>
+        <p className="text-xs text-gray-400">
+          You will be redirected to Linear to authorize access.
+        </p>
       </div>
     </div>
   );
@@ -145,26 +194,10 @@ function IntegrationForm({
 
 const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 
-const SEVERITY_COLORS: Record<string, string> = {
-  critical: "bg-red-100 text-red-700 border-red-300",
-  high: "bg-orange-100 text-orange-700 border-orange-300",
-  medium: "bg-yellow-100 text-yellow-700 border-yellow-300",
-  low: "bg-blue-100 text-blue-700 border-blue-300",
-};
-
-const SEVERITY_ACTIVE: Record<string, string> = {
-  critical: "bg-red-600 text-white border-red-600",
-  high: "bg-orange-600 text-white border-orange-600",
-  medium: "bg-yellow-600 text-white border-yellow-600",
-  low: "bg-blue-600 text-white border-blue-600",
-};
-
-function SlackIntegrationForm({ projectId }: { projectId: string }) {
+function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
-  const [webhookUrl, setWebhookUrl] = useState("");
-  const [channel, setChannel] = useState("");
-  const [autoNotify, setAutoNotify] = useState(false);
-  const [notifySeverities, setNotifySeverities] = useState<string[]>(["critical", "high"]);
+  const searchParams = useSearchParams();
+  const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
 
   const { data: integrations } = useQuery({
@@ -175,29 +208,19 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
 
   const existing = integrations?.find((i: any) => i.type === "slack");
   const config = existing?.config || {};
+  const channels: { id: string; name: string; is_private: boolean }[] = config.channels || [];
 
-  const save = useMutation({
-    mutationFn: () =>
-      intApi.save(projectId, "slack", {
-        webhook_url: webhookUrl,
-        channel,
-        auto_notify: autoNotify,
-        notify_severities: notifySeverities,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      setToast("Saved!");
-      setTimeout(() => setToast(""), 3000);
-    },
-    onError: (err: any) => {
-      setToast(`Error: ${err.message}`);
-      setTimeout(() => setToast(""), 4000);
-    },
-  });
+  useEffect(() => {
+    if (searchParams.get("slack") === "connected") {
+      setToast("Slack connected successfully!");
+      const timer = setTimeout(() => setToast(""), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
 
   const updateConfig = useMutation({
     mutationFn: (patch: Record<string, any>) =>
-      intApi.save(projectId, "slack", { ...config, ...patch }),
+      intApi.save(projectId, "slack", patch),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
     },
@@ -207,48 +230,93 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
     mutationFn: () => intApi.delete(projectId, "slack"),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
-      setWebhookUrl("");
-      setChannel("");
-      setAutoNotify(false);
-      setNotifySeverities(["critical", "high"]);
     },
   });
 
   const toggleSeverity = (sev: string) => {
-    const current = config.notify_severities || notifySeverities;
+    const current: string[] = config.notify_severities || ["critical", "high"];
     const next = current.includes(sev)
       ? current.filter((s: string) => s !== sev)
       : [...current, sev];
-    if (existing) {
-      updateConfig.mutate({ notify_severities: next });
-    } else {
-      setNotifySeverities(next);
-    }
+    updateConfig.mutate({ notify_severities: next });
   };
+
+  async function handleConnect() {
+    setRedirecting(true);
+    try {
+      const { authorize_url, state } = await intApi.getSlackOAuthUrl(projectId);
+      sessionStorage.setItem("slack_oauth_state", state);
+      window.location.href = authorize_url;
+    } catch (err: any) {
+      setRedirecting(false);
+      setToast(`Error: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    }
+  }
 
   if (existing) {
     const currentSeverities: string[] = config.notify_severities || ["critical", "high"];
     const isAutoNotify = !!config.auto_notify;
+    const selectedChannel = channels.find((c) => c.id === config.channel_id);
 
     return (
       <div className="space-y-4">
-        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        <div className="flex items-center gap-2">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        </div>
         <div className="bg-[#FFF] border border-bugster-dark rounded p-4 flex flex-col gap-5 shadow-[2px_2px_0px_0px_#1A1A1A]">
           <div className="flex items-center justify-between border-b border-bugster-dark/10 pb-4">
             <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
-              Connected{config.channel ? ` to ${config.channel}` : ""}
+              Connected to {config.team_name || "Slack"}
             </div>
             <button
               onClick={() => remove.mutate()}
+              disabled={remove.isPending}
               className="px-3 py-1.5 text-xs font-mono font-medium border border-bugster-red text-bugster-red bg-red-50 hover:bg-red-100 rounded transition-colors"
             >
               Disconnect
             </button>
           </div>
 
-          {/* Auto-notify toggle */}
-          <div className="flex items-center justify-between">
+          <div className="pt-1">
+            <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+              Channel
+            </label>
+            {channels.length > 0 ? (
+              <select
+                value={config.channel_id || ""}
+                onChange={(e) => {
+                  const ch = channels.find((c) => c.id === e.target.value);
+                  updateConfig.mutate({
+                    channel_id: e.target.value,
+                    channel_name: ch?.name || "",
+                  });
+                }}
+                className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all"
+              >
+                <option value="">Select a channel</option>
+                {channels.map((ch) => (
+                  <option key={ch.id} value={ch.id}>
+                    {ch.is_private ? "🔒 " : "#"}{ch.name}
+                  </option>
+                ))}
+              </select>
+            ) : selectedChannel ? (
+              <p className="text-sm font-medium text-bugster-dark">
+                #{selectedChannel.name}
+              </p>
+            ) : config.channel_name ? (
+              <p className="text-sm font-medium text-bugster-dark">
+                #{config.channel_name}
+              </p>
+            ) : (
+              <p className="text-sm text-gray-400">No channels available</p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between pt-2 border-t border-bugster-dark/10">
             <div>
               <p className="text-sm font-medium text-bugster-dark">Auto-notify on analysis</p>
               <p className="text-xs text-gray-500 mt-0.5">
@@ -272,7 +340,6 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
             </button>
           </div>
 
-          {/* Severity picker */}
           {isAutoNotify && (
             <div className="pt-2 border-t border-bugster-dark/10">
               <p className="text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-3">
@@ -298,6 +365,11 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
             </div>
           )}
         </div>
+        {toast && (
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+            {toast}
+          </span>
+        )}
       </div>
     );
   }
@@ -305,82 +377,37 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        <div className="flex items-center gap-2">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        </div>
         <p className="text-sm text-gray-500 mt-1">
-          Send issue notifications to a Slack channel via webhook.
+          Send issue notifications to a Slack channel.
         </p>
       </div>
       <div className="bg-[#FFF] border border-bugster-dark rounded p-5 shadow-sm space-y-4">
-        <div>
-          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
-            Webhook URL
-          </label>
-          <input
-            type="text"
-            placeholder="https://hooks.slack.com/services/..."
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
-            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
-            Channel (optional)
-          </label>
-          <input
-            type="text"
-            placeholder="#ux-issues"
-            value={channel}
-            onChange={(e) => setChannel(e.target.value)}
-            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
-          />
-        </div>
-        
-        <label className="flex items-center gap-3 text-sm text-bugster-dark cursor-pointer mt-2 bg-bugster-bg p-3 border border-bugster-dark/20 rounded">
-          <input
-            type="checkbox"
-            checked={autoNotify}
-            onChange={(e) => setAutoNotify(e.target.checked)}
-            className="w-4 h-4 rounded border-bugster-dark text-bugster-blue focus:ring-bugster-blue"
-          />
-          <span className="font-medium">Enable auto-notify on analysis completion</span>
-        </label>
-        
-        {autoNotify && (
-          <div className="pt-2">
-            <p className="text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-3">
-              Notify for severities
-            </p>
-            <div className="flex gap-2 flex-wrap">
-              {SEVERITIES.map((sev) => {
-                const active = notifySeverities.includes(sev);
-                return (
-                  <button
-                    key={sev}
-                    type="button"
-                    onClick={() => toggleSeverity(sev)}
-                    className={`px-3 py-1 text-[10px] font-mono font-medium rounded-full border border-bugster-dark uppercase tracking-wider transition-colors ${
-                      active ? "bg-bugster-blue text-white shadow-[2px_2px_0px_0px_#1A1A1A]" : "bg-[#FFF] text-bugster-dark hover:bg-bugster-yellow/20"
-                    }`}
-                  >
-                    {sev}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        <div className="flex items-center gap-3 pt-2">
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => save.mutate()}
-            disabled={save.isPending || !webhookUrl}
+            onClick={handleConnect}
+            disabled={redirecting}
             className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
           >
-            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Connect Slack
+            {redirecting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ExternalLink className="h-4 w-4" />
+            )}
+            Add to Slack
           </button>
-          {toast && <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">{toast}</span>}
+          {toast && (
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+              {toast}
+            </span>
+          )}
         </div>
+        <p className="text-xs text-gray-400">
+          You will be redirected to Slack to authorize access.
+        </p>
       </div>
     </div>
   );
@@ -412,7 +439,10 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
 
   return (
     <div className="space-y-5">
-      <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Create New Project</h3>
+      <div className="flex items-center gap-2">
+        <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Create New Project</h3>
+      </div>
       {error && (
         <div className="bg-red-50 border border-bugster-red rounded p-3 text-sm text-bugster-red flex items-center gap-2 font-medium">
           <AlertCircle className="h-4 w-4" />
@@ -517,29 +547,11 @@ export default function SettingsPage() {
           </div>
 
           <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
-            <IntegrationForm
-              projectId={project.id}
-              type="linear"
-              title="Linear"
-              description="Create issues in Linear directly from detected UX problems."
-              fields={[
-                {
-                  key: "api_key",
-                  label: "API Key",
-                  placeholder: "lin_api_...",
-                  type: "password",
-                },
-                {
-                  key: "team_id",
-                  label: "Team ID",
-                  placeholder: "Linear team UUID",
-                },
-              ]}
-            />
+            <LinearIntegrationOAuth projectId={project.id} />
           </div>
 
           <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
-            <SlackIntegrationForm projectId={project.id} />
+            <SlackIntegrationOAuth projectId={project.id} />
           </div>
         </div>
       )}

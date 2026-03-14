@@ -14,8 +14,6 @@ import Link from "next/link";
 import {
   ArrowLeft,
   ExternalLink,
-  Send,
-  MessageSquare,
   CheckCircle2,
   Loader2,
   User,
@@ -40,6 +38,8 @@ export default function IssueDetailPage() {
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>("overview");
+  const [iframeLoading, setIframeLoading] = useState(true);
+  const [iframeError, setIframeError] = useState(false);
 
   const { data: issue, isLoading } = useQuery({
     queryKey: ["issue", project?.id, id],
@@ -220,7 +220,7 @@ export default function IssueDetailPage() {
             {sendLinear.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Send className="h-4 w-4" />
+              <img src="/linear-icon.png" alt="Linear" className="h-4 w-4" />
             )}
           </button>
           <button
@@ -232,7 +232,7 @@ export default function IssueDetailPage() {
             {sendSlack.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <MessageSquare className="h-4 w-4" />
+              <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="h-4 w-4" />
             )}
           </button>
           
@@ -255,14 +255,39 @@ export default function IssueDetailPage() {
       <div className="flex-1 flex overflow-hidden bg-bugster-bg">
         {/* Left: Replay */}
         <div className="flex-1 flex flex-col p-6 items-center justify-center overflow-auto">
-          <div className="w-full max-w-5xl aspect-[16/10] bg-[#1A1A1A] rounded border border-bugster-dark shadow-sm overflow-hidden flex flex-col">
-            {issue.replay_url ? (
-              <iframe
-                src={issue.replay_url}
-                className="w-full h-full"
-                allow="fullscreen"
-                style={{ border: "none" }}
-              />
+          <div className="w-full max-w-5xl aspect-[16/10] bg-[#1A1A1A] rounded border border-bugster-dark shadow-sm overflow-hidden flex flex-col relative">
+            {issue.replay_embed_token && issue.replay_url && !iframeError ? (
+              <>
+                {iframeLoading && (
+                  <div className="absolute inset-0 flex items-center justify-center z-10">
+                    <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+                  </div>
+                )}
+                <iframe
+                  src={issue.replay_url}
+                  className="w-full h-full"
+                  allow="fullscreen"
+                  style={{ border: "none" }}
+                  onLoad={() => setIframeLoading(false)}
+                  onError={() => { setIframeLoading(false); setIframeError(true); }}
+                />
+              </>
+            ) : issue.replay_url ? (
+              <div className="m-auto text-gray-400 text-center flex flex-col items-center">
+                <Monitor className="h-12 w-12 mb-3 opacity-50" />
+                <p className="text-sm font-medium text-gray-300">
+                  {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
+                </p>
+                <a
+                  href={issue.replay_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors"
+                >
+                  View in PostHog
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             ) : (
               <div className="m-auto text-gray-400 text-center flex flex-col items-center">
                 <Monitor className="h-12 w-12 mb-3 opacity-50" />

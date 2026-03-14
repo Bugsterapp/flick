@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issues as issuesApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
@@ -48,7 +48,7 @@ export default function DashboardPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [sessionIdFilter, setSessionIdFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
-  const [sessionCount] = useState(10);
+  const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [toast, setToast] = useState("");
 
@@ -87,6 +87,20 @@ export default function DashboardPage() {
     queryFn: () => intApi.list(project.id),
     enabled: !!project?.id,
   });
+  const { data: analysisConfig } = useQuery({
+    queryKey: ["analysis-config", project?.id],
+    queryFn: () => analysisApi.config(project.id),
+    enabled: !!project?.id,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const SESSION_COUNT_PRESETS = [5, 10, 25, 50];
+  const maxSessionCount = analysisConfig?.max_session_count ?? 50;
+  const sessionCountOptions = useMemo(
+    () => SESSION_COUNT_PRESETS.filter((n) => n <= maxSessionCount),
+    [maxSessionCount],
+  );
+
   const isLinearConfigured = integrations.some((integration: any) => integration.type === "linear");
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
 
@@ -180,8 +194,19 @@ export default function DashboardPage() {
             />
             <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
           </label>
-          <div className="px-4 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm">
-            Latest 10 sessions
+          <div className="relative">
+            <select
+              value={sessionCount}
+              onChange={(e) => setSessionCount(Number(e.target.value))}
+              className="appearance-none px-4 pr-8 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm outline-none focus:ring-2 focus:ring-bugster-blue"
+            >
+              {sessionCountOptions.map((n) => (
+                <option key={n} value={n}>
+                  Latest {n} sessions
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <button
             onClick={() => startAnalysis.mutate()}

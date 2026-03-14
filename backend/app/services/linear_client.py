@@ -9,10 +9,10 @@ class LinearClientError(Exception):
 
 
 class LinearClient:
-    def __init__(self, api_key: str):
-        self.api_key = api_key
+    def __init__(self, access_token: str):
+        self.access_token = access_token
         self.headers = {
-            "Authorization": api_key,
+            "Authorization": f"Bearer {access_token}",
             "Content-Type": "application/json",
         }
 

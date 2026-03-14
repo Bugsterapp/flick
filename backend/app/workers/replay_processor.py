@@ -303,11 +303,12 @@ async def _send_slack_notifications(
     if not config.get("auto_notify"):
         return
 
-    webhook_url = config.get("webhook_url", "")
-    if not webhook_url:
+    bot_token = config.get("bot_token", "")
+    channel_id = config.get("channel_id", "")
+    if not bot_token or not channel_id:
         return
 
-    client = SlackClient(webhook_url)
+    client = SlackClient(bot_token, channel_id)
 
     await client.send_analysis_summary(sessions_processed, all_issues)
 

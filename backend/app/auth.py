@@ -2,6 +2,7 @@ import uuid
 from dataclasses import dataclass
 
 import httpx
+import sentry_sdk
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -54,4 +55,6 @@ async def get_current_user(
     if not user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
-    return AuthUser(id=uuid.UUID(user_id), email=payload.get("email"))
+    user = AuthUser(id=uuid.UUID(user_id), email=payload.get("email"))
+    sentry_sdk.set_user({"id": str(user.id), "email": user.email})
+    return user
