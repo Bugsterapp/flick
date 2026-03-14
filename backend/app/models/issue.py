@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import String, DateTime, Text, ForeignKey
@@ -27,6 +27,7 @@ class Issue(Base):
     session_metadata: Mapped[Optional[dict]] = mapped_column(JSONB, default=dict)
     status: Mapped[str] = mapped_column(String(20), default="open")
     linear_issue_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    fingerprint: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="issues")
