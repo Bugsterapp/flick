@@ -1,1 +1,1 @@
-"""PostHog replay retrieval pipeline (Phase 0/1)."""
+"""PostHog replay analysis pipeline (Phase 0-3)."""
