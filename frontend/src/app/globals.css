@@ -3,5 +3,9 @@
 @tailwind utilities;
 
 body {
-  @apply bg-gray-50 text-gray-900 antialiased;
+  @apply bg-vanilla-200 text-dark-900 antialiased;
+}
+
+::selection {
+  @apply bg-sky-500/20 text-sky-900;
 }

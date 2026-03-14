@@ -20,15 +20,15 @@ interface Issue {
 }
 
 function getTypeIcon(type: string) {
-  const props = { className: "w-4 h-4 text-bugster-dark" };
+  const props = { className: "w-4 h-4 text-dark-600" };
   switch (type) {
     case "rage_click": return <MousePointerClick {...props} />;
     case "dead_click": return <MonitorX {...props} />;
-    case "error_state": return <AlertTriangle {...props} />;
+    case "error_state": return <AlertTriangle {...props} className="w-4 h-4 text-red-500" />;
     case "slow_page": return <Hourglass {...props} />;
     case "navigation_confusion": return <NavigationOff {...props} />;
     case "broken_element": return <Ban {...props} />;
-    case "api_failure": return <Frown {...props} />;
+    case "api_failure": return <Frown {...props} className="w-4 h-4 text-red-500" />;
     default: return <AlertTriangle {...props} />;
   }
 }
@@ -55,19 +55,19 @@ export function IssueCard({
   return (
     <Link
       href={`/dashboard/issues/${issue.id}`}
-      className="group grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 items-center hover:bg-bugster-yellow/10 transition-colors"
+      className="group grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 items-center hover:bg-vanilla-200/50 transition-colors"
     >
       {/* 1. Icon & Details */}
-      <div className="flex items-start gap-3 min-w-0">
-        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded border border-bugster-dark bg-[#FFF] shadow-sm">
+      <div className="flex items-start gap-4 min-w-0">
+        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-vanilla-100 border border-dark-900/10">
           {getTypeIcon(issue.type)}
         </div>
         <div className="min-w-0">
-          <h3 className="font-semibold text-sm text-bugster-dark truncate">
+          <h3 className="font-semibold text-sm text-dark-900 font-sans truncate">
             {issue.title}
           </h3>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs text-gray-500 font-mono truncate max-w-[300px]">
+            <span className="text-xs text-dark-600 font-mono truncate max-w-[300px]">
               {issue.affected_element || issue.description || "No description"}
             </span>
           </div>
@@ -79,14 +79,14 @@ export function IssueCard({
         <TypeBadge type={issue.type} />
         <SeverityBadge severity={issue.severity} />
         {issue.status === "resolved" && (
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-bugster-dark bg-green-200 text-bugster-dark text-[10px] font-mono font-medium uppercase tracking-wider">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-[6px] border border-green-200 bg-green-50 text-green-700 text-[10px] font-mono font-bold uppercase tracking-wider">
             Resolved
           </span>
         )}
       </div>
 
       {/* 3. Last Seen */}
-      <div className="text-xs text-gray-500 font-mono text-right truncate">
+      <div className="text-xs text-dark-600 font-mono text-right truncate">
         {formatDate(issue.created_at)}
       </div>
 
@@ -102,7 +102,7 @@ export function IssueCard({
             }}
             disabled={isSendingToSlack}
             title="Send to Slack"
-            className="p-1.5 rounded hover:bg-[#FFF] border border-transparent hover:border-bugster-dark text-bugster-dark transition-all disabled:opacity-50"
+            className="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-dark-900/20 text-dark-600 hover:text-dark-900 transition-all disabled:opacity-50"
           >
             {isSendingToSlack ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
           </button>
@@ -117,7 +117,7 @@ export function IssueCard({
             }}
             disabled={isSendingToLinear || isSentToLinear}
             title="Send to Linear"
-            className={`p-1.5 rounded border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-100 border-green-300 text-green-700' : 'hover:bg-[#FFF] border-transparent hover:border-bugster-dark text-bugster-dark'}`}
+            className={`p-1.5 rounded-lg border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-50 border-green-200 text-green-600' : 'hover:bg-white border-transparent hover:border-dark-900/20 text-dark-600 hover:text-dark-900'}`}
           >
             {isSendingToLinear ? <Loader2 className="w-4 h-4 animate-spin" /> : isSentToLinear ? <CheckCircle2 className="w-4 h-4" /> : <Send className="w-4 h-4" />}
           </button>
@@ -132,7 +132,7 @@ export function IssueCard({
             }}
             disabled={isDeleting}
             title="Delete Issue"
-            className="p-1.5 rounded hover:bg-[#FFF] border border-transparent hover:border-bugster-dark text-bugster-red transition-all disabled:opacity-50"
+            className="p-1.5 rounded-lg hover:bg-red-50 border border-transparent hover:border-red-200 text-dark-400 hover:text-red-500 transition-all disabled:opacity-50"
           >
             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
           </button>

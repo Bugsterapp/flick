@@ -179,21 +179,21 @@ export default function IssueDetailPage() {
       )}
 
       {/* Top bar */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-bugster-dark bg-[#FFF] shrink-0">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10 bg-white shrink-0">
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.push("/dashboard")}
-            className="p-1.5 border border-bugster-dark rounded hover:bg-bugster-yellow/20 transition-colors text-bugster-dark"
+            className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 transition-colors text-dark-600 hover:text-dark-900"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="font-semibold font-mono text-xl text-bugster-dark tracking-tight">{issue.title}</h1>
+            <h1 className="font-semibold font-mono text-xl text-dark-900 tracking-tight">{issue.title}</h1>
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               <TypeBadge type={issue.type} />
               <SeverityBadge severity={issue.severity} />
               <SourceBadge source={issue.source} />
-              <span className="text-xs font-mono text-gray-500 ml-2">
+              <span className="text-xs font-mono text-dark-600 ml-2">
                 {formatDate(issue.created_at)}
               </span>
             </div>
@@ -205,7 +205,7 @@ export default function IssueDetailPage() {
           {issue.status !== "resolved" && (
             <button
               onClick={() => updateStatus.mutate("resolved")}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-green-200 text-bugster-dark border border-bugster-dark rounded hover:bg-green-300 transition-colors shadow-[2px_2px_0px_0px_#1A1A1A] mr-2"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold font-mono uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 rounded-[10px] hover:bg-green-100 transition-colors mr-2"
             >
               <CheckCircle2 className="h-4 w-4" />
               Resolve
@@ -215,7 +215,7 @@ export default function IssueDetailPage() {
             onClick={() => sendLinear.mutate()}
             disabled={sendLinear.isPending || !!issue.linear_issue_id || !isLinearConfigured}
             title={issue.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
-            className="p-2 border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm group relative"
+            className="p-2 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 group relative"
           >
             {sendLinear.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -227,7 +227,7 @@ export default function IssueDetailPage() {
             onClick={() => sendSlack.mutate()}
             disabled={sendSlack.isPending || !isSlackConfigured}
             title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
-            className="p-2 border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm group relative"
+            className="p-2 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 group relative"
           >
             {sendSlack.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -240,7 +240,7 @@ export default function IssueDetailPage() {
             onClick={() => setShowDeleteConfirm(true)}
             disabled={deleteIssue.isPending}
             title="Delete Issue"
-            className="p-2 bg-[#FFF] text-bugster-red border border-bugster-dark rounded hover:bg-red-50 disabled:opacity-50 transition-colors shadow-sm ml-2"
+            className="p-2 bg-white text-red-500 border border-dark-900/10 rounded-lg hover:bg-red-50 hover:border-red-200 disabled:opacity-50 transition-colors ml-2"
           >
             {deleteIssue.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -251,11 +251,10 @@ export default function IssueDetailPage() {
         </div>
       </div>
 
-      {/* Main content: replay + details */}
-      <div className="flex-1 flex overflow-hidden bg-bugster-bg">
+      <div className="flex-1 flex overflow-hidden bg-vanilla-200">
         {/* Left: Replay */}
         <div className="flex-1 flex flex-col p-6 items-center justify-center overflow-auto">
-          <div className="w-full max-w-5xl aspect-[16/10] bg-[#1A1A1A] rounded border border-bugster-dark shadow-sm overflow-hidden flex flex-col">
+          <div className="w-full max-w-5xl aspect-[16/10] bg-dark-900 rounded-[16px] border-[1px] border-dark-900/10 shadow-sm overflow-hidden flex flex-col">
             {issue.replay_url ? (
               <iframe
                 src={issue.replay_url}
@@ -264,10 +263,10 @@ export default function IssueDetailPage() {
                 style={{ border: "none" }}
               />
             ) : (
-              <div className="m-auto text-gray-400 text-center flex flex-col items-center">
+              <div className="m-auto text-dark-600 text-center flex flex-col items-center">
                 <Monitor className="h-12 w-12 mb-3 opacity-50" />
-                <p className="text-sm font-medium text-gray-300">Session replay not available</p>
-                <p className="text-xs mt-1 opacity-60 max-w-[250px]">
+                <p className="text-sm font-medium font-sans">Session replay not available</p>
+                <p className="text-xs mt-1 opacity-60 max-w-[250px] font-sans">
                   Replay embedding requires PostHog sharing to be enabled for this project.
                 </p>
               </div>
@@ -276,9 +275,9 @@ export default function IssueDetailPage() {
         </div>
 
         {/* Right: Issue details */}
-        <div className="w-[450px] border-l border-bugster-dark bg-[#FFF] flex flex-col shrink-0">
+        <div className="w-[450px] border-l border-dark-900/10 bg-white flex flex-col shrink-0">
           {/* Tabs */}
-          <div className="flex items-center border-b border-bugster-dark shrink-0">
+          <div className="flex items-center border-b border-dark-900/10 shrink-0">
             {[
               { id: "overview", label: "Overview", icon: Info },
               { id: "journey", label: "Journey", icon: Map },
@@ -290,10 +289,10 @@ export default function IssueDetailPage() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as Tab)}
-                  className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-mono font-medium uppercase tracking-wider transition-colors border-b-2 ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-mono font-bold uppercase tracking-wider transition-colors border-b-2 ${
                     active
-                      ? "border-bugster-dark text-bugster-dark bg-bugster-yellow/10"
-                      : "border-transparent text-gray-500 hover:text-bugster-dark hover:bg-gray-50"
+                      ? "border-sky-500 text-sky-500 bg-vanilla-100"
+                      : "border-transparent text-dark-600 hover:text-dark-900 hover:bg-vanilla-100/50"
                   }`}
                 >
                   <tab.icon className="w-3.5 h-3.5" />
@@ -308,51 +307,51 @@ export default function IssueDetailPage() {
             {activeTab === "overview" && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider mb-2">
+                  <h3 className="text-xs font-mono font-bold uppercase text-dark-600 tracking-wider mb-2">
                     Description
                   </h3>
-                  <p className="text-sm text-gray-700 leading-relaxed font-sans">
+                  <p className="text-sm text-dark-900 leading-relaxed font-sans">
                     {issue.description || "No description available"}
                   </p>
                 </div>
 
                 {issue.affected_element && (
                   <div>
-                    <h3 className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider mb-2">
+                    <h3 className="text-xs font-mono font-bold uppercase text-dark-600 tracking-wider mb-2">
                       Affected Element
                     </h3>
-                    <code className="text-xs bg-gray-50 border border-gray-200 text-bugster-dark px-3 py-2 rounded block overflow-x-auto">
+                    <code className="text-xs bg-vanilla-100 border border-dark-900/10 text-dark-900 px-3 py-2 rounded-lg block overflow-x-auto">
                       {issue.affected_element}
                     </code>
                   </div>
                 )}
 
                 <div>
-                  <h3 className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider mb-2">
+                  <h3 className="text-xs font-mono font-bold uppercase text-dark-600 tracking-wider mb-2">
                     Session Info
                   </h3>
-                  <div className="grid grid-cols-2 gap-4 text-sm bg-gray-50 border border-gray-200 rounded p-4">
+                  <div className="grid grid-cols-2 gap-4 text-sm bg-vanilla-100 border border-dark-900/10 rounded-[12px] p-4">
                     {meta.duration && (
-                      <div className="flex items-center gap-2 text-bugster-dark font-medium">
-                        <Clock className="h-4 w-4 text-gray-400" />
+                      <div className="flex items-center gap-2 text-dark-900 font-medium font-sans">
+                        <Clock className="h-4 w-4 text-dark-600" />
                         {formatDuration(meta.duration)}
                       </div>
                     )}
                     {meta.person && (
-                      <div className="flex items-center gap-2 text-bugster-dark font-medium">
-                        <User className="h-4 w-4 text-gray-400" />
+                      <div className="flex items-center gap-2 text-dark-900 font-medium font-sans">
+                        <User className="h-4 w-4 text-dark-600" />
                         <span className="truncate">{meta.person}</span>
                       </div>
                     )}
                     {meta.click_count != null && (
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <span className="font-mono bg-white border px-1.5 rounded text-xs">{meta.click_count}</span>
+                      <div className="flex items-center gap-2 text-dark-600 font-sans">
+                        <span className="font-mono bg-white border border-dark-900/10 px-1.5 rounded-[4px] text-xs">{meta.click_count}</span>
                         clicks
                       </div>
                     )}
                     {meta.keypress_count != null && (
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <span className="font-mono bg-white border px-1.5 rounded text-xs">{meta.keypress_count}</span>
+                      <div className="flex items-center gap-2 text-dark-600 font-sans">
+                        <span className="font-mono bg-white border border-dark-900/10 px-1.5 rounded-[4px] text-xs">{meta.keypress_count}</span>
                         keys
                       </div>
                     )}
@@ -366,7 +365,7 @@ export default function IssueDetailPage() {
                 {issue.user_journey && issue.user_journey.length > 0 ? (
                   <UserJourney steps={issue.user_journey} />
                 ) : (
-                  <p className="text-sm text-gray-500">No user journey data available.</p>
+                  <p className="text-sm text-dark-600 font-sans">No user journey data available.</p>
                 )}
               </div>
             )}
@@ -376,7 +375,7 @@ export default function IssueDetailPage() {
                 {issue.technical_details ? (
                   <TechnicalDetails details={issue.technical_details} />
                 ) : (
-                  <p className="text-sm text-gray-500">No technical details available.</p>
+                  <p className="text-sm text-dark-600 font-sans">No technical details available.</p>
                 )}
               </div>
             )}
@@ -385,7 +384,7 @@ export default function IssueDetailPage() {
               <div className="space-y-8">
                 {/* Same bug in other sessions */}
                 <div>
-                  <h3 className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider mb-3 flex items-center gap-1.5">
+                  <h3 className="text-xs font-mono font-bold uppercase text-dark-600 tracking-wider mb-3 flex items-center gap-1.5">
                     <GitBranch className="h-4 w-4" />
                     Same Bug in Other Sessions ({relatedIssues.length})
                   </h3>
@@ -395,28 +394,28 @@ export default function IssueDetailPage() {
                         <Link
                           key={ri.id}
                           href={`/dashboard/issues/${ri.id}`}
-                          className="block rounded border border-gray-200 bg-gray-50 p-3 hover:border-bugster-dark hover:bg-bugster-yellow/10 transition-colors"
+                          className="block rounded-xl border border-dark-900/10 bg-vanilla-100 p-3 hover:border-dark-900/20 transition-colors"
                         >
                           <div className="flex items-center justify-between mb-1.5">
                             <SeverityBadge severity={ri.severity} />
-                            <span className="text-xs font-mono text-gray-500">
+                            <span className="text-xs font-mono text-dark-600">
                               {formatDate(ri.created_at)}
                             </span>
                           </div>
-                          <p className="text-xs text-bugster-dark truncate font-mono bg-white border px-2 py-1 rounded">
+                          <p className="text-xs text-dark-900 truncate font-mono bg-white border border-dark-900/10 px-2 py-1 rounded-md">
                             {ri.session_id}
                           </p>
                         </Link>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-gray-500">No other occurrences found.</p>
+                    <p className="text-sm text-dark-600 font-sans">No other occurrences found.</p>
                   )}
                 </div>
 
                 {/* Other issues in this session */}
                 <div>
-                  <h3 className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider mb-3 flex items-center gap-1.5">
+                  <h3 className="text-xs font-mono font-bold uppercase text-dark-600 tracking-wider mb-3 flex items-center gap-1.5">
                     <Layers className="h-4 w-4" />
                     Other Issues in Session ({sessionIssues.length})
                   </h3>
@@ -426,18 +425,18 @@ export default function IssueDetailPage() {
                         <Link
                           key={si.id}
                           href={`/dashboard/issues/${si.id}`}
-                          className="block rounded border border-gray-200 bg-gray-50 p-3 hover:border-bugster-dark hover:bg-bugster-yellow/10 transition-colors"
+                          className="block rounded-xl border border-dark-900/10 bg-vanilla-100 p-3 hover:border-dark-900/20 transition-colors"
                         >
                           <div className="flex items-center gap-2 mb-2 flex-wrap">
                             <TypeBadge type={si.type} />
                             <SeverityBadge severity={si.severity} />
                           </div>
-                          <p className="text-sm font-medium text-bugster-dark line-clamp-2 leading-snug">{si.title}</p>
+                          <p className="text-sm font-medium font-sans text-dark-900 line-clamp-2 leading-snug">{si.title}</p>
                         </Link>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-sm text-gray-500">No other issues in this session.</p>
+                    <p className="text-sm text-dark-600 font-sans">No other issues in this session.</p>
                   )}
                 </div>
               </div>

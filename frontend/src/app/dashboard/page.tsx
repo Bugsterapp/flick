@@ -142,9 +142,9 @@ export default function DashboardPage() {
   const phaseText = phaseLabel(latestRun?.current_phase);
 
   return (
-    <div className="p-6 max-w-6xl">
+    <div className="p-6 md:p-10 max-w-6xl">
       {toast && (
-        <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm shadow-lg">
+        <div className="fixed top-4 right-4 z-50 bg-dark-900 text-vanilla-100 px-4 py-2 rounded-flick text-sm shadow-lg font-sans">
           {toast}
         </div>
       )}
@@ -152,8 +152,8 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-semibold font-mono tracking-tight text-bugster-dark">Issues</h1>
-          <p className="text-base text-gray-600 mt-1">
+          <h1 className="text-3xl font-bold font-mono tracking-tight text-dark-900">Issues</h1>
+          <p className="text-base text-dark-600 mt-1 font-sans">
             UX issues detected from session replay analysis
           </p>
         </div>
@@ -167,15 +167,15 @@ export default function DashboardPage() {
               onChange={(e) => setForceReprocess(e.target.checked)}
               className="accent-bugster-blue h-3.5 w-3.5"
             />
-            <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
+            <span className="text-xs font-medium text-dark-600">Force re-analysis</span>
           </label>
-          <div className="px-4 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm">
+          <div className="px-4 py-2 border border-dark-900/10 rounded-flick bg-white text-dark-900 font-medium text-sm font-sans">
             Latest 10 sessions
           </div>
           <button
             onClick={() => startAnalysis.mutate()}
             disabled={isRunning || startAnalysis.isPending}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 transition-colors border border-transparent"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-dark-900 text-sm font-mono font-medium uppercase tracking-wider rounded-flick hover:bg-sky-300 disabled:opacity-50 transition-colors border border-dark-900 cursor-pointer"
           >
             {isRunning ? (
               <>
@@ -231,12 +231,12 @@ export default function DashboardPage() {
                 (a: number, b: any) => a + b,
                 0
               ),
-              color: "text-bugster-dark",
+              color: "text-dark-900",
             },
             {
               label: "CRITICAL",
               value: stats.by_severity?.critical || 0,
-              color: "text-bugster-red",
+              color: "text-red-500",
             },
             {
               label: "HIGH",
@@ -246,14 +246,14 @@ export default function DashboardPage() {
             {
               label: "OPEN",
               value: stats.by_status?.open || 0,
-              color: "text-bugster-blue",
+              color: "text-sky-500",
             },
           ].map((s) => (
-            <div key={s.label} className="bg-[#FFF] border border-bugster-dark rounded p-5 flex flex-col justify-between shadow-sm">
-              <p className="text-xs font-mono text-gray-500 uppercase tracking-wider">
+            <div key={s.label} className="bg-white border border-dark-900/10 rounded-[16px] p-5 flex flex-col justify-between">
+              <p className="text-xs font-mono text-dark-600 uppercase tracking-wider">
                 {s.label}
               </p>
-              <p className={`text-4xl font-semibold font-mono mt-2 ${s.color}`}>{s.value}</p>
+              <p className={`text-4xl font-bold font-mono mt-2 ${s.color}`}>{s.value}</p>
             </div>
           ))}
         </div>
@@ -266,7 +266,7 @@ export default function DashboardPage() {
           <select
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-flick bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
           >
             <option value="">All severities</option>
             {SEVERITY_ORDER.map((s) => (
@@ -275,13 +275,13 @@ export default function DashboardPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-flick bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
           >
             <option value="">All types</option>
             {ISSUE_TYPES.map((t) => (
@@ -290,26 +290,26 @@ export default function DashboardPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-flick bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
           >
             <option value="">All statuses</option>
             <option value="open">Open</option>
             <option value="sent">Sent</option>
             <option value="resolved">Resolved</option>
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={sourceFilter}
             onChange={(e) => setSourceFilter(e.target.value)}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-flick bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
           >
             <option value="">All sources</option>
             {stats?.by_source &&
@@ -321,14 +321,14 @@ export default function DashboardPage() {
                   </option>
                 ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <input
           type="text"
           placeholder="Filter by session ID..."
           value={sessionIdFilter}
           onChange={(e) => setSessionIdFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue w-48 placeholder:text-gray-400 font-medium shadow-sm"
+          className="px-3 py-1.5 border border-dark-900/10 rounded-flick bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 w-48 placeholder:text-dark-600 font-medium"
         />
         <button
           onClick={() => {
@@ -338,7 +338,7 @@ export default function DashboardPage() {
             setSessionIdFilter("");
             setSourceFilter("");
           }}
-          className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
+          className="text-sm font-medium text-dark-600 hover:text-dark-900 transition-colors"
         >
           Clear
         </button>
@@ -351,25 +351,25 @@ export default function DashboardPage() {
           Loading issues...
         </div>
       ) : issuesList.length === 0 ? (
-        <div className="text-center py-12 bg-[#FFF] border border-bugster-dark rounded shadow-sm">
-          <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-          <h3 className="font-medium text-bugster-dark">No issues found</h3>
-          <p className="text-sm text-gray-500 mt-1">
+        <div className="text-center py-12 bg-white border border-dark-900/10 rounded-flick-lg">
+          <AlertTriangle className="h-8 w-8 text-dark-600 mx-auto mb-3" />
+          <h3 className="font-medium text-dark-900 font-mono">No issues found</h3>
+          <p className="text-sm text-dark-600 mt-1 font-sans">
             {Object.keys(params).length > 0
               ? "Try adjusting your filters"
               : "Run an analysis to detect UX issues from your session replays"}
           </p>
         </div>
       ) : (
-        <div className="bg-[#FFF] border border-bugster-dark rounded shadow-sm overflow-hidden">
+        <div className="bg-white border border-dark-900/10 rounded-flick-lg overflow-hidden">
           {/* Table Header */}
-          <div className="grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 border-b border-bugster-dark bg-gray-50/50">
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Issue</div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Tags</div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">Last Seen</div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right w-[100px]">Actions</div>
+          <div className="grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-vanilla-100">
+            <div className="text-xs font-mono font-semibold text-dark-600 uppercase tracking-wider">Issue</div>
+            <div className="text-xs font-mono font-semibold text-dark-600 uppercase tracking-wider">Tags</div>
+            <div className="text-xs font-mono font-semibold text-dark-600 uppercase tracking-wider text-right">Last Seen</div>
+            <div className="text-xs font-mono font-semibold text-dark-600 uppercase tracking-wider text-right w-[100px]">Actions</div>
           </div>
-          <div className="divide-y divide-bugster-dark/20">
+          <div className="divide-y divide-dark-900/10">
             {issuesList.map((issue: any) => (
               <IssueCard
                 key={issue.id}

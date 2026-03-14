@@ -21,10 +21,10 @@ const PAGE_SIZE = 50;
 
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    success: "bg-bugster-yellow text-bugster-dark",
-    failed: "bg-bugster-red/20 text-bugster-dark",
-    skipped: "bg-gray-100 text-bugster-dark",
-    skipped_duplicate: "bg-bugster-purple/20 text-bugster-dark",
+    success: "bg-green-50 text-green-700 border-green-200",
+    failed: "bg-red-50 text-red-700 border-red-200",
+    skipped: "bg-vanilla-100 text-dark-600 border-dark-900/10",
+    skipped_duplicate: "bg-vanilla-100 text-dark-600 border-dark-900/10",
   };
   const labels: Record<string, string> = {
     success: "Success",
@@ -34,7 +34,7 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full border border-bugster-dark text-[10px] font-mono font-medium uppercase tracking-wider whitespace-nowrap ${styles[status] || "bg-gray-100 text-bugster-dark"}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-[6px] border text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap ${styles[status] || "bg-vanilla-100 text-dark-600 border-dark-900/10"}`}
     >
       {labels[status] || status}
     </span>
@@ -42,15 +42,15 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function DetectionBadge({ source }: { source: string | null }) {
-  if (!source || source === "skipped") return <span className="text-gray-400">-</span>;
+  if (!source || source === "skipped") return <span className="text-dark-400 font-mono text-xs">-</span>;
   const styles: Record<string, string> = {
-    heuristic: "bg-bugster-blue/10 text-bugster-blue",
-    llm: "bg-bugster-pink/30 text-bugster-dark",
-    none: "bg-gray-50 text-gray-500",
+    heuristic: "bg-sky-50 text-sky-600 border-sky-200",
+    llm: "bg-purple-50 text-purple-600 border-purple-200",
+    none: "bg-vanilla-100 text-dark-600 border-dark-900/10",
   };
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-full border border-bugster-dark text-[10px] font-mono font-medium uppercase tracking-wider whitespace-nowrap ${styles[source] || "bg-gray-50 text-gray-500"}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-[6px] border text-[10px] font-mono font-bold uppercase tracking-wider whitespace-nowrap ${styles[source] || "bg-vanilla-100 text-dark-600 border-dark-900/10"}`}
     >
       {source}
     </span>
@@ -109,6 +109,8 @@ function formatSessionDuration(seconds: number | null): string {
   return `${m}m ${rem}s`;
 }
 
+import { Button } from "@/components/landing/ui/button";
+
 export default function AuditLogsPage() {
   const project = useProject();
   const [statusFilter, setStatusFilter] = useState("");
@@ -149,35 +151,35 @@ export default function AuditLogsPage() {
       : 0;
 
   return (
-    <div className="p-6 max-w-7xl">
+    <div className="p-6 md:p-10 max-w-[1200px] w-full mx-auto">
       {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold font-mono tracking-tight text-bugster-dark">
+      <div className="mb-10">
+        <h1 className="text-3xl font-bold font-mono tracking-tight text-dark-900">
           Audit Logs
         </h1>
-        <p className="text-base text-gray-600 mt-1">
+        <p className="text-base font-sans text-dark-600 mt-1">
           Per-session processing history and diagnostics
         </p>
       </div>
 
       {/* Stats */}
       {stats && (
-        <div className="grid grid-cols-5 gap-4 mb-8">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-6 mb-10">
           {[
-            { label: "TOTAL PROCESSED", value: stats.total, color: "text-bugster-dark" },
+            { label: "TOTAL PROCESSED", value: stats.total, color: "text-dark-900" },
             { label: "SUCCESS", value: stats.success, color: "text-green-600" },
-            { label: "FAILED", value: stats.failed, color: "text-bugster-red" },
-            { label: "SKIPPED", value: stats.skipped, color: "text-gray-500" },
-            { label: "SUCCESS RATE", value: `${successRate}%`, color: "text-bugster-blue" },
+            { label: "FAILED", value: stats.failed, color: "text-red-500" },
+            { label: "SKIPPED", value: stats.skipped, color: "text-dark-600" },
+            { label: "SUCCESS RATE", value: `${successRate}%`, color: "text-sky-500" },
           ].map((s) => (
             <div
               key={s.label}
-              className="bg-[#FFF] border border-bugster-dark rounded p-5 flex flex-col justify-between"
+              className="bg-white border-[1px] border-dark-900/10 rounded-[16px] p-6 flex flex-col justify-between shadow-sm"
             >
-              <p className="text-xs font-mono text-gray-500 uppercase tracking-wider">
+              <p className="text-xs font-mono font-medium text-dark-600 uppercase tracking-wider">
                 {s.label}
               </p>
-              <p className={`text-4xl font-semibold font-mono mt-2 ${s.color}`}>
+              <p className={`text-4xl font-bold font-mono mt-3 ${s.color}`}>
                 {s.value}
               </p>
             </div>
@@ -186,8 +188,8 @@ export default function AuditLogsPage() {
       )}
 
       {/* Filters */}
-      <div className="flex items-center gap-3 mb-6">
-        <Filter className="h-4 w-4 text-gray-400" />
+      <div className="flex flex-wrap items-center gap-3 mb-8">
+        <Filter className="h-4 w-4 text-dark-400" />
         <div className="relative">
           <select
             value={statusFilter}
@@ -195,7 +197,7 @@ export default function AuditLogsPage() {
               setStatusFilter(e.target.value);
               setPage(0);
             }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium"
+            className="appearance-none px-4 pr-8 py-2 border-[1.5px] border-dark-900/10 rounded-[10px] bg-white text-sm font-sans text-dark-900 outline-none focus:ring-2 focus:ring-sky-500/50 font-medium transition-shadow"
           >
             <option value="">All statuses</option>
             {STATUSES.map((s) => (
@@ -204,7 +206,7 @@ export default function AuditLogsPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
@@ -213,7 +215,7 @@ export default function AuditLogsPage() {
               setRunFilter(e.target.value);
               setPage(0);
             }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium"
+            className="appearance-none px-4 pr-8 py-2 border-[1.5px] border-dark-900/10 rounded-[10px] bg-white text-sm font-sans text-dark-900 outline-none focus:ring-2 focus:ring-sky-500/50 font-medium transition-shadow"
           >
             <option value="">All runs</option>
             {runs.map((r: any) => (
@@ -222,7 +224,7 @@ export default function AuditLogsPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <input
           type="text"
@@ -232,7 +234,7 @@ export default function AuditLogsPage() {
             setSessionIdFilter(e.target.value);
             setPage(0);
           }}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue w-52 placeholder:text-gray-400 font-medium"
+          className="px-4 py-2 border-[1.5px] border-dark-900/10 rounded-[10px] bg-white text-sm font-sans text-dark-900 outline-none focus:ring-2 focus:ring-sky-500/50 w-52 placeholder:text-dark-400 font-medium transition-shadow"
         />
         <button
           onClick={() => {
@@ -241,7 +243,7 @@ export default function AuditLogsPage() {
             setSessionIdFilter("");
             setPage(0);
           }}
-          className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
+          className="text-sm font-medium font-sans text-dark-600 hover:text-dark-900 transition-colors ml-2"
         >
           Clear
         </button>
@@ -249,76 +251,76 @@ export default function AuditLogsPage() {
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-12 text-gray-400">
-          <Loader2 className="h-5 w-5 animate-spin mr-2" />
-          Loading audit logs...
+        <div className="flex items-center justify-center py-20 text-dark-600">
+          <Loader2 className="h-6 w-6 animate-spin mr-3 text-sky-500" />
+          <span className="font-sans font-medium text-sm">Loading audit logs...</span>
         </div>
       ) : logs.length === 0 ? (
-        <div className="text-center py-12 bg-[#FFF] border border-bugster-dark rounded">
-          <AlertCircle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-          <h3 className="font-medium text-bugster-dark">No logs found</h3>
-          <p className="text-sm text-gray-500 mt-1">
+        <div className="text-center py-20 bg-white border-[1.5px] border-dark-900/10 rounded-[20px] shadow-sm">
+          <AlertCircle className="h-10 w-10 text-dark-400 mx-auto mb-4" />
+          <h3 className="font-bold font-mono text-lg text-dark-900">No logs found</h3>
+          <p className="text-sm text-dark-600 mt-2 font-sans">
             {Object.keys(params).length > 2
               ? "Try adjusting your filters"
               : "Run an analysis to start generating processing logs"}
           </p>
         </div>
       ) : (
-        <div className="bg-[#FFF] border border-bugster-dark rounded overflow-hidden">
+        <div className="bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden">
           {/* Table Header */}
-          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-4 py-3 border-b border-bugster-dark bg-gray-50/50">
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Session ID
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Status
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider text-right">
               Issues
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Source
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Session Date
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Processed At
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider text-right">
               Time
             </div>
-            <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">
+            <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Error
             </div>
             <div />
           </div>
 
           {/* Rows */}
-          <div className="divide-y divide-bugster-dark/10">
+          <div className="divide-y divide-dark-900/10">
             {logs.map((log: any) => (
               <div
                 key={log.id}
-                className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-4 py-3 items-center hover:bg-bugster-yellow/10 transition-colors"
+                className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 items-center hover:bg-vanilla-100/50 transition-colors"
               >
                 <CopyableSessionId sessionId={log.session_id} />
                 <StatusBadge status={log.status} />
-                <div className="text-sm font-mono text-right font-medium text-bugster-dark">
+                <div className="text-sm font-mono text-right font-medium text-dark-900">
                   {log.issues_found}
                 </div>
                 <DetectionBadge source={log.detection_source} />
-                <div className="text-xs text-gray-600" title={log.session_start_time}>
+                <div className="text-xs text-dark-600 font-sans" title={log.session_start_time}>
                   {formatDate(log.session_start_time)}
                   {log.session_duration != null && (
-                    <span className="block text-[10px] text-gray-400 font-mono">
+                    <span className="block text-[10px] text-dark-400 font-mono mt-0.5">
                       {formatSessionDuration(log.session_duration)}
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-gray-600" title={log.processed_at}>
+                <div className="text-xs text-dark-600 font-sans" title={log.processed_at}>
                   {formatDate(log.processed_at)}
                 </div>
-                <div className="text-xs font-mono text-right text-gray-500">
+                <div className="text-xs font-mono text-right text-dark-600">
                   {formatDuration(log.processing_duration_ms)}
                 </div>
                 <div className="min-w-0">
@@ -330,13 +332,13 @@ export default function AuditLogsPage() {
                       className="text-left w-full"
                     >
                       <p
-                        className={`text-xs text-bugster-red ${expandedError === log.id ? "" : "truncate"}`}
+                        className={`text-xs text-red-500 font-sans ${expandedError === log.id ? "" : "truncate"}`}
                       >
                         {log.error_message}
                       </p>
                     </button>
                   ) : (
-                    <span className="text-gray-300 text-xs">-</span>
+                    <span className="text-dark-400 font-mono text-xs">-</span>
                   )}
                 </div>
                 <div className="flex justify-end">
@@ -345,14 +347,14 @@ export default function AuditLogsPage() {
                       href={log.replay_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-bugster-blue hover:text-blue-700 transition-colors"
+                      className="text-sky-500 hover:text-sky-600 transition-colors"
                       title="Open replay"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" />
+                      <ExternalLink className="h-4 w-4" />
                     </a>
                   ) : (
-                    <span className="text-gray-300">
-                      <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="text-dark-400">
+                      <ExternalLink className="h-4 w-4" />
                     </span>
                   )}
                 </div>
@@ -364,15 +366,15 @@ export default function AuditLogsPage() {
 
       {/* Pagination */}
       {logs.length > 0 && (
-        <div className="flex items-center justify-between mt-4">
-          <p className="text-sm text-gray-500 font-mono">
-            Showing {page * PAGE_SIZE + 1}-{page * PAGE_SIZE + logs.length}
+        <div className="flex items-center justify-between mt-6">
+          <p className="text-sm font-sans font-medium text-dark-600">
+            Showing <span className="font-mono">{page * PAGE_SIZE + 1}</span> to <span className="font-mono">{page * PAGE_SIZE + logs.length}</span>
           </p>
           <div className="flex items-center gap-2">
             <button
               onClick={() => setPage(Math.max(0, page - 1))}
               disabled={page === 0}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium border border-bugster-dark rounded hover:bg-bugster-yellow/20 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-bugster-dark"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-sans font-medium border border-dark-900/10 rounded-lg hover:bg-vanilla-100 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-dark-900 bg-white shadow-sm"
             >
               <ChevronLeft className="h-4 w-4" />
               Prev
@@ -380,7 +382,7 @@ export default function AuditLogsPage() {
             <button
               onClick={() => setPage(page + 1)}
               disabled={logs.length < PAGE_SIZE}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium border border-bugster-dark rounded hover:bg-bugster-yellow/20 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-bugster-dark"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-sans font-medium border border-dark-900/10 rounded-lg hover:bg-vanilla-100 transition-colors disabled:opacity-30 disabled:cursor-not-allowed text-dark-900 bg-white shadow-sm"
             >
               Next
               <ChevronRight className="h-4 w-4" />
