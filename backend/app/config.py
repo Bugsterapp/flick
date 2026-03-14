@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_AUTH_TIMEOUT_SECONDS: float = 5.0
     ANTHROPIC_API_KEY: str = ""
+    MAX_SESSIONS_PER_ANALYSIS: int = 50
+    LINEAR_OAUTH_CLIENT_ID: str = ""
+    LINEAR_OAUTH_CLIENT_SECRET: str = ""
+    LINEAR_OAUTH_REDIRECT_URI: str = "http://localhost:3000/auth/linear/callback"
 
     class Config:
         env_file = ".env"
