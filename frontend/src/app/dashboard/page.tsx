@@ -11,6 +11,7 @@ import {
   Play,
   Loader2,
   Filter,
+  ChevronDown,
 } from "lucide-react";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
@@ -206,29 +207,6 @@ export default function DashboardPage() {
           {latestRun?.current_session_id && (
             <p className="mt-1 text-xs text-blue-700">
               Session actual: {latestRun.current_session_id}
-            </p>
-          )}
-        </div>
-      )}
-      {latestRun?.status === "completed" && (
-        <div className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4">
-          <p className="text-sm font-medium text-green-700">Analysis completed.</p>
-          {latestRun?.phase_message && (
-            <p className="mt-1 text-sm text-green-700">{latestRun.phase_message}</p>
-          )}
-          <p className="mt-1 text-sm text-green-700">
-            Processed {latestRun.sessions_processed}/{latestRun.sessions_total} sessions and found{" "}
-            {latestRun.issues_found} issues.
-          </p>
-          {isSlackConfigured && latestRun.issues_found > 0 && (
-            <p className="mt-1 text-sm text-green-700">
-              Slack notifications sent.
-            </p>
-          )}
-          {latestRun.issues_found === 0 && (
-            <p className="mt-1 text-sm text-green-700">
-              No actionable issues were detected in this batch. Try analyzing a larger sample or
-              a different date window in PostHog.
             </p>
           )}
         </div>
