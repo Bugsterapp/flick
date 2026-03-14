@@ -1,9 +1,36 @@
 import os
+import socket
 
+import sentry_sdk
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import settings as app_settings
 from app.routers import auth, projects, issues, analysis, integrations
+
+
+def _is_localhost() -> bool:
+    try:
+        hostname = socket.gethostname()
+        return hostname in ("localhost", "127.0.0.1") or hostname.endswith(".local")
+    except Exception:
+        return False
+
+
+def _before_send(event: dict, hint: dict) -> dict | None:
+    server_name = event.get("server_name", "")
+    if "localhost" in server_name or "127.0.0.1" in server_name:
+        return None
+    return event
+
+
+sentry_sdk.init(
+    dsn=app_settings.SENTRY_DSN if app_settings.SENTRY_DSN and not _is_localhost() else "",
+    environment=app_settings.SENTRY_ENVIRONMENT,
+    send_default_pii=True,
+    traces_sample_rate=0.2,
+    before_send=_before_send,
+)
 
 app = FastAPI(title="Flicker API", version="0.1.0")
 
