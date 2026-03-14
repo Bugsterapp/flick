@@ -34,13 +34,21 @@ async def ingest_session_for_analysis(
     blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
 
     if isinstance(blob_result, BaseException):
-        logger.warning("Blob ingestion failed for session %s: %s", recording.id, blob_result)
+        logger.warning(
+            "Blob ingestion failed for session %s: %s: %s",
+            recording.id, type(blob_result).__name__, blob_result,
+            exc_info=blob_result,
+        )
         blob_events = []
     else:
         blob_events = blob_result
 
     if isinstance(query_result, BaseException):
-        logger.warning("Query event fetch failed for session %s: %s", recording.id, query_result)
+        logger.warning(
+            "Query event fetch failed for session %s: %s: %s",
+            recording.id, type(query_result).__name__, query_result,
+            exc_info=query_result,
+        )
         query_events = []
     else:
         query_events = query_result
