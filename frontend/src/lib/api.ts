@@ -309,6 +309,17 @@ export const integrations = {
       method: "POST",
       body: JSON.stringify({ issue_id: issueId }),
     }),
+
+  getSlackOAuthUrl: (projectId: string) =>
+    requestBackend<{ authorize_url: string; state: string }>(
+      `/api/projects/${projectId}/integrations/slack/oauth/authorize`,
+    ),
+
+  slackOAuthCallback: (projectId: string, code: string) =>
+    requestBackend<{ ok: boolean; team_name: string; channel_id: string; channel_name: string; channels: any[] }>(
+      `/api/projects/${projectId}/integrations/slack/oauth/callback`,
+      { method: "POST", body: JSON.stringify({ code }) },
+    ),
 };
 
 export const auditLogs = {
