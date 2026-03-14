@@ -1,4 +1,7 @@
+import secrets
 import uuid
+from datetime import datetime, timezone, timedelta
+from urllib.parse import urlencode
 
 import httpx
 from pydantic import BaseModel
@@ -6,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.database import get_db
 from app.models.project import Project
 from app.models.issue import Issue
@@ -17,9 +21,13 @@ from app.services.slack_client import SlackClient
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
+LINEAR_AUTHORIZE_URL = "https://linear.app/oauth/authorize"
+LINEAR_TOKEN_URL = "https://api.linear.app/oauth/token"
+LINEAR_REVOKE_URL = "https://api.linear.app/oauth/revoke"
+
 
 class IntegrationSaveRequest(BaseModel):
-    config: dict  # {api_key: "...", team_id: "..."} or {webhook_url: "..."}
+    config: dict
 
 
 class IntegrationResponse(BaseModel):
@@ -35,6 +43,10 @@ class SendToLinearRequest(BaseModel):
 
 class SendToSlackRequest(BaseModel):
     issue_id: str
+
+
+class LinearOAuthCallbackRequest(BaseModel):
+    code: str
 
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
@@ -157,9 +169,231 @@ async def delete_integration(
     if not integration:
         raise HTTPException(status_code=404, detail="Integration not found")
 
+    if integration_type == "linear":
+        config = await _get_integration_config(integration.project_id, "linear", db)
+        access_token = config.get("access_token")
+        if access_token:
+            try:
+                async with httpx.AsyncClient(timeout=10) as client:
+                    await client.post(
+                        LINEAR_REVOKE_URL,
+                        data={"token": access_token, "token_type_hint": "access_token"},
+                        headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    )
+            except httpx.HTTPError:
+                pass
+
+    creds_result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == uuid.UUID(project_id),
+            IntegrationCredential.type == integration_type,
+        )
+    )
+    creds = creds_result.scalar_one_or_none()
+    if creds:
+        await db.delete(creds)
+
     await db.delete(integration)
     await db.commit()
     return {"ok": True}
+
+
+# ── Linear OAuth endpoints ──────────────────────────────────────────────
+
+
+@router.get("/linear/oauth/authorize")
+async def linear_oauth_authorize(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+
+    if not settings.LINEAR_OAUTH_CLIENT_ID:
+        raise HTTPException(status_code=500, detail="Linear OAuth is not configured on the server")
+
+    state = f"{project_id}:{secrets.token_urlsafe(32)}"
+
+    params = {
+        "client_id": settings.LINEAR_OAUTH_CLIENT_ID,
+        "redirect_uri": settings.LINEAR_OAUTH_REDIRECT_URI,
+        "response_type": "code",
+        "scope": "read,write,issues:create",
+        "state": state,
+        "prompt": "consent",
+    }
+
+    authorize_url = f"{LINEAR_AUTHORIZE_URL}?{urlencode(params)}"
+    return {"authorize_url": authorize_url, "state": state}
+
+
+@router.post("/linear/oauth/callback")
+async def linear_oauth_callback(
+    project_id: str,
+    req: LinearOAuthCallbackRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+
+    if not settings.LINEAR_OAUTH_CLIENT_ID or not settings.LINEAR_OAUTH_CLIENT_SECRET:
+        raise HTTPException(status_code=500, detail="Linear OAuth is not configured on the server")
+
+    token_data = await _exchange_linear_code(req.code)
+    access_token = token_data.get("access_token")
+    if not access_token:
+        raise HTTPException(status_code=502, detail="Linear did not return an access token")
+
+    expires_in = token_data.get("expires_in", 86400)
+    expires_at = (datetime.now(timezone.utc) + timedelta(seconds=expires_in)).isoformat()
+
+    linear_client = LinearClient(access_token)
+    try:
+        teams = await linear_client.get_teams()
+    except (LinearClientError, httpx.HTTPError):
+        teams = []
+
+    config = {
+        "access_token": access_token,
+        "refresh_token": token_data.get("refresh_token", ""),
+        "expires_at": expires_at,
+        "teams": teams,
+        "team_id": teams[0]["id"] if len(teams) == 1 else "",
+    }
+
+    result = await db.execute(
+        select(Integration).where(
+            Integration.project_id == project.id,
+            Integration.type == "linear",
+        )
+    )
+    integration = result.scalar_one_or_none()
+    if not integration:
+        integration = Integration(project_id=project.id, type="linear")
+        db.add(integration)
+        await db.flush()
+
+    creds_result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == project.id,
+            IntegrationCredential.type == "linear",
+        )
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if credentials:
+        credentials.config = config
+    else:
+        db.add(IntegrationCredential(
+            project_id=project.id,
+            type="linear",
+            config=config,
+        ))
+
+    await db.commit()
+
+    return {
+        "ok": True,
+        "teams": teams,
+        "team_id": config["team_id"],
+    }
+
+
+async def _exchange_linear_code(code: str) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            LINEAR_TOKEN_URL,
+            data={
+                "code": code,
+                "redirect_uri": settings.LINEAR_OAUTH_REDIRECT_URI,
+                "client_id": settings.LINEAR_OAUTH_CLIENT_ID,
+                "client_secret": settings.LINEAR_OAUTH_CLIENT_SECRET,
+                "grant_type": "authorization_code",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if not resp.is_success:
+            detail = resp.text
+            raise HTTPException(
+                status_code=502,
+                detail=f"Failed to exchange Linear OAuth code: {detail}",
+            )
+        return resp.json()
+
+
+async def _refresh_linear_token(refresh_token: str) -> dict:
+    async with httpx.AsyncClient(timeout=15) as client:
+        resp = await client.post(
+            LINEAR_TOKEN_URL,
+            data={
+                "refresh_token": refresh_token,
+                "client_id": settings.LINEAR_OAUTH_CLIENT_ID,
+                "client_secret": settings.LINEAR_OAUTH_CLIENT_SECRET,
+                "grant_type": "refresh_token",
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        if not resp.is_success:
+            raise HTTPException(status_code=502, detail="Failed to refresh Linear access token")
+        return resp.json()
+
+
+async def _get_valid_linear_token(project_id: uuid.UUID, db: AsyncSession) -> tuple[str, str]:
+    """Return (access_token, team_id) with automatic refresh if expired."""
+    config = await _get_integration_config(project_id, "linear", db)
+    if not config:
+        raise HTTPException(status_code=400, detail="Linear integration not configured")
+
+    access_token = config.get("access_token", "")
+    team_id = str(config.get("team_id", "")).strip()
+    if not access_token:
+        raise HTTPException(status_code=400, detail="Linear access token is missing")
+    if not team_id:
+        raise HTTPException(status_code=400, detail="Linear team is not selected")
+
+    expires_at_str = config.get("expires_at", "")
+    needs_refresh = False
+    if expires_at_str:
+        try:
+            expires_at = datetime.fromisoformat(expires_at_str)
+            if expires_at <= datetime.now(timezone.utc) + timedelta(minutes=5):
+                needs_refresh = True
+        except (ValueError, TypeError):
+            needs_refresh = True
+
+    if needs_refresh:
+        refresh_token = config.get("refresh_token", "")
+        if not refresh_token:
+            raise HTTPException(status_code=400, detail="Linear refresh token is missing; please reconnect")
+
+        token_data = await _refresh_linear_token(refresh_token)
+        new_access_token = token_data.get("access_token", "")
+        if not new_access_token:
+            raise HTTPException(status_code=502, detail="Linear token refresh returned no access token")
+
+        new_expires_in = token_data.get("expires_in", 86400)
+        new_expires_at = (datetime.now(timezone.utc) + timedelta(seconds=new_expires_in)).isoformat()
+
+        config["access_token"] = new_access_token
+        config["refresh_token"] = token_data.get("refresh_token", refresh_token)
+        config["expires_at"] = new_expires_at
+
+        creds_result = await db.execute(
+            select(IntegrationCredential).where(
+                IntegrationCredential.project_id == project_id,
+                IntegrationCredential.type == "linear",
+            )
+        )
+        creds = creds_result.scalar_one_or_none()
+        if creds:
+            creds.config = config
+            await db.commit()
+
+        access_token = new_access_token
+
+    return access_token, team_id
+
+
+# ── Send to Linear / Slack ──────────────────────────────────────────────
 
 
 @router.post("/linear/send")
@@ -171,18 +405,8 @@ async def send_to_linear(
 ):
     project = await _verify_project(project_id, user, db)
 
-    # Get integration config
-    integration_config = await _get_integration_config(project.id, "linear", db)
-    if not integration_config:
-        raise HTTPException(status_code=400, detail="Linear integration not configured")
-    api_key = str(integration_config.get("api_key", "")).strip()
-    team_id = str(integration_config.get("team_id", "")).strip()
-    if not api_key:
-        raise HTTPException(status_code=400, detail="Linear API key is not configured")
-    if not team_id:
-        raise HTTPException(status_code=400, detail="Linear team ID is not configured")
+    access_token, team_id = await _get_valid_linear_token(project.id, db)
 
-    # Get issue
     result = await db.execute(
         select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
     )
@@ -190,8 +414,7 @@ async def send_to_linear(
     if not issue:
         raise HTTPException(status_code=404, detail="Issue not found")
 
-    # Send to Linear
-    client = LinearClient(api_key)
+    client = LinearClient(access_token)
     try:
         linear_issue = await client.create_issue(
             team_id=team_id,
@@ -210,7 +433,6 @@ async def send_to_linear(
             detail="Failed to connect to Linear API",
         ) from exc
 
-    # Save reference
     linear_issue_id = linear_issue.get("id")
     if not linear_issue_id:
         raise HTTPException(
@@ -254,6 +476,9 @@ async def send_to_slack(
     await client.send_issue(issue)
 
     return {"ok": True}
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────
 
 
 def _format_linear_description(issue: Issue) -> str:
@@ -305,7 +530,8 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
     if integration_type == "linear":
         return {
             "team_id": config.get("team_id"),
-            "has_api_key": bool(config.get("api_key")),
+            "teams": config.get("teams", []),
+            "has_access_token": bool(config.get("access_token")),
         }
     if integration_type == "slack":
         return {
@@ -321,8 +547,6 @@ def _normalize_config(integration_type: str, config: dict) -> dict:
     config = config or {}
     if integration_type == "linear":
         normalized: dict = {}
-        if "api_key" in config:
-            normalized["api_key"] = config.get("api_key")
         if "team_id" in config:
             normalized["team_id"] = config.get("team_id")
         return normalized
