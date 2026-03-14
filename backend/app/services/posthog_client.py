@@ -64,12 +64,8 @@ class PostHogClient:
     async def enable_sharing(self, session_id: str) -> str:
         """Enable sharing for a recording and return the embed token."""
         sharing = await self.pipeline_client.get_sharing(session_id)
-        if sharing.get("enabled"):
-            return sharing.get("access_token", "")
-        if sharing.get("results") and len(sharing["results"]) > 0:
-            existing = sharing["results"][0]
-            if existing.get("enabled"):
-                return existing.get("access_token", "")
+        if sharing.get("enabled") and sharing.get("access_token"):
+            return sharing["access_token"]
 
         refreshed = await self.pipeline_client.refresh_sharing(session_id)
         return refreshed.get("access_token", "")
