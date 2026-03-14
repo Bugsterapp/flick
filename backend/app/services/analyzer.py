@@ -3,10 +3,12 @@ import logging
 from typing import Optional
 
 import anthropic
+from braintrust import init_logger, wrap_anthropic
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+bt_logger = init_logger(project="Flick")
 
 ANALYSIS_PROMPT = """You are a UX analyst. Analyze this user session from a web application and identify UX issues.
 
@@ -64,7 +66,9 @@ If no issues are found, return: {{"issues": []}}
 
 class SessionAnalyzer:
     def __init__(self):
-        self.client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+        self.client = wrap_anthropic(
+            anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
+        )
 
     def format_events_timeline(self, events: list) -> str:
         """Format recording events into a readable timeline."""
