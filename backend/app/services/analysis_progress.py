@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from threading import Lock
 from typing import Any, Optional
 
 _LOCK = Lock()
 _RUN_PROGRESS: dict[str, dict[str, Any]] = {}
+
+_TERMINAL_PHASES = frozenset(("completed", "failed"))
+_EVICTION_SECONDS = 300
 
 
 def initialize_run_progress(run_id: str, requested_sessions: int) -> None:
@@ -56,7 +60,20 @@ def fail_run_progress(run_id: str, *, error_message: str) -> None:
 def get_run_progress(run_id: str) -> Optional[dict[str, Any]]:
     with _LOCK:
         progress = _RUN_PROGRESS.get(run_id)
-        return dict(progress) if progress else None
+        if not progress:
+            return None
+        return {k: v for k, v in progress.items() if not k.startswith("_")}
+
+
+def _evict_stale() -> None:
+    """Remove terminal entries older than the eviction window. Caller must hold _LOCK."""
+    cutoff = time.monotonic() - _EVICTION_SECONDS
+    stale = [
+        rid for rid, data in _RUN_PROGRESS.items()
+        if data.get("_terminal_at", float("inf")) < cutoff
+    ]
+    for rid in stale:
+        del _RUN_PROGRESS[rid]
 
 
 def _set_progress(
@@ -70,8 +87,9 @@ def _set_progress(
 ) -> None:
     now = datetime.now(timezone.utc).isoformat()
     with _LOCK:
+        _evict_stale()
         prev = _RUN_PROGRESS.get(run_id, {})
-        _RUN_PROGRESS[run_id] = {
+        entry: dict[str, Any] = {
             "current_phase": phase,
             "phase_message": message,
             "current_session_id": (
@@ -89,3 +107,6 @@ def _set_progress(
             ),
             "phase_updated_at": now,
         }
+        if phase in _TERMINAL_PHASES:
+            entry["_terminal_at"] = time.monotonic()
+        _RUN_PROGRESS[run_id] = entry
