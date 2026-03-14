@@ -56,6 +56,8 @@ CREATE TABLE issues (
     session_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
     status VARCHAR(20) NOT NULL DEFAULT 'open',
     linear_issue_id VARCHAR(255),
+    fingerprint VARCHAR(64),
+    source VARCHAR(100),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
@@ -93,6 +95,9 @@ CREATE INDEX idx_issues_severity ON issues(severity);
 CREATE INDEX idx_issues_type ON issues(type);
 CREATE INDEX idx_issues_status ON issues(status);
 CREATE INDEX idx_issues_created_at ON issues(created_at DESC);
+CREATE INDEX idx_issues_fingerprint ON issues(fingerprint);
+CREATE INDEX idx_issues_source ON issues(source);
+CREATE INDEX idx_issues_session_id ON issues(session_id);
 CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX idx_integrations_project_id ON integrations(project_id);
 

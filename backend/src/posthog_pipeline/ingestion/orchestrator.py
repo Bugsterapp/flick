@@ -12,6 +12,7 @@ from src.posthog_pipeline.ingestion.blob_ingester import (
     ingest_session_blobs,
 )
 from src.posthog_pipeline.ingestion.events_fetcher import fetch_session_events
+from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 class SessionIngestionResult:
     recording: SessionRecordingMetadata
     blob_events_count: int
+    blob_events: list[ParsedBlobEvent]
     analyzer_events: list[dict[str, Any]]
 
 
@@ -32,13 +34,21 @@ async def ingest_session_for_analysis(
     blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
 
     if isinstance(blob_result, BaseException):
-        logger.warning("Blob ingestion failed for session %s: %s", recording.id, blob_result)
+        logger.warning(
+            "Blob ingestion failed for session %s: %s: %s",
+            recording.id, type(blob_result).__name__, blob_result,
+            exc_info=blob_result,
+        )
         blob_events = []
     else:
         blob_events = blob_result
 
     if isinstance(query_result, BaseException):
-        logger.warning("Query event fetch failed for session %s: %s", recording.id, query_result)
+        logger.warning(
+            "Query event fetch failed for session %s: %s: %s",
+            recording.id, type(query_result).__name__, query_result,
+            exc_info=query_result,
+        )
         query_events = []
     else:
         query_events = query_result
@@ -53,5 +63,6 @@ async def ingest_session_for_analysis(
     return SessionIngestionResult(
         recording=recording,
         blob_events_count=len(blob_events),
+        blob_events=blob_events,
         analyzer_events=analyzer_events,
     )

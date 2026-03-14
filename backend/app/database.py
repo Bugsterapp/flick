@@ -7,7 +7,10 @@ from app.config import settings
 
 _connect_args: dict = {}
 if "supabase" in settings.DATABASE_URL:
-    _connect_args["ssl"] = ssl.create_default_context()
+    _ssl_ctx = ssl.create_default_context()
+    _ssl_ctx.check_hostname = False
+    _ssl_ctx.verify_mode = ssl.CERT_NONE
+    _connect_args["ssl"] = _ssl_ctx
 
 engine = create_async_engine(
     settings.DATABASE_URL,

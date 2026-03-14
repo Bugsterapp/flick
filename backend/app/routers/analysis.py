@@ -18,6 +18,7 @@ router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis
 
 class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1, le=10)
+    force_reprocess: bool = False
 
 
 class AnalysisRunResponse(BaseModel):
@@ -83,6 +84,7 @@ async def start_analysis(
         project_id=str(project.id),
         run_id=str(run.id),
         session_count=requested_count,
+        force_reprocess=req.force_reprocess,
     )
 
     return _to_run_response(run)

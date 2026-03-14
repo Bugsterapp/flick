@@ -9,27 +9,20 @@ from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 
-_MAX_BLOBS_PER_REQUEST = 20
-
-
 async def ingest_session_blobs(
     client: PipelinePostHogClient,
     session_id: str,
 ) -> list[ParsedBlobEvent]:
     sources = await client.get_snapshot_sources(session_id)
-    sorted_keys = sorted(
-        [_coerce_blob_key(s.blob_key) for s in sources.sources],
-    )
-    if not sorted_keys:
+    ordered_sources = sorted(sources.sources, key=lambda s: _coerce_blob_key(s.blob_key))
+    if not ordered_sources:
         return []
 
     all_events: list[ParsedBlobEvent] = []
-    for chunk_start in range(0, len(sorted_keys), _MAX_BLOBS_PER_REQUEST):
-        chunk = sorted_keys[chunk_start : chunk_start + _MAX_BLOBS_PER_REQUEST]
-        blob_payload = await client.fetch_blob_range(
+    for source in ordered_sources:
+        blob_payload = await client.fetch_blob(
             session_id=session_id,
-            start_blob_key=str(chunk[0]),
-            end_blob_key=str(chunk[-1]),
+            blob_key=source.blob_key,
             decompress=False,
         )
         all_events.extend(parse_blob_payload(blob_payload))

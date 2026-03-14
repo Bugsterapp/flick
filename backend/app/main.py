@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.routers import auth, projects, issues, analysis, integrations
 
-app = FastAPI(title="UX Monitor API", version="0.1.0")
+app = FastAPI(title="Flicker API", version="0.1.0")
 
 
 def get_allowed_origins() -> list[str]:

@@ -28,7 +28,7 @@ export default function Home() {
       <nav className="border-b bg-white px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-2 font-bold text-lg">
           <Activity className="h-5 w-5 text-brand-600" />
-          UX Monitor
+          Flicker
         </div>
         <div className="flex gap-3">
           <Link

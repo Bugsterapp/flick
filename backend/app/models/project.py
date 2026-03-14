@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import String, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -16,7 +16,7 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     posthog_host: Mapped[str] = mapped_column(String(255), default="https://us.posthog.com")
     posthog_project_id: Mapped[str] = mapped_column(String(255), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     credentials = relationship(
         "ProjectCredential",
@@ -27,3 +27,4 @@ class Project(Base):
     issues = relationship("Issue", back_populates="project", cascade="all, delete-orphan")
     integrations = relationship("Integration", back_populates="project", cascade="all, delete-orphan")
     analysis_runs = relationship("AnalysisRun", back_populates="project", cascade="all, delete-orphan")
+    session_processing_logs = relationship("SessionProcessingLog", back_populates="project", cascade="all, delete-orphan")

@@ -103,6 +103,12 @@ export const issues = {
     if (params?.status) {
       query = query.eq("status", params.status);
     }
+    if (params?.session_id) {
+      query = query.eq("session_id", params.session_id);
+    }
+    if (params?.source) {
+      query = query.eq("source", params.source);
+    }
 
     const { data, error } = await query;
     if (error) {
@@ -140,11 +146,23 @@ export const issues = {
     return updated;
   },
 
+  delete: async (projectId: string, issueId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase
+      .from("issues")
+      .delete()
+      .eq("project_id", projectId)
+      .eq("id", issueId);
+    if (error) {
+      mapSupabaseError(error);
+    }
+  },
+
   stats: async (projectId: string) => {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("issues")
-      .select("severity,status")
+      .select("severity,status,source")
       .eq("project_id", projectId);
     if (error) {
       mapSupabaseError(error);
@@ -152,20 +170,69 @@ export const issues = {
 
     const bySeverity: Record<string, number> = {};
     const byStatus: Record<string, number> = {};
+    const bySource: Record<string, number> = {};
     for (const issue of data || []) {
       bySeverity[issue.severity] = (bySeverity[issue.severity] || 0) + 1;
       byStatus[issue.status] = (byStatus[issue.status] || 0) + 1;
+      if (issue.source) {
+        bySource[issue.source] = (bySource[issue.source] || 0) + 1;
+      }
     }
 
-    return { by_severity: bySeverity, by_status: byStatus };
+    return { by_severity: bySeverity, by_status: byStatus, by_source: bySource };
+  },
+
+  listBySession: async (projectId: string, sessionId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issues")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("session_id", sessionId)
+      .order("created_at", { ascending: false });
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  getRelated: async (projectId: string, issueId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data: issue, error: issueError } = await supabase
+      .from("issues")
+      .select("fingerprint")
+      .eq("project_id", projectId)
+      .eq("id", issueId)
+      .single();
+    if (issueError) {
+      mapSupabaseError(issueError);
+    }
+    if (!issue?.fingerprint) {
+      return [];
+    }
+    const { data, error } = await supabase
+      .from("issues")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("fingerprint", issue.fingerprint)
+      .neq("id", issueId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
   },
 };
 
 export const analysis = {
-  start: (projectId: string, sessionCount?: number) =>
+  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean) =>
     requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
-      body: JSON.stringify({ session_count: sessionCount || 25 }),
+      body: JSON.stringify({
+        session_count: sessionCount || 25,
+        force_reprocess: forceReprocess || false,
+      }),
     }),
 
   runs: async (projectId: string) => {
@@ -222,4 +289,59 @@ export const integrations = {
       method: "POST",
       body: JSON.stringify({ issue_id: issueId }),
     }),
+};
+
+export const auditLogs = {
+  list: async (projectId: string, params?: Record<string, string>) => {
+    const supabase = getSupabaseBrowserClient();
+    const limit = Number(params?.limit || 50);
+    const offset = Number(params?.offset || 0);
+
+    let query = supabase
+      .from("session_processing_logs")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("processed_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (params?.status) {
+      query = query.eq("status", params.status);
+    }
+    if (params?.run_id) {
+      query = query.eq("run_id", params.run_id);
+    }
+    if (params?.session_id) {
+      query = query.ilike("session_id", `%${params.session_id}%`);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  stats: async (projectId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("session_processing_logs")
+      .select("status")
+      .eq("project_id", projectId);
+    if (error) {
+      mapSupabaseError(error);
+    }
+
+    const counts: Record<string, number> = {
+      total: 0,
+      success: 0,
+      failed: 0,
+      skipped: 0,
+      skipped_duplicate: 0,
+    };
+    for (const log of data || []) {
+      counts.total++;
+      counts[log.status] = (counts[log.status] || 0) + 1;
+    }
+    return counts;
+  },
 };

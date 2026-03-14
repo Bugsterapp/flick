@@ -1,7 +1,10 @@
 import asyncio
+import hashlib
 import logging
+import time
 import uuid
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import select
@@ -13,6 +16,7 @@ from app.models.issue import Issue
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
+from app.models.session_processing_log import SessionProcessingLog
 from app.services.posthog_client import PostHogClient
 from app.services.analyzer import SessionAnalyzer
 from app.services.analysis_progress import (
@@ -23,17 +27,35 @@ from app.services.analysis_progress import (
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
+from src.posthog_pipeline.detection.engine import run_all_detectors
+from src.posthog_pipeline.detection.models import Finding
+from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
 from src.posthog_pipeline.ingestion.session_discovery import build_manual_ui_context, discover_sessions
 
 logger = logging.getLogger(__name__)
 
 
-async def process_replays(project_id: str, run_id: str, session_count: int = 25):
+@dataclass
+class SessionResult:
+    session_id: str
+    status: str  # "success" | "failed" | "skipped"
+    issues: list[dict] = field(default_factory=list)
+    error: Optional[str] = None
+    duration_ms: Optional[int] = None
+    detection_source: Optional[str] = None  # "heuristic" | "llm" | "none" | "skipped"
+    replay_url: Optional[str] = None
+
+
+async def process_replays(
+    project_id: str,
+    run_id: str,
+    session_count: int = 25,
+    force_reprocess: bool = False,
+):
     """Background task: fetch recordings from PostHog, analyze them, save issues."""
     async with async_session() as db:
         try:
-            # Get project
             result = await db.execute(select(Project).where(Project.id == uuid.UUID(project_id)))
             project = result.scalar_one_or_none()
             if not project:
@@ -47,14 +69,12 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 logger.error(f"Project credentials missing for {project_id}")
                 return
 
-            # Get analysis run
             result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
             run = result.scalar_one_or_none()
             if not run:
                 logger.error(f"Analysis run {run_id} not found")
                 return
 
-            # Initialize clients
             posthog = PostHogClient(
                 api_key=credentials.posthog_api_key,
                 host=project.posthog_host,
@@ -67,7 +87,7 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
             )
             analyzer = SessionAnalyzer()
 
-            # Phase 0 discovery (manual UI trigger mode).
+            # Phase 0: discovery
             update_run_progress(
                 run_id=run_id,
                 phase="phase0_discovery",
@@ -82,8 +102,52 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
             )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
-            run.sessions_total = len(recordings)
+            # Dedup: skip sessions already processed successfully
+            skipped_duplicates: list[SessionRecordingMetadata] = []
+            if not force_reprocess and recordings:
+                recording_ids = [r.id for r in recordings]
+                existing_result = await db.execute(
+                    select(SessionProcessingLog.session_id)
+                    .where(
+                        SessionProcessingLog.project_id == project.id,
+                        SessionProcessingLog.session_id.in_(recording_ids),
+                        SessionProcessingLog.status == "success",
+                    )
+                )
+                already_processed = set(existing_result.scalars().all())
+                if already_processed:
+                    logger.info(
+                        f"Skipping {len(already_processed)} already-processed sessions "
+                        f"(force_reprocess=False)"
+                    )
+                    new_recordings = []
+                    for rec in recordings:
+                        if rec.id in already_processed:
+                            skipped_duplicates.append(rec)
+                        else:
+                            new_recordings.append(rec)
+                    recordings = new_recordings
+
+            run.sessions_total = len(recordings) + len(skipped_duplicates)
             await db.commit()
+
+            # Log skipped duplicates
+            for rec in skipped_duplicates:
+                log = SessionProcessingLog(
+                    project_id=project.id,
+                    run_id=run.id,
+                    session_id=rec.id,
+                    status="skipped_duplicate",
+                    issues_found=0,
+                    session_start_time=_parse_ts(rec.start_time),
+                    session_end_time=_parse_ts(rec.end_time),
+                    session_duration=rec.recording_duration,
+                    session_url=rec.start_url,
+                    detection_source="skipped",
+                )
+                db.add(log)
+            if skipped_duplicates:
+                await db.commit()
 
             total_issues_found = 0
             if not recordings:
@@ -115,16 +179,50 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
                 ]
                 results = await asyncio.gather(*tasks, return_exceptions=True)
 
-                for result in results:
+                for idx, result in enumerate(results):
+                    rec = batch[idx]
+
                     if isinstance(result, Exception):
                         logger.error(f"Error processing recording: {result}")
-                    elif isinstance(result, list):
-                        for issue_dict in result:
-                            issue = Issue(**issue_dict)
-                            db.add(issue)
-                        total_issues_found += len(result)
+                        log = SessionProcessingLog(
+                            project_id=project.id,
+                            run_id=run.id,
+                            session_id=rec.id,
+                            status="failed",
+                            issues_found=0,
+                            error_message=str(result),
+                            session_start_time=_parse_ts(rec.start_time),
+                            session_end_time=_parse_ts(rec.end_time),
+                            session_duration=rec.recording_duration,
+                            session_url=rec.start_url,
+                            detection_source=None,
+                        )
+                        db.add(log)
+                    elif isinstance(result, SessionResult):
+                        if result.status != "failed":
+                            for issue_dict in result.issues:
+                                issue = Issue(**issue_dict)
+                                db.add(issue)
+                            total_issues_found += len(result.issues)
 
-                run.sessions_processed = min(i + batch_size, len(recordings))
+                        log = SessionProcessingLog(
+                            project_id=project.id,
+                            run_id=run.id,
+                            session_id=result.session_id,
+                            status=result.status,
+                            issues_found=len(result.issues),
+                            error_message=result.error,
+                            session_start_time=_parse_ts(rec.start_time),
+                            session_end_time=_parse_ts(rec.end_time),
+                            session_duration=rec.recording_duration,
+                            session_url=rec.start_url,
+                            replay_url=result.replay_url,
+                            processing_duration_ms=result.duration_ms,
+                            detection_source=result.detection_source,
+                        )
+                        db.add(log)
+
+                run.sessions_processed = min(i + batch_size, len(recordings)) + len(skipped_duplicates)
                 run.issues_found = total_issues_found
                 await db.commit()
 
@@ -132,9 +230,9 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
 
             # Mark as completed
             run.status = "completed"
-            run.completed_at = datetime.utcnow()
+            run.completed_at = datetime.now(timezone.utc)
             run.issues_found = total_issues_found
-            run.sessions_processed = len(recordings)
+            run.sessions_processed = len(recordings) + len(skipped_duplicates)
             await db.commit()
 
             # Send Slack notifications if configured
@@ -160,6 +258,7 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
 
             logger.info(
                 f"Analysis complete: {len(recordings)} sessions processed, "
+                f"{len(skipped_duplicates)} skipped (duplicate), "
                 f"{total_issues_found} issues found"
             )
             complete_run_progress(run_id, issues_found=total_issues_found)
@@ -167,13 +266,12 @@ async def process_replays(project_id: str, run_id: str, session_count: int = 25)
         except Exception as e:
             logger.error(f"Analysis failed: {e}")
             fail_run_progress(run_id, error_message=str(e))
-            # Update run status
             try:
                 result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
                 run = result.scalar_one_or_none()
                 if run:
                     run.status = "failed"
-                    run.completed_at = datetime.utcnow()
+                    run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
             except Exception:
                 pass
@@ -211,10 +309,8 @@ async def _send_slack_notifications(
 
     client = SlackClient(webhook_url)
 
-    # Send analysis summary
     await client.send_analysis_summary(sessions_processed, all_issues)
 
-    # Send individual alerts for matching severities (max 5)
     notify_severities = config.get("notify_severities", ["critical", "high"])
     matching = [
         i for i in all_issues if i.severity in notify_severities
@@ -232,10 +328,11 @@ async def _process_single_recording(
     session_index: int,
     session_total: int,
     project_id: uuid.UUID,
-) -> list[dict]:
-    """Process a single recording and return issue dicts (no DB access)."""
+) -> SessionResult:
+    """Process a single recording and return a structured SessionResult."""
     session_id = recording.id
     logger.info(f"Processing session: {session_id}")
+    t_start = time.monotonic()
 
     try:
         update_run_progress(
@@ -252,71 +349,190 @@ async def _process_single_recording(
         )
         events = ingestion_result.analyzer_events
 
-        if not events:
+        if not events and not ingestion_result.blob_events:
             logger.info(f"No events found for session {session_id}, skipping")
-            return []
+            elapsed = int((time.monotonic() - t_start) * 1000)
+            return SessionResult(
+                session_id=session_id,
+                status="skipped",
+                duration_ms=elapsed,
+                detection_source="skipped",
+            )
 
+        embed_token = None
+        embed_url = None
         try:
             embed_token = await posthog_sharing_client.enable_sharing(session_id)
-            embed_url = posthog_sharing_client.get_embed_url(embed_token) if embed_token else None
+            if embed_token:
+                embed_url = posthog_sharing_client.get_embed_url(embed_token)
         except Exception as e:
-            logger.warning(f"Could not enable sharing for {session_id}: {e}")
-            embed_token = None
-            embed_url = None
+            logger.debug("Could not enable sharing for %s (falling back to direct URL): %s", session_id, e)
+        if not embed_url:
+            embed_url = posthog_sharing_client.get_direct_replay_url(session_id)
 
+        # Phase 2: Extract typed streams from raw rrweb events.
         update_run_progress(
             run_id=run_id,
-            phase="analysis",
-            message=f"Analyzing session {session_index}/{session_total}",
+            phase="phase2_extraction",
+            message=f"Phase 2: extracting event streams {session_index}/{session_total}",
             current_session_id=session_id,
             current_session_index=session_index,
             current_session_total=session_total,
         )
-        detected_issues = await analyzer.analyze_session(
-            session_id=session_id,
-            recording_data=recording.model_dump(mode="json"),
-            events=events,
+        streams = extract_all_streams(
+            ingestion_result.blob_events,
+            query_events=events,
         )
 
+        # Phase 3: Run heuristic detectors.
+        update_run_progress(
+            run_id=run_id,
+            phase="phase3_detection",
+            message=f"Phase 3: running detectors {session_index}/{session_total}",
+            current_session_id=session_id,
+            current_session_index=session_index,
+            current_session_total=session_total,
+        )
+        heuristic_findings = run_all_detectors(streams)
+        logger.info(
+            "Session %s: heuristic detectors produced %d findings",
+            session_id, len(heuristic_findings),
+        )
+
+        # LLM analysis (runs only when heuristic detectors found nothing).
+        llm_issues: list[dict] = []
+        detection_source = "none"
+        if heuristic_findings:
+            detection_source = "heuristic"
+        elif events:
+            update_run_progress(
+                run_id=run_id,
+                phase="analysis",
+                message=f"LLM analysis for session {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            llm_issues = await analyzer.analyze_session(
+                session_id=session_id,
+                recording_data=recording.model_dump(mode="json"),
+                events=events,
+            )
+            if llm_issues:
+                detection_source = "llm"
+
         person_label = _person_display(recording)
-        issue_dicts = []
-        for issue_data in detected_issues:
+        session_meta = {
+            "duration": recording.recording_duration,
+            "start_time": recording.start_time,
+            "end_time": recording.end_time,
+            "click_count": recording.click_count,
+            "keypress_count": recording.keypress_count,
+            "person": person_label,
+            "console_error_count": recording.console_error_count,
+            "start_url": recording.start_url,
+            "activity_score": recording.activity_score,
+        }
+
+        issue_dicts = _findings_to_issue_dicts(
+            heuristic_findings,
+            project_id=project_id,
+            session_id=session_id,
+            embed_url=embed_url,
+            embed_token=embed_token,
+            blob_events_count=ingestion_result.blob_events_count,
+            session_metadata=session_meta,
+        )
+
+        for issue_data in llm_issues:
+            llm_type = issue_data.get("type", "unknown")
+            llm_title = issue_data.get("title", "Untitled Issue")
+            llm_affected = issue_data.get("affected_element")
             issue_dicts.append({
                 "project_id": project_id,
                 "session_id": session_id,
-                "type": issue_data.get("type", "unknown"),
+                "type": llm_type,
                 "severity": issue_data.get("severity", "medium"),
-                "title": issue_data.get("title", "Untitled Issue"),
+                "title": llm_title,
                 "description": issue_data.get("description"),
-                "affected_element": issue_data.get("affected_element"),
+                "affected_element": llm_affected,
                 "user_journey": issue_data.get("user_journey", []),
                 "technical_details": {
                     "raw_analysis": issue_data.get("technical_details", ""),
                     "console_errors": analyzer.extract_console_errors(events),
                     "network_failures": analyzer.extract_network_failures(events),
                     "blob_events_count": ingestion_result.blob_events_count,
+                    "source": "llm",
                 },
                 "replay_url": embed_url,
                 "replay_embed_token": embed_token,
-                "session_metadata": {
-                    "duration": recording.recording_duration,
-                    "start_time": recording.start_time,
-                    "end_time": recording.end_time,
-                    "click_count": recording.click_count,
-                    "keypress_count": recording.keypress_count,
-                    "person": person_label,
-                    "console_error_count": recording.console_error_count,
-                    "start_url": recording.start_url,
-                    "activity_score": recording.activity_score,
-                },
+                "session_metadata": session_meta,
+                "fingerprint": _compute_fingerprint(llm_type, llm_affected, llm_title),
+                "source": "llm_analyzer",
             })
 
-        logger.info(f"Session {session_id}: found {len(issue_dicts)} issues")
-        return issue_dicts
+        elapsed = int((time.monotonic() - t_start) * 1000)
+        logger.info(f"Session {session_id}: found {len(issue_dicts)} issues in {elapsed}ms")
+        return SessionResult(
+            session_id=session_id,
+            status="success",
+            issues=issue_dicts,
+            duration_ms=elapsed,
+            detection_source=detection_source,
+            replay_url=embed_url,
+        )
 
     except Exception as e:
+        elapsed = int((time.monotonic() - t_start) * 1000)
         logger.error(f"Error processing session {session_id}: {e}")
-        return []
+        return SessionResult(
+            session_id=session_id,
+            status="failed",
+            error=str(e),
+            duration_ms=elapsed,
+        )
+
+
+def _findings_to_issue_dicts(
+    findings: list[Finding],
+    *,
+    project_id: uuid.UUID,
+    session_id: str,
+    embed_url: Optional[str],
+    embed_token: Optional[str],
+    blob_events_count: int,
+    session_metadata: dict,
+) -> list[dict]:
+    """Convert heuristic Finding objects into Issue-compatible dicts."""
+    results: list[dict] = []
+    for f in findings:
+        evidence = f.evidence.model_dump(mode="json")
+        affected = evidence.get("text_content") or evidence.get("url")
+        title = f.description[:500]
+        results.append({
+            "project_id": project_id,
+            "session_id": session_id,
+            "type": f.detector,
+            "severity": f.severity,
+            "title": title,
+            "description": f.description,
+            "affected_element": affected,
+            "user_journey": [],
+            "technical_details": {
+                "signal": f.signal,
+                "category": f.category,
+                "confidence": f.confidence,
+                "evidence": evidence,
+                "blob_events_count": blob_events_count,
+                "source": "heuristic",
+            },
+            "replay_url": embed_url,
+            "replay_embed_token": embed_token,
+            "session_metadata": session_metadata,
+            "fingerprint": _compute_fingerprint(f.detector, affected, title),
+            "source": f"heuristic:{f.detector}",
+        })
+    return results
 
 
 def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
@@ -331,3 +547,24 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     if isinstance(distinct_ids, str):
         return distinct_ids
     return None
+
+
+def _compute_fingerprint(
+    issue_type: str,
+    affected_element: Optional[str],
+    title: str,
+) -> str:
+    """Stable hash so the same logical bug across sessions shares a fingerprint."""
+    normalized_title = (title or "")[:120].strip().lower()
+    parts = f"{issue_type}|{affected_element or ''}|{normalized_title}"
+    return hashlib.sha256(parts.encode()).hexdigest()[:16]
+
+
+def _parse_ts(value: Optional[str]) -> Optional[datetime]:
+    """Best-effort parse of an ISO timestamp string from PostHog."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return None

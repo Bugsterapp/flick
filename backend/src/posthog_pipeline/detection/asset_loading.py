@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import re
+
+from src.posthog_pipeline.detection.models import Finding, FindingEvidence, ScreenshotHint
+from src.posthog_pipeline.extraction.models import ConsoleEntry, NetworkRequest
+
+_NET_ERR_RE = re.compile(r"net::ERR_\w+", re.IGNORECASE)
+_FONT_EXTENSIONS = frozenset({".woff", ".woff2", ".ttf", ".otf", ".eot"})
+_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".avif"})
+_FONT_SLOW_THRESHOLD_MS = 3_000
+
+
+def detect_asset_issues(
+    network: list[NetworkRequest],
+    console: list[ConsoleEntry],
+) -> list[Finding]:
+    findings: list[Finding] = []
+
+    _check_console_net_errors(console, findings)
+    _check_failed_asset_requests(network, findings)
+    _check_slow_fonts(network, findings)
+
+    return findings
+
+
+def _check_console_net_errors(
+    console: list[ConsoleEntry],
+    findings: list[Finding],
+) -> None:
+    seen_errors: set[str] = set()
+
+    for entry in console:
+        if entry.level != "error":
+            continue
+        match = _NET_ERR_RE.search(entry.message)
+        if not match:
+            continue
+        err_code = match.group(0)
+        if err_code in seen_errors:
+            continue
+        seen_errors.add(err_code)
+        findings.append(
+            Finding(
+                detector="asset_loading",
+                severity="high",
+                category="performance",
+                signal="net_err_console",
+                description=f"Network error in console: {err_code}",
+                timestamp=entry.timestamp,
+                evidence=FindingEvidence(
+                    text_content=entry.message[:500],
+                    screenshot_hint=ScreenshotHint(
+                        from_ts=entry.timestamp - 1_000,
+                        to_ts=entry.timestamp + 2_000,
+                    ),
+                ),
+                confidence=0.9,
+            )
+        )
+
+
+def _check_failed_asset_requests(
+    network: list[NetworkRequest],
+    findings: list[Finding],
+) -> None:
+    seen_urls: set[str] = set()
+
+    for req in network:
+        if not _is_asset_url(req.url):
+            continue
+        is_failed = (req.status is not None and (req.status >= 400 or req.status == 0))
+        if not is_failed:
+            continue
+        if req.url in seen_urls:
+            continue
+        seen_urls.add(req.url)
+
+        asset_type = "font" if _is_font_url(req.url) else "image"
+        findings.append(
+            Finding(
+                detector="asset_loading",
+                severity="high" if asset_type == "font" else "medium",
+                category="visual",
+                signal=f"failed_{asset_type}_load",
+                description=f"Failed to load {asset_type}: {req.url[:150]} (status {req.status})",
+                timestamp=req.timestamp,
+                evidence=FindingEvidence(
+                    url=req.url,
+                    network_request={
+                        "url": req.url,
+                        "status": req.status,
+                        "method": req.method,
+                    },
+                    screenshot_hint=ScreenshotHint(
+                        from_ts=req.timestamp - 1_000,
+                        to_ts=req.timestamp + 2_000,
+                    ),
+                ),
+                confidence=0.9,
+            )
+        )
+
+
+def _check_slow_fonts(
+    network: list[NetworkRequest],
+    findings: list[Finding],
+) -> None:
+    for req in network:
+        if not _is_font_url(req.url):
+            continue
+        if req.duration_ms is None or req.duration_ms < _FONT_SLOW_THRESHOLD_MS:
+            continue
+        findings.append(
+            Finding(
+                detector="asset_loading",
+                severity="medium",
+                category="performance",
+                signal="slow_font_load",
+                description=f"Font took {req.duration_ms:.0f}ms to load: {req.url[:150]}",
+                timestamp=req.timestamp,
+                evidence=FindingEvidence(
+                    url=req.url,
+                    network_request={
+                        "url": req.url,
+                        "duration_ms": req.duration_ms,
+                        "status": req.status,
+                    },
+                    screenshot_hint=ScreenshotHint(
+                        from_ts=req.timestamp,
+                        to_ts=req.timestamp + int(req.duration_ms) + 1_000,
+                    ),
+                ),
+                confidence=0.8,
+            )
+        )
+
+
+def _url_path_lower(url: str) -> str:
+    return url.lower().split("?")[0].split("#")[0]
+
+
+def _is_font_url(url: str) -> bool:
+    path = _url_path_lower(url)
+    return any(path.endswith(ext) for ext in _FONT_EXTENSIONS)
+
+
+def _is_image_url(url: str) -> bool:
+    path = _url_path_lower(url)
+    return any(path.endswith(ext) for ext in _IMAGE_EXTENSIONS)
+
+
+def _is_asset_url(url: str) -> bool:
+    return _is_font_url(url) or _is_image_url(url)
