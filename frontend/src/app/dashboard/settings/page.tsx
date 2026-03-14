@@ -15,19 +15,21 @@ import {
 function PostHogSettings({ project }: { project: any }) {
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold text-gray-900">PostHog Connection</h3>
-      <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center gap-2 text-sm text-green-700">
-        <CheckCircle2 className="h-4 w-4" />
-        Connected to PostHog project <strong>{project.posthog_project_id}</strong>
-      </div>
-      <div className="grid grid-cols-2 gap-4 text-sm">
-        <div>
-          <span className="text-gray-500">Host:</span>{" "}
-          <span className="font-mono">{project.posthog_host}</span>
+      <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+      <div className="bg-green-100 border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
+          <CheckCircle2 className="h-5 w-5 text-green-600" />
+          Connected to PostHog project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-bugster-dark">{project.posthog_project_id}</strong>
         </div>
-        <div>
-          <span className="text-gray-500">Credentials:</span>{" "}
-          <span className="font-mono">stored securely</span>
+        <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-bugster-dark/20">
+          <div>
+            <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
+            <span className="font-mono text-bugster-dark font-medium">{project.posthog_host}</span>
+          </div>
+          <div>
+            <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Credentials</span>
+            <span className="font-mono text-bugster-dark font-medium">stored securely</span>
+          </div>
         </div>
       </div>
     </div>
@@ -82,56 +84,60 @@ function IntegrationForm({
 
   if (existing) {
     return (
-      <div className="space-y-3">
-        <h3 className="font-semibold text-gray-900">{title}</h3>
-        <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-green-700">
-            <CheckCircle2 className="h-4 w-4" />
-            Connected
+      <div className="space-y-4">
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">{title}</h3>
+        <div className="bg-[#FFF] border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              Connected to {title}
+            </div>
+            <button
+              onClick={() => remove.mutate()}
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-bugster-red text-bugster-red bg-red-50 hover:bg-red-100 rounded transition-colors"
+            >
+              Disconnect
+            </button>
           </div>
-          <button
-            onClick={() => remove.mutate()}
-            className="text-xs text-red-600 hover:text-red-800 flex items-center gap-1"
-          >
-            <Trash2 className="h-3 w-3" /> Disconnect
-          </button>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div>
-        <h3 className="font-semibold text-gray-900">{title}</h3>
-        <p className="text-sm text-gray-500 mt-0.5">{description}</p>
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">{title}</h3>
+        <p className="text-sm text-gray-500 mt-1">{description}</p>
       </div>
-      {fields.map((f) => (
-        <div key={f.key}>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            {f.label}
-          </label>
-          <input
-            type={f.type || "text"}
-            placeholder={f.placeholder}
-            value={values[f.key] || ""}
-            onChange={(e) =>
-              setValues((v) => ({ ...v, [f.key]: e.target.value }))
-            }
-            className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-          />
+      <div className="bg-[#FFF] border border-bugster-dark rounded p-5 shadow-sm space-y-4">
+        {fields.map((f) => (
+          <div key={f.key}>
+            <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+              {f.label}
+            </label>
+            <input
+              type={f.type || "text"}
+              placeholder={f.placeholder}
+              value={values[f.key] || ""}
+              onChange={(e) =>
+                setValues((v) => ({ ...v, [f.key]: e.target.value }))
+              }
+              className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+            />
+          </div>
+        ))}
+        <div className="flex items-center gap-3 pt-2">
+          <button
+            onClick={() => save.mutate()}
+            disabled={save.isPending || fields.some((f) => !values[f.key])}
+            className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
+          >
+            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Connect {title}
+          </button>
+          {toast && <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">{toast}</span>}
         </div>
-      ))}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => save.mutate()}
-          disabled={save.isPending || fields.some((f) => !values[f.key])}
-          className="px-4 py-2 bg-gray-900 text-white text-sm rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-2"
-        >
-          {save.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save
-        </button>
-        {toast && <span className="text-sm text-green-600">{toast}</span>}
       </div>
     </div>
   );
@@ -226,149 +232,155 @@ function SlackIntegrationForm({ projectId }: { projectId: string }) {
 
     return (
       <div className="space-y-4">
-        <h3 className="font-semibold text-gray-900">Slack</h3>
-        <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-green-700">
-            <CheckCircle2 className="h-4 w-4" />
-            Connected{config.channel ? ` to ${config.channel}` : ""}
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        <div className="bg-[#FFF] border border-bugster-dark rounded p-4 flex flex-col gap-5 shadow-[2px_2px_0px_0px_#1A1A1A]">
+          <div className="flex items-center justify-between border-b border-bugster-dark/10 pb-4">
+            <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              Connected{config.channel ? ` to ${config.channel}` : ""}
+            </div>
+            <button
+              onClick={() => remove.mutate()}
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-bugster-red text-bugster-red bg-red-50 hover:bg-red-100 rounded transition-colors"
+            >
+              Disconnect
+            </button>
           </div>
-          <button
-            onClick={() => remove.mutate()}
-            className="text-xs text-red-600 hover:text-red-800 flex items-center gap-1"
-          >
-            <Trash2 className="h-3 w-3" /> Disconnect
-          </button>
-        </div>
 
-        {/* Auto-notify toggle */}
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium text-gray-700">Auto-notify on analysis</p>
-            <p className="text-xs text-gray-500">
-              Automatically send Slack alerts when new issues are found
-            </p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={isAutoNotify}
-            onClick={() => updateConfig.mutate({ auto_notify: !isAutoNotify })}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
-              isAutoNotify ? "bg-blue-600" : "bg-gray-200"
-            }`}
-          >
-            <span
-              className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow ring-0 transition-transform ${
-                isAutoNotify ? "translate-x-5" : "translate-x-0"
+          {/* Auto-notify toggle */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium text-bugster-dark">Auto-notify on analysis</p>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Automatically send Slack alerts when new issues are found
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isAutoNotify}
+              onClick={() => updateConfig.mutate({ auto_notify: !isAutoNotify })}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-bugster-dark transition-colors ${
+                isAutoNotify ? "bg-bugster-blue" : "bg-bugster-bg"
               }`}
-            />
-          </button>
-        </div>
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 mt-[2px] ml-[2px] rounded-full border border-bugster-dark bg-white shadow-sm transition-transform ${
+                  isAutoNotify ? "translate-x-[18px]" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
 
-        {/* Severity picker */}
-        {isAutoNotify && (
-          <div>
-            <p className="text-sm font-medium text-gray-700 mb-2">
+          {/* Severity picker */}
+          {isAutoNotify && (
+            <div className="pt-2 border-t border-bugster-dark/10">
+              <p className="text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-3">
+                Notify for severities
+              </p>
+              <div className="flex gap-2 flex-wrap">
+                {SEVERITIES.map((sev) => {
+                  const active = currentSeverities.includes(sev);
+                  return (
+                    <button
+                      key={sev}
+                      type="button"
+                      onClick={() => toggleSeverity(sev)}
+                      className={`px-3 py-1 text-[10px] font-mono font-medium rounded-full border border-bugster-dark uppercase tracking-wider transition-colors ${
+                        active ? "bg-bugster-blue text-white shadow-[2px_2px_0px_0px_#1A1A1A]" : "bg-[#FFF] text-bugster-dark hover:bg-bugster-yellow/20"
+                      }`}
+                    >
+                      {sev}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
+        <p className="text-sm text-gray-500 mt-1">
+          Send issue notifications to a Slack channel via webhook.
+        </p>
+      </div>
+      <div className="bg-[#FFF] border border-bugster-dark rounded p-5 shadow-sm space-y-4">
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            Webhook URL
+          </label>
+          <input
+            type="text"
+            placeholder="https://hooks.slack.com/services/..."
+            value={webhookUrl}
+            onChange={(e) => setWebhookUrl(e.target.value)}
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            Channel (optional)
+          </label>
+          <input
+            type="text"
+            placeholder="#ux-issues"
+            value={channel}
+            onChange={(e) => setChannel(e.target.value)}
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+          />
+        </div>
+        
+        <label className="flex items-center gap-3 text-sm text-bugster-dark cursor-pointer mt-2 bg-bugster-bg p-3 border border-bugster-dark/20 rounded">
+          <input
+            type="checkbox"
+            checked={autoNotify}
+            onChange={(e) => setAutoNotify(e.target.checked)}
+            className="w-4 h-4 rounded border-bugster-dark text-bugster-blue focus:ring-bugster-blue"
+          />
+          <span className="font-medium">Enable auto-notify on analysis completion</span>
+        </label>
+        
+        {autoNotify && (
+          <div className="pt-2">
+            <p className="text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-3">
               Notify for severities
             </p>
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               {SEVERITIES.map((sev) => {
-                const active = currentSeverities.includes(sev);
+                const active = notifySeverities.includes(sev);
                 return (
                   <button
                     key={sev}
                     type="button"
                     onClick={() => toggleSeverity(sev)}
-                    className={`px-3 py-1 text-xs font-medium rounded-full border transition-colors ${
-                      active ? SEVERITY_ACTIVE[sev] : SEVERITY_COLORS[sev]
+                    className={`px-3 py-1 text-[10px] font-mono font-medium rounded-full border border-bugster-dark uppercase tracking-wider transition-colors ${
+                      active ? "bg-bugster-blue text-white shadow-[2px_2px_0px_0px_#1A1A1A]" : "bg-[#FFF] text-bugster-dark hover:bg-bugster-yellow/20"
                     }`}
                   >
-                    {sev.charAt(0).toUpperCase() + sev.slice(1)}
+                    {sev}
                   </button>
                 );
               })}
             </div>
           </div>
         )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-3">
-      <div>
-        <h3 className="font-semibold text-gray-900">Slack</h3>
-        <p className="text-sm text-gray-500 mt-0.5">
-          Send issue notifications to a Slack channel via webhook.
-        </p>
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Webhook URL
-        </label>
-        <input
-          type="text"
-          placeholder="https://hooks.slack.com/services/..."
-          value={webhookUrl}
-          onChange={(e) => setWebhookUrl(e.target.value)}
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Channel (optional)
-        </label>
-        <input
-          type="text"
-          placeholder="#ux-issues"
-          value={channel}
-          onChange={(e) => setChannel(e.target.value)}
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
-      </div>
-      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={autoNotify}
-          onChange={(e) => setAutoNotify(e.target.checked)}
-          className="rounded border-gray-300"
-        />
-        Enable auto-notify on analysis completion
-      </label>
-      {autoNotify && (
-        <div>
-          <p className="text-sm font-medium text-gray-700 mb-2">
-            Notify for severities
-          </p>
-          <div className="flex gap-2">
-            {SEVERITIES.map((sev) => {
-              const active = notifySeverities.includes(sev);
-              return (
-                <button
-                  key={sev}
-                  type="button"
-                  onClick={() => toggleSeverity(sev)}
-                  className={`px-3 py-1 text-xs font-medium rounded-full border transition-colors ${
-                    active ? SEVERITY_ACTIVE[sev] : SEVERITY_COLORS[sev]
-                  }`}
-                >
-                  {sev.charAt(0).toUpperCase() + sev.slice(1)}
-                </button>
-              );
-            })}
-          </div>
+        <div className="flex items-center gap-3 pt-2">
+          <button
+            onClick={() => save.mutate()}
+            disabled={save.isPending || !webhookUrl}
+            className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
+          >
+            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            Connect Slack
+          </button>
+          {toast && <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">{toast}</span>}
         </div>
-      )}
-      <div className="flex items-center gap-3">
-        <button
-          onClick={() => save.mutate()}
-          disabled={save.isPending || !webhookUrl}
-          className="px-4 py-2 bg-gray-900 text-white text-sm rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-2"
-        >
-          {save.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save
-        </button>
-        {toast && <span className="text-sm text-green-600">{toast}</span>}
       </div>
     </div>
   );
@@ -399,67 +411,69 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
   });
 
   return (
-    <div className="space-y-4">
-      <h3 className="font-semibold text-gray-900">Create New Project</h3>
+    <div className="space-y-5">
+      <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Create New Project</h3>
       {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700 flex items-center gap-2">
+        <div className="bg-red-50 border border-bugster-red rounded p-3 text-sm text-bugster-red flex items-center gap-2 font-medium">
           <AlertCircle className="h-4 w-4" />
           {error}
         </div>
       )}
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          Project Name
-        </label>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="My App"
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          PostHog Host
-        </label>
-        <select
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        >
-          <option value="https://us.posthog.com">US Cloud (us.posthog.com)</option>
-          <option value="https://eu.posthog.com">EU Cloud (eu.posthog.com)</option>
-        </select>
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          PostHog Personal API Key
-        </label>
-        <input
-          type="password"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-          placeholder="phx_..."
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
-      </div>
-      <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
-          PostHog Project ID
-        </label>
-        <input
-          value={projectId}
-          onChange={(e) => setProjectId(e.target.value)}
-          placeholder="12345"
-          className="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-        />
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            Project Name
+          </label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="My App"
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            PostHog Host
+          </label>
+          <select
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all"
+          >
+            <option value="https://us.posthog.com">US Cloud (us.posthog.com)</option>
+            <option value="https://eu.posthog.com">EU Cloud (eu.posthog.com)</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            PostHog Personal API Key
+          </label>
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder="phx_..."
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-mono font-medium text-bugster-dark uppercase tracking-wider mb-1.5">
+            PostHog Project ID
+          </label>
+          <input
+            value={projectId}
+            onChange={(e) => setProjectId(e.target.value)}
+            placeholder="12345"
+            className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all placeholder:text-gray-400"
+          />
+        </div>
       </div>
       <button
         onClick={() => create.mutate()}
         disabled={create.isPending || !name || !apiKey || !projectId}
-        className="px-4 py-2 bg-gray-900 text-white text-sm rounded-lg hover:bg-gray-800 disabled:opacity-50 flex items-center gap-2"
+        className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
       >
-        {create.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+        {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
         Create Project
       </button>
     </div>
@@ -473,19 +487,19 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-2xl mx-auto py-8 px-6 space-y-8">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Settings</h1>
+      <div className="flex items-center justify-between border-b border-bugster-dark pb-6 mb-2">
+        <h1 className="text-2xl font-bold font-mono text-bugster-dark tracking-tight">Settings</h1>
         <button
           onClick={() => setShowNew(!showNew)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-50"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-bugster-dark rounded bg-[#FFF] text-bugster-dark hover:bg-bugster-yellow/20 transition-colors shadow-sm"
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Plus className="h-4 w-4" />
           New Project
         </button>
       </div>
 
       {showNew && (
-        <div className="border rounded-lg p-5 bg-white">
+        <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
           <NewProjectForm
             onCreated={() => {
               setShowNew(false);
@@ -497,12 +511,12 @@ export default function SettingsPage() {
       )}
 
       {project && (
-        <>
-          <div className="border rounded-lg p-5 bg-white">
+        <div className="space-y-6">
+          <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
             <PostHogSettings project={project} />
           </div>
 
-          <div className="border rounded-lg p-5 bg-white">
+          <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
             <IntegrationForm
               projectId={project.id}
               type="linear"
@@ -524,10 +538,10 @@ export default function SettingsPage() {
             />
           </div>
 
-          <div className="border rounded-lg p-5 bg-white">
+          <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
             <SlackIntegrationForm projectId={project.id} />
           </div>
-        </>
+        </div>
       )}
     </div>
   );
