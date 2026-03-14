@@ -32,7 +32,7 @@ sentry_sdk.init(
     before_send=_before_send,
 )
 
-app = FastAPI(title="Flicker API", version="0.1.0")
+app = FastAPI(title="flick API", version="0.1.0")
 
 
 def get_allowed_origins() -> list[str]:
