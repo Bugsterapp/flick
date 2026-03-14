@@ -249,87 +249,70 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Source breakdown */}
-      {stats?.by_source && Object.keys(stats.by_source).length > 0 && (
-        <div className="mb-8">
-          <h2 className="text-xs font-mono font-semibold uppercase text-gray-500 tracking-wider mb-3">
-            Issues by Source
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {Object.entries(stats.by_source as Record<string, number>)
-              .sort(([, a], [, b]) => b - a)
-              .map(([src, count]) => (
-                <button
-                  key={src}
-                  onClick={() => setSourceFilter(sourceFilter === src ? "" : src)}
-                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded border text-sm transition-colors ${
-                    sourceFilter === src
-                      ? "border-blue-500 bg-blue-50 text-blue-700"
-                      : "border-gray-200 bg-white text-gray-700 hover:border-gray-300"
-                  }`}
-                >
-                  <span className="font-medium">{formatSourceLabel(src)}</span>
-                  <span className="text-xs bg-gray-100 px-1.5 py-0.5 rounded-full font-mono">
-                    {count}
-                  </span>
-                </button>
-              ))}
-          </div>
-        </div>
-      )}
-
       {/* Filters */}
       <div className="flex items-center gap-3 mb-6">
         <Filter className="h-4 w-4 text-gray-400" />
-        <select
-          value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
-        >
-          <option value="">All severities</option>
-          {SEVERITY_ORDER.map((s) => (
-            <option key={s} value={s}>
-              {s.charAt(0).toUpperCase() + s.slice(1)}
-            </option>
-          ))}
-        </select>
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
-        >
-          <option value="">All types</option>
-          {ISSUE_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
-            </option>
-          ))}
-        </select>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
-        >
-          <option value="">All statuses</option>
-          <option value="open">Open</option>
-          <option value="sent">Sent</option>
-          <option value="resolved">Resolved</option>
-        </select>
-        <select
-          value={sourceFilter}
-          onChange={(e) => setSourceFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
-        >
-          <option value="">All sources</option>
-          {stats?.by_source &&
-            Object.keys(stats.by_source)
-              .sort()
-              .map((s) => (
-                <option key={s} value={s}>
-                  {formatSourceLabel(s)} ({stats.by_source[s]})
-                </option>
-              ))}
-        </select>
+        <div className="relative">
+          <select
+            value={severityFilter}
+            onChange={(e) => setSeverityFilter(e.target.value)}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All severities</option>
+            {SEVERITY_ORDER.map((s) => (
+              <option key={s} value={s}>
+                {s.charAt(0).toUpperCase() + s.slice(1)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+        <div className="relative">
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All types</option>
+            {ISSUE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+        <div className="relative">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All statuses</option>
+            <option value="open">Open</option>
+            <option value="sent">Sent</option>
+            <option value="resolved">Resolved</option>
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+        <div className="relative">
+          <select
+            value={sourceFilter}
+            onChange={(e) => setSourceFilter(e.target.value)}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All sources</option>
+            {stats?.by_source &&
+              Object.keys(stats.by_source)
+                .sort()
+                .map((s) => (
+                  <option key={s} value={s}>
+                    {formatSourceLabel(s)} ({stats.by_source[s]})
+                  </option>
+                ))}
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
         <input
           type="text"
           placeholder="Filter by session ID..."
