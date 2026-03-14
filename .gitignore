@@ -74,3 +74,4 @@ htmlcov/
 *.pid
 *.seed
 *.pid.lock
+frontend/tsconfig.tsbuildinfo

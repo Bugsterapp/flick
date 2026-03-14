@@ -26,10 +26,8 @@ function PostHogSettings({ project }: { project: any }) {
           <span className="font-mono">{project.posthog_host}</span>
         </div>
         <div>
-          <span className="text-gray-500">API Key:</span>{" "}
-          <span className="font-mono">
-            {project.posthog_api_key?.slice(0, 8)}...
-          </span>
+          <span className="text-gray-500">Credentials:</span>{" "}
+          <span className="font-mono">stored securely</span>
         </div>
       </div>
     </div>

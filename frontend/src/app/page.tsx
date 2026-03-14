@@ -10,9 +10,16 @@ export default function Home() {
   const router = useRouter();
 
   useEffect(() => {
-    if (isAuthenticated()) {
-      router.replace("/dashboard");
-    }
+    let active = true;
+    (async () => {
+      const authenticated = await isAuthenticated();
+      if (active && authenticated) {
+        router.replace("/dashboard");
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, [router]);
 
   return (

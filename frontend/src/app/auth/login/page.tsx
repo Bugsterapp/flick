@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { auth } from "@/lib/api";
-import { setToken } from "@/lib/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Activity, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -19,8 +18,14 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const data = await auth.login(email, password);
-      setToken(data.access_token);
+      const supabase = getSupabaseBrowserClient();
+      const { error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (loginError) {
+        throw loginError;
+      }
       router.push("/dashboard");
     } catch (err: any) {
       setError(err.message || "Login failed");

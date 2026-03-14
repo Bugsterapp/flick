@@ -17,7 +17,8 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 |-------|-----------|
 | Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS |
 | Backend | Python 3.12, FastAPI, SQLAlchemy (async) |
-| Database | PostgreSQL 16 |
+| Database | Supabase Postgres |
+| Auth | Supabase Auth |
 | AI | Anthropic Claude API |
 | Infrastructure | Docker Compose |
 
@@ -26,6 +27,8 @@ Automatically detect UX issues from PostHog session replays using AI analysis. V
 ### Prerequisites
 
 - Docker and Docker Compose
+- A Supabase project
+- Bun 1.x (for local frontend development without Docker)
 - An Anthropic API key (for AI analysis)
 - A PostHog account with session recordings enabled
 
@@ -38,8 +41,15 @@ cd ux-monitor
 Create a `.env` file in the project root (or set environment variables in `docker-compose.yml`):
 
 ```env
+DATABASE_URL=postgresql+asyncpg://postgres:[YOUR_DB_PASSWORD]@db.[YOUR_PROJECT_REF].supabase.co:5432/postgres
+SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
+SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+NEXT_PUBLIC_SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ANTHROPIC_API_KEY=sk-ant-...
 ```
+
+Breaking change: legacy key names are no longer supported in this repo. Use `SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 
 ### 2. Start the services
 
@@ -53,12 +63,12 @@ This starts three services:
 |---------|-----|-------------|
 | Frontend | http://localhost:3000 | Next.js web app |
 | Backend | http://localhost:8000 | FastAPI REST API |
-| Postgres | localhost:5432 | Database |
+| Supabase | Hosted | Database + Auth |
 
 ### 3. Create an account
 
 1. Open http://localhost:3000
-2. Click **Sign Up** and create an account
+2. Click **Sign Up** and create an account with Supabase Auth
 3. You'll be redirected to the dashboard
 
 ### 4. Connect PostHog
@@ -142,8 +152,7 @@ ux-monitor/
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/auth/signup` | Create account |
-| POST | `/api/auth/login` | Login (returns JWT) |
+| GET | `/api/auth/me` | Return current Supabase user |
 | GET | `/api/projects` | List projects |
 | POST | `/api/projects` | Create project |
 | GET | `/api/projects/{id}/issues` | List issues (with filters) |
@@ -163,15 +172,19 @@ ux-monitor/
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | (set in docker-compose) | PostgreSQL connection string |
-| `JWT_SECRET` | `change-me-in-production` | Secret for JWT signing |
+| `DATABASE_URL` | — | Supabase Postgres connection string |
+| `SUPABASE_URL` | — | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | — | Used to validate bearer tokens via Supabase Auth |
 | `ANTHROPIC_API_KEY` | — | Required for AI analysis |
+| `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://frontend:3000` | Comma-separated frontend origins allowed to call the API |
 
 ### Frontend
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL (privileged operations) |
+| `NEXT_PUBLIC_SUPABASE_URL` | — | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — | Supabase publishable client key (`sb_publishable_...`) |
 
 ## Development
 
@@ -187,14 +200,39 @@ uvicorn app.main:app --reload --port 8000
 **Frontend:**
 ```bash
 cd frontend
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 
-**Database:**
+**Database (optional local fallback):**
 ```bash
-docker compose up postgres
+docker compose --profile local-db up postgres
 ```
+
+**Guard against legacy key names:**
+```bash
+./check-no-legacy-supabase-keys.sh
+```
+
+### Supabase schema setup
+
+Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using the Supabase SQL editor or CLI before first run.
+
+## Deploy frontend to Vercel (Bun runtime)
+
+1. Set the Vercel project **Root Directory** to `frontend`.
+2. Keep Bun runtime enabled via `frontend/vercel.json` (`bunVersion: "1.x"`).
+3. Set frontend env var in Vercel:
+   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>`
+   - `NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co`
+   - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
+4. Configure backend CORS in the backend deployment:
+   - `CORS_ALLOW_ORIGINS=https://<your-vercel-domain>,https://<your-preview-domain>`
+5. Set backend Supabase env vars in deployment:
+   - `SUPABASE_URL=https://<your-project-ref>.supabase.co`
+   - `SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
+
+If your backend is deployed separately, make sure both `NEXT_PUBLIC_API_URL` and `CORS_ALLOW_ORIGINS` are updated together whenever the frontend domain changes.
 
 ## Issue Types Detected
 

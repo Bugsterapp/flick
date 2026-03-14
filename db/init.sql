@@ -1,64 +1,187 @@
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+BEGIN;
 
-CREATE TABLE users (
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE SCHEMA IF NOT EXISTS auth;
+
+CREATE TABLE IF NOT EXISTS auth.users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
+    email TEXT UNIQUE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
+CREATE OR REPLACE FUNCTION auth.uid()
+RETURNS UUID
+LANGUAGE sql
+STABLE
+AS $func$
+    SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+$func$;
+
+DROP TABLE IF EXISTS integration_credentials CASCADE;
+DROP TABLE IF EXISTS project_credentials CASCADE;
+DROP TABLE IF EXISTS analysis_runs CASCADE;
+DROP TABLE IF EXISTS issues CASCADE;
+DROP TABLE IF EXISTS integrations CASCADE;
+DROP TABLE IF EXISTS projects CASCADE;
+DROP TABLE IF EXISTS users CASCADE;
+
 CREATE TABLE projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
     name VARCHAR(255) NOT NULL,
-    posthog_api_key VARCHAR(255) NOT NULL,
-    posthog_host VARCHAR(255) DEFAULT 'https://us.posthog.com',
+    posthog_host VARCHAR(255) NOT NULL DEFAULT 'https://us.posthog.com',
     posthog_project_id VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE project_credentials (
+    project_id UUID PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+    posthog_api_key TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE issues (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     session_id VARCHAR(255) NOT NULL,
     type VARCHAR(50) NOT NULL,
     severity VARCHAR(20) NOT NULL,
     title VARCHAR(500) NOT NULL,
     description TEXT,
     affected_element TEXT,
-    user_journey JSONB DEFAULT '[]'::jsonb,
-    technical_details JSONB DEFAULT '{}'::jsonb,
+    user_journey JSONB NOT NULL DEFAULT '[]'::jsonb,
+    technical_details JSONB NOT NULL DEFAULT '{}'::jsonb,
     replay_url TEXT,
     replay_embed_token TEXT,
-    session_metadata JSONB DEFAULT '{}'::jsonb,
-    status VARCHAR(20) DEFAULT 'open',
+    session_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(20) NOT NULL DEFAULT 'open',
     linear_issue_id VARCHAR(255),
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-);
-
-CREATE TABLE integrations (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
-    type VARCHAR(50) NOT NULL,
-    config JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
-    UNIQUE(project_id, type)
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE analysis_runs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
-    status VARCHAR(20) DEFAULT 'running',
-    sessions_total INT DEFAULT 0,
-    sessions_processed INT DEFAULT 0,
-    issues_found INT DEFAULT 0,
-    started_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'running',
+    sessions_total INT NOT NULL DEFAULT 0,
+    sessions_processed INT NOT NULL DEFAULT 0,
+    issues_found INT NOT NULL DEFAULT 0,
+    started_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMP WITH TIME ZONE
 );
 
+CREATE TABLE integrations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    type VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE(project_id, type)
+);
+
+CREATE TABLE integration_credentials (
+    project_id UUID NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    PRIMARY KEY(project_id, type),
+    FOREIGN KEY(project_id, type) REFERENCES integrations(project_id, type) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_projects_user_id ON projects(user_id);
 CREATE INDEX idx_issues_project_id ON issues(project_id);
 CREATE INDEX idx_issues_severity ON issues(severity);
 CREATE INDEX idx_issues_type ON issues(type);
 CREATE INDEX idx_issues_status ON issues(status);
 CREATE INDEX idx_issues_created_at ON issues(created_at DESC);
 CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
+CREATE INDEX idx_integrations_project_id ON integrations(project_id);
+
+ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE issues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE analysis_runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE integration_credentials ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS projects_owner_policy ON projects;
+CREATE POLICY projects_owner_policy
+ON projects
+FOR ALL
+USING (auth.uid() = user_id OR current_user = 'uxmonitor')
+WITH CHECK (auth.uid() = user_id OR current_user = 'uxmonitor');
+
+DROP POLICY IF EXISTS issues_owner_policy ON issues;
+CREATE POLICY issues_owner_policy
+ON issues
+FOR ALL
+USING (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = issues.project_id
+          AND projects.user_id = auth.uid()
+    )
+)
+WITH CHECK (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = issues.project_id
+          AND projects.user_id = auth.uid()
+    )
+);
+
+DROP POLICY IF EXISTS analysis_runs_owner_policy ON analysis_runs;
+CREATE POLICY analysis_runs_owner_policy
+ON analysis_runs
+FOR ALL
+USING (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = analysis_runs.project_id
+          AND projects.user_id = auth.uid()
+    )
+)
+WITH CHECK (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = analysis_runs.project_id
+          AND projects.user_id = auth.uid()
+    )
+);
+
+DROP POLICY IF EXISTS integrations_owner_policy ON integrations;
+CREATE POLICY integrations_owner_policy
+ON integrations
+FOR SELECT
+USING (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = integrations.project_id
+          AND projects.user_id = auth.uid()
+    )
+);
+
+DROP POLICY IF EXISTS project_credentials_deny_policy ON project_credentials;
+CREATE POLICY project_credentials_deny_policy
+ON project_credentials
+FOR ALL
+USING (current_user = 'uxmonitor')
+WITH CHECK (current_user = 'uxmonitor');
+
+DROP POLICY IF EXISTS integration_credentials_deny_policy ON integration_credentials;
+CREATE POLICY integration_credentials_deny_policy
+ON integration_credentials
+FOR ALL
+USING (current_user = 'uxmonitor')
+WITH CHECK (current_user = 'uxmonitor');
+
+COMMIT;

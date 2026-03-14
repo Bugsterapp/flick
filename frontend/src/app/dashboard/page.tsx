@@ -24,13 +24,27 @@ const ISSUE_TYPES = [
   "api_failure",
 ];
 
+function phaseLabel(phase?: string): string {
+  const labels: Record<string, string> = {
+    queued: "En cola",
+    phase0_discovery: "Fase 0: Descubriendo sesiones",
+    phase1_ingestion: "Fase 1: Ingestando replay",
+    analysis: "Analizando sesión",
+    persisting: "Guardando resultados",
+    notifying: "Notificando integraciones",
+    completed: "Completado",
+    failed: "Fallido",
+  };
+  return labels[phase || ""] || "Procesando";
+}
+
 export default function DashboardPage() {
   const project = useProject();
   const queryClient = useQueryClient();
   const [severityFilter, setSeverityFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [sessionCount, setSessionCount] = useState(25);
+  const [sessionCount] = useState(10);
   const [toast, setToast] = useState("");
 
   const params: Record<string, string> = {};
@@ -104,6 +118,7 @@ export default function DashboardPage() {
 
   const latestRun = runs[0];
   const isRunning = latestRun?.status === "running";
+  const phaseText = phaseLabel(latestRun?.current_phase);
 
   return (
     <div className="p-6 max-w-6xl">
@@ -124,16 +139,9 @@ export default function DashboardPage() {
 
         {/* Analysis trigger */}
         <div className="flex items-center gap-3">
-          <select
-            value={sessionCount}
-            onChange={(e) => setSessionCount(Number(e.target.value))}
-            className="px-3 py-2 border rounded-lg text-sm"
-          >
-            <option value={10}>10 sessions</option>
-            <option value={25}>25 sessions</option>
-            <option value={50}>50 sessions</option>
-            <option value={100}>100 sessions</option>
-          </select>
+          <div className="px-3 py-2 border rounded-lg text-sm bg-gray-50 text-gray-700">
+            Latest 10 sessions
+          </div>
           <button
             onClick={() => startAnalysis.mutate()}
             disabled={isRunning || startAnalysis.isPending}
@@ -158,15 +166,37 @@ export default function DashboardPage() {
       {latestRun?.status === "failed" && (
         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
           <p className="text-sm font-medium text-red-700">Analysis failed.</p>
+          {latestRun?.phase_message && (
+            <p className="mt-1 text-sm text-red-700">{latestRun.phase_message}</p>
+          )}
           <p className="mt-1 text-sm text-red-700">
             PostHog denied access to session recordings. Verify your PostHog host, project ID,
             and Personal API key scopes, then run analysis again.
           </p>
         </div>
       )}
+      {latestRun?.status === "running" && (
+        <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4">
+          <p className="text-sm font-medium text-blue-800">Proceso en curso: {phaseText}</p>
+          {latestRun?.phase_message && (
+            <p className="mt-1 text-sm text-blue-700">{latestRun.phase_message}</p>
+          )}
+          <p className="mt-1 text-sm text-blue-700">
+            Sesiones procesadas: {latestRun.sessions_processed}/{latestRun.sessions_total}
+          </p>
+          {latestRun?.current_session_id && (
+            <p className="mt-1 text-xs text-blue-700">
+              Session actual: {latestRun.current_session_id}
+            </p>
+          )}
+        </div>
+      )}
       {latestRun?.status === "completed" && (
         <div className="mb-6 rounded-lg border border-green-200 bg-green-50 p-4">
           <p className="text-sm font-medium text-green-700">Analysis completed.</p>
+          {latestRun?.phase_message && (
+            <p className="mt-1 text-sm text-green-700">{latestRun.phase_message}</p>
+          )}
           <p className="mt-1 text-sm text-green-700">
             Processed {latestRun.sessions_processed}/{latestRun.sessions_total} sessions and found{" "}
             {latestRun.issues_found} issues.

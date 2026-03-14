@@ -1,3 +1,6 @@
+import { getAccessToken, signOut } from "@/lib/auth";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 class ApiError extends Error {
@@ -8,24 +11,27 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("token") : null;
+function mapSupabaseError(err: unknown): never {
+  const message = err instanceof Error ? err.message : "Request failed";
+  throw new ApiError(message, 400);
+}
+
+async function requestBackend<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await getAccessToken();
+  if (!token) {
+    throw new ApiError("Unauthorized", 401);
+  }
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
+    Authorization: `Bearer ${token}`,
   };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
-
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-
   if (res.status === 401) {
+    await signOut();
     if (typeof window !== "undefined") {
-      localStorage.removeItem("token");
       window.location.href = "/auth/login";
     }
     throw new ApiError("Unauthorized", 401);
@@ -39,81 +45,180 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return res.json();
 }
 
-// Auth
-export const auth = {
-  signup: (email: string, password: string) =>
-    request<{ access_token: string }>("/api/auth/signup", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-  login: (email: string, password: string) =>
-    request<{ access_token: string }>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    }),
-  me: () => request<{ id: string; email: string }>("/api/auth/me"),
-};
-
-// Projects
 export const projects = {
-  list: () => request<any[]>("/api/projects/"),
-  get: (id: string) => request<any>(`/api/projects/${id}`),
-  create: (data: { name: string; posthog_api_key: string; posthog_host: string; posthog_project_id: string }) =>
-    request<any>("/api/projects/", { method: "POST", body: JSON.stringify(data) }),
-  delete: (id: string) =>
-    request<any>(`/api/projects/${id}`, { method: "DELETE" }),
-};
-
-// Issues
-export const issues = {
-  list: (projectId: string, params?: Record<string, string>) => {
-    const qs = params ? "?" + new URLSearchParams(params).toString() : "";
-    return request<any[]>(`/api/projects/${projectId}/issues/${qs}`);
+  list: async () => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id,name,posthog_host,posthog_project_id,created_at")
+      .order("created_at", { ascending: false });
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
   },
-  get: (projectId: string, issueId: string) =>
-    request<any>(`/api/projects/${projectId}/issues/${issueId}`),
-  update: (projectId: string, issueId: string, data: any) =>
-    request<any>(`/api/projects/${projectId}/issues/${issueId}`, {
-      method: "PATCH",
-      body: JSON.stringify(data),
-    }),
-  stats: (projectId: string) =>
-    request<any>(`/api/projects/${projectId}/issues/stats`),
+
+  get: async (id: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("projects")
+      .select("id,name,posthog_host,posthog_project_id,created_at")
+      .eq("id", id)
+      .single();
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data;
+  },
+
+  create: (data: {
+    name: string;
+    posthog_api_key: string;
+    posthog_host: string;
+    posthog_project_id: string;
+  }) => requestBackend<any>("/api/projects/", { method: "POST", body: JSON.stringify(data) }),
+
+  delete: (id: string) => requestBackend<any>(`/api/projects/${id}`, { method: "DELETE" }),
 };
 
-// Analysis
+export const issues = {
+  list: async (projectId: string, params?: Record<string, string>) => {
+    const supabase = getSupabaseBrowserClient();
+    const limit = Number(params?.limit || 50);
+    const offset = Number(params?.offset || 0);
+
+    let query = supabase
+      .from("issues")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (params?.severity) {
+      query = query.eq("severity", params.severity);
+    }
+    if (params?.type) {
+      query = query.eq("type", params.type);
+    }
+    if (params?.status) {
+      query = query.eq("status", params.status);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  get: async (projectId: string, issueId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issues")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("id", issueId)
+      .single();
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data;
+  },
+
+  update: async (projectId: string, issueId: string, data: any) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data: updated, error } = await supabase
+      .from("issues")
+      .update(data)
+      .eq("project_id", projectId)
+      .eq("id", issueId)
+      .select("*")
+      .single();
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return updated;
+  },
+
+  stats: async (projectId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issues")
+      .select("severity,status")
+      .eq("project_id", projectId);
+    if (error) {
+      mapSupabaseError(error);
+    }
+
+    const bySeverity: Record<string, number> = {};
+    const byStatus: Record<string, number> = {};
+    for (const issue of data || []) {
+      bySeverity[issue.severity] = (bySeverity[issue.severity] || 0) + 1;
+      byStatus[issue.status] = (byStatus[issue.status] || 0) + 1;
+    }
+
+    return { by_severity: bySeverity, by_status: byStatus };
+  },
+};
+
 export const analysis = {
   start: (projectId: string, sessionCount?: number) =>
-    request<any>(`/api/projects/${projectId}/analysis/start`, {
+    requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
       body: JSON.stringify({ session_count: sessionCount || 25 }),
     }),
-  runs: (projectId: string) =>
-    request<any[]>(`/api/projects/${projectId}/analysis/runs`),
-  getRun: (projectId: string, runId: string) =>
-    request<any>(`/api/projects/${projectId}/analysis/runs/${runId}`),
+
+  runs: async (projectId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("analysis_runs")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("started_at", { ascending: false })
+      .limit(10);
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  getRun: async (projectId: string, runId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("analysis_runs")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("id", runId)
+      .single();
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data;
+  },
 };
 
-// Integrations
 export const integrations = {
-  list: (projectId: string) =>
-    request<any[]>(`/api/projects/${projectId}/integrations/`),
+  list: (projectId: string) => requestBackend<any[]>(`/api/projects/${projectId}/integrations/`),
+
   save: (projectId: string, type: string, config: any) =>
-    request<any>(`/api/projects/${projectId}/integrations/${type}`, {
+    requestBackend<any>(`/api/projects/${projectId}/integrations/${type}`, {
       method: "PUT",
       body: JSON.stringify({ config }),
     }),
+
   delete: (projectId: string, type: string) =>
-    request<any>(`/api/projects/${projectId}/integrations/${type}`, {
+    requestBackend<any>(`/api/projects/${projectId}/integrations/${type}`, {
       method: "DELETE",
     }),
+
   sendToLinear: (projectId: string, issueId: string) =>
-    request<any>(`/api/projects/${projectId}/integrations/linear/send`, {
+    requestBackend<any>(`/api/projects/${projectId}/integrations/linear/send`, {
       method: "POST",
       body: JSON.stringify({ issue_id: issueId }),
     }),
+
   sendToSlack: (projectId: string, issueId: string) =>
-    request<any>(`/api/projects/${projectId}/integrations/slack/send`, {
+    requestBackend<any>(`/api/projects/${projectId}/integrations/slack/send`, {
       method: "POST",
       body: JSON.stringify({ issue_id: issueId }),
     }),

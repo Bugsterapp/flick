@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { isAuthenticated, clearToken } from "@/lib/auth";
+import { isAuthenticated, signOut } from "@/lib/auth";
 import { projects as projectsApi } from "@/lib/api";
 import {
   Activity,
@@ -45,11 +45,21 @@ export default function DashboardLayout({
   }, []);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      router.replace("/auth/login");
-      return;
-    }
-    loadProjects();
+    let active = true;
+    (async () => {
+      const authenticated = await isAuthenticated();
+      if (!active) {
+        return;
+      }
+      if (!authenticated) {
+        router.replace("/auth/login");
+        return;
+      }
+      loadProjects();
+    })();
+    return () => {
+      active = false;
+    };
   }, [router, loadProjects]);
 
   useEffect(() => {
@@ -66,8 +76,8 @@ export default function DashboardLayout({
     setShowProjectMenu(false);
   }
 
-  function handleLogout() {
-    clearToken();
+  async function handleLogout() {
+    await signOut();
     router.push("/auth/login");
   }
 
