@@ -1,4 +1,4 @@
-# UX Monitor — PostHog Session Replay AI Analyzer
+# Flicker — PostHog Session Replay AI Analyzer
 
 Automatically detect UX issues from PostHog session replays using AI analysis. View detected issues alongside embedded replay videos, then send them to Linear or Slack.
 
