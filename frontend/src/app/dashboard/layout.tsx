@@ -8,6 +8,7 @@ import { projects as projectsApi } from "@/lib/api";
 import {
   Activity,
   LayoutDashboard,
+  ScrollText,
   Settings,
   LogOut,
   ChevronDown,
@@ -113,6 +114,7 @@ export default function DashboardLayout({
 
   const nav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
+    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText },
     { href: "/dashboard/settings", label: "Settings", icon: Settings },
   ];
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings");
@@ -198,7 +200,9 @@ export default function DashboardLayout({
         {/* Nav links */}
         <nav className="flex-1 p-4 space-y-2">
           {nav.map((item) => {
-            const active = pathname === item.href || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"));
+            const active = pathname === item.href
+              || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
+              || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"));
             return (
               <Link
                 key={item.href}
