@@ -1,6 +1,5 @@
 "use client";
 
-import { FadeIn } from "./ui/fade-in";
 import { Button } from "./ui/button";
 
 export function Footer() {
@@ -8,56 +7,54 @@ export function Footer() {
     <footer className="w-full bg-[url('/background_new.svg')] bg-cover bg-center border-t border-dark-900/10 relative overflow-hidden">
       {/* Top Section */}
       <div className="mx-auto max-w-[1400px] py-16 px-6 md:py-20 md:px-10 lg:px-16">
-        <FadeIn blur>
-          <div className="flex flex-col md:flex-row justify-between items-start gap-12">
+        <div className="flex flex-col md:flex-row justify-between items-start gap-12">
+          
+          {/* Logo Area */}
+          <div className="flex flex-col items-start w-[365px] relative">
+            <div className="flex items-center gap-2 group mb-6">
+              <img src="/flick-logo.svg" alt="Flick Logo" className="h-16 w-auto transition-transform group-hover:scale-105" />
+            </div>
+          </div>
+
+          {/* Navigation Links */}
+          <div className="flex flex-wrap gap-16 md:gap-24 lg:gap-32 font-sans font-light text-dark-900 text-[18px] md:text-[20px] lg:text-[22px] flex-1">
             
-            {/* Logo Area */}
-            <div className="flex flex-col items-start w-[365px] relative">
-              <div className="flex items-center gap-2 group mb-6">
-                <img src="/flick-logo.svg" alt="Flick Logo" className="h-16 w-auto transition-transform group-hover:scale-105" />
+            {/* Product */}
+            <div className="flex flex-col gap-4">
+              <div className="font-bold font-sans text-dark-900 mb-2">Product</div>
+              <div className="flex flex-col gap-4">
+                <a href="#how-it-works" className="hover:font-medium transition-all">How it works</a>
+                <a href="#features" className="hover:font-medium transition-all">Features</a>
+                <a href="#pricing" className="hover:font-medium transition-all">Pricing</a>
+                <a href="https://docs.bugster.dev" target="_blank" className="hover:font-medium transition-all">Docs</a>
               </div>
             </div>
 
-            {/* Navigation Links */}
-            <div className="flex flex-wrap gap-16 md:gap-24 lg:gap-32 font-sans font-light text-dark-900 text-[18px] md:text-[20px] lg:text-[22px] flex-1">
-              
-              {/* Product */}
+            {/* Community */}
+            <div className="flex flex-col gap-4">
+              <div className="font-bold font-sans text-dark-900 mb-2">Community</div>
               <div className="flex flex-col gap-4">
-                <div className="font-bold font-sans text-dark-900 mb-2">Product</div>
-                <div className="flex flex-col gap-4">
-                  <a href="#how-it-works" className="hover:font-medium transition-all">How it works</a>
-                  <a href="#features" className="hover:font-medium transition-all">Features</a>
-                  <a href="#pricing" className="hover:font-medium transition-all">Pricing</a>
-                  <a href="https://docs.bugster.dev" target="_blank" className="hover:font-medium transition-all">Docs</a>
-                </div>
+                <a href="https://discord.com/invite/fQtsfDmwNA" target="_blank" className="hover:font-medium transition-all">Join Discord</a>
+                <a href="mailto:facundo@bugster.dev" className="hover:font-medium transition-all">Contact Us</a>
+                <a href="https://newsletter.bugster.dev" target="_blank" className="hover:font-medium transition-all">Newsletter</a>
               </div>
-
-              {/* Community */}
-              <div className="flex flex-col gap-4">
-                <div className="font-bold font-sans text-dark-900 mb-2">Community</div>
-                <div className="flex flex-col gap-4">
-                  <a href="https://discord.com/invite/fQtsfDmwNA" target="_blank" className="hover:font-medium transition-all">Join Discord</a>
-                  <a href="mailto:facundo@bugster.dev" className="hover:font-medium transition-all">Contact Us</a>
-                  <a href="https://newsletter.bugster.dev" target="_blank" className="hover:font-medium transition-all">Newsletter</a>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Illustration Area */}
-            <div className="hidden lg:flex relative flex-row w-[365px] max-[1300px]:w-[320px] max-[1200px]:w-[275px] shrink-0 justify-end">
-                <img src="/image_11.svg" alt="Bugster mascot illustration" 
-                    className="absolute top-[-8px] right-[-70px] w-[282px] h-[311px] z-30 object-contain
-                        max-[1300px]:w-[247px] max-[1300px]:h-[272px] max-[1300px]:top-[-13px] max-[1300px]:right-[-61px]
-                        max-[1200px]:w-[212px] max-[1200px]:h-[234px] max-[1200px]:top-[-6px] max-[1200px]:right-[-53px]" />
-                <img src="/image_3.svg" alt="" 
-                    className="absolute top-[-4px] right-[-12px] w-[365px] h-[298px] z-10 object-contain
-                        max-[1300px]:w-[320px] max-[1300px]:h-[261px] max-[1300px]:top-[-13px] max-[1300px]:right-[-10px]
-                        max-[1200px]:w-[275px] max-[1200px]:h-[224px] max-[1200px]:top-[1px] max-[1200px]:right-[-9px]" />
             </div>
 
           </div>
-        </FadeIn>
+
+          {/* Illustration Area */}
+          <div className="hidden lg:flex relative flex-row w-[365px] max-[1300px]:w-[320px] max-[1200px]:w-[275px] shrink-0 justify-end">
+              <img src="/image_11.svg" alt="Bugster mascot illustration" 
+                  className="absolute top-[-8px] right-[-70px] w-[282px] h-[311px] z-30 object-contain
+                      max-[1300px]:w-[247px] max-[1300px]:h-[272px] max-[1300px]:top-[-13px] max-[1300px]:right-[-61px]
+                      max-[1200px]:w-[212px] max-[1200px]:h-[234px] max-[1200px]:top-[-6px] max-[1200px]:right-[-53px]" />
+              <img src="/image_3.svg" alt="" 
+                  className="absolute top-[-4px] right-[-12px] w-[365px] h-[298px] z-10 object-contain
+                      max-[1300px]:w-[320px] max-[1300px]:h-[261px] max-[1300px]:top-[-13px] max-[1300px]:right-[-10px]
+                      max-[1200px]:w-[275px] max-[1200px]:h-[224px] max-[1200px]:top-[1px] max-[1200px]:right-[-9px]" />
+          </div>
+
+        </div>
       </div>
 
       {/* Divider */}

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SectionWrapper } from "./ui/section-wrapper";
-import { FadeIn, StaggerContainer, StaggerItem } from "./ui/fade-in";
 import { Plus, X } from "lucide-react";
 
 const faqs = [
@@ -54,13 +53,13 @@ function FaqItem({
     <div className="border-b border-dark-900/10 last:border-0">
       <button
         onClick={onToggle}
-        className="flex w-full items-center justify-between py-5 text-left transition-colors hover:text-sky-500 cursor-pointer group"
+        className="flex w-full items-center justify-between py-4 md:py-5 text-left transition-colors hover:text-sky-500 cursor-pointer group"
       >
-        <span className="font-mono text-base font-semibold text-dark-900 group-hover:text-sky-500 pr-4 transition-colors">
+        <span className="font-mono text-sm md:text-base font-semibold text-dark-900 group-hover:text-sky-500 pr-4 transition-colors">
           {question}
         </span>
         <span className="flex-shrink-0 text-dark-600 group-hover:text-sky-500 transition-colors">
-          {isOpen ? <X className="h-5 w-5" /> : <Plus className="h-5 w-5" />}
+          {isOpen ? <X className="h-4 w-4 md:h-5 md:w-5" /> : <Plus className="h-4 w-4 md:h-5 md:w-5" />}
         </span>
       </button>
 
@@ -73,7 +72,7 @@ function FaqItem({
             transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
             className="overflow-hidden"
           >
-            <p className="pb-6 text-base font-medium leading-relaxed text-dark-600">
+            <p className="pb-4 md:pb-6 text-sm md:text-base font-medium leading-relaxed text-dark-600">
               {answer}
             </p>
           </motion.div>
@@ -90,31 +89,26 @@ export function FAQ() {
     <SectionWrapper id="faq" className="relative">
       <div className="mx-auto max-w-[800px] flex flex-col md:flex-row gap-12 md:gap-20">
         <div className="md:w-1/3">
-          <FadeIn blur>
-            <h2 className="font-mono text-2xl font-semibold tracking-tight text-dark-900">
-              Questions & answers
-            </h2>
-            <p className="mt-4 text-sm font-medium text-dark-600">
-              Everything you need to know about the product and billing.
-            </p>
-          </FadeIn>
+          <h2 className="font-mono text-xl md:text-2xl font-semibold tracking-tight text-dark-900">
+            Questions & answers
+          </h2>
+          <p className="mt-4 text-xs md:text-sm font-medium text-dark-600">
+            Everything you need to know about the product and billing.
+          </p>
         </div>
 
         <div className="md:w-2/3">
-          <StaggerContainer staggerDelay={0.05}>
-            {faqs.map((faq, index) => (
-              <StaggerItem key={index} blur>
-                <FaqItem
-                  question={faq.question}
-                  answer={faq.answer}
-                  isOpen={openIndex === index}
-                  onToggle={() =>
-                    setOpenIndex(openIndex === index ? null : index)
-                  }
-                />
-              </StaggerItem>
-            ))}
-          </StaggerContainer>
+          {faqs.map((faq, index) => (
+            <FaqItem
+              key={index}
+              question={faq.question}
+              answer={faq.answer}
+              isOpen={openIndex === index}
+              onToggle={() =>
+                setOpenIndex(openIndex === index ? null : index)
+              }
+            />
+          ))}
         </div>
       </div>
     </SectionWrapper>

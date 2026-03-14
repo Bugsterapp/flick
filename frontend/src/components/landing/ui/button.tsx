@@ -1,5 +1,4 @@
-import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -20,16 +19,11 @@ export function Button({
   disableScramble = false,
   ...props
 }: ButtonProps) {
-  const [displayLabel, setDisplayLabel] = useState("");
-  const [isAnimating, setIsAnimating] = useState(false);
   const originalLabel = typeof children === "string" ? children : "TRY FOR FREE";
+  const [displayLabel, setDisplayLabel] = useState(originalLabel);
+  const [isAnimating, setIsAnimating] = useState(false);
   
-  // Special characters to use for animation
   const specialChars = ['!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '-', '+', '=', '[', ']', '{', '}', '|', '\\', ':', ';', '"', "'", '<', '>', ',', '.', '?', '/'];
-
-  useEffect(() => {
-    setDisplayLabel(originalLabel);
-  }, [originalLabel]);
 
   const animateLabel = () => {
     if (isAnimating || typeof children !== "string" || disableScramble) return;
