@@ -1,7 +1,29 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+
+function SentryUserSync() {
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        Sentry.setUser({
+          id: session.user.id,
+          email: session.user.email ?? undefined,
+        });
+      } else {
+        Sentry.setUser(null);
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+  return null;
+}
 
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
@@ -14,6 +36,9 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <SentryUserSync />
+      {children}
+    </QueryClientProvider>
   );
 }
