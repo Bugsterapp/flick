@@ -49,6 +49,7 @@ export default function DashboardPage() {
   const [sessionIdFilter, setSessionIdFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [sessionCount] = useState(10);
+  const [forceReprocess, setForceReprocess] = useState(false);
   const [toast, setToast] = useState("");
 
   const params: Record<string, string> = {};
@@ -90,7 +91,7 @@ export default function DashboardPage() {
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount),
+    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
@@ -159,6 +160,15 @@ export default function DashboardPage() {
 
         {/* Analysis trigger */}
         <div className="flex items-center gap-3">
+          <label className="flex items-center gap-1.5 cursor-pointer select-none" title="Re-analyze sessions even if they were already processed">
+            <input
+              type="checkbox"
+              checked={forceReprocess}
+              onChange={(e) => setForceReprocess(e.target.checked)}
+              className="accent-bugster-blue h-3.5 w-3.5"
+            />
+            <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
+          </label>
           <div className="px-4 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm">
             Latest 10 sessions
           </div>
