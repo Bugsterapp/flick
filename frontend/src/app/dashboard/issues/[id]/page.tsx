@@ -202,54 +202,51 @@ export default function IssueDetailPage() {
 
         {/* Actions */}
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => sendLinear.mutate()}
-            disabled={sendLinear.isPending || !!issue.linear_issue_id || !isLinearConfigured}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm"
-          >
-            {sendLinear.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="h-4 w-4" />
-            )}
-            {issue.linear_issue_id
-              ? "Sent to Linear"
-              : isLinearConfigured
-                ? "Send to Linear"
-                : "Configure Linear"}
-          </button>
-          <button
-            onClick={() => sendSlack.mutate()}
-            disabled={sendSlack.isPending || !isSlackConfigured}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm"
-          >
-            {sendSlack.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <MessageSquare className="h-4 w-4" />
-            )}
-            {isSlackConfigured ? "Send to Slack" : "Configure Slack"}
-          </button>
           {issue.status !== "resolved" && (
             <button
               onClick={() => updateStatus.mutate("resolved")}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-green-200 text-bugster-dark border border-bugster-dark rounded hover:bg-green-300 transition-colors shadow-[2px_2px_0px_0px_#1A1A1A]"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-green-200 text-bugster-dark border border-bugster-dark rounded hover:bg-green-300 transition-colors shadow-[2px_2px_0px_0px_#1A1A1A] mr-2"
             >
               <CheckCircle2 className="h-4 w-4" />
               Resolve
             </button>
           )}
           <button
+            onClick={() => sendLinear.mutate()}
+            disabled={sendLinear.isPending || !!issue.linear_issue_id || !isLinearConfigured}
+            title={issue.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
+            className="p-2 border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm group relative"
+          >
+            {sendLinear.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="h-4 w-4" />
+            )}
+          </button>
+          <button
+            onClick={() => sendSlack.mutate()}
+            disabled={sendSlack.isPending || !isSlackConfigured}
+            title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
+            className="p-2 border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm group relative"
+          >
+            {sendSlack.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <MessageSquare className="h-4 w-4" />
+            )}
+          </button>
+          
+          <button
             onClick={() => setShowDeleteConfirm(true)}
             disabled={deleteIssue.isPending}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-[#FFF] text-bugster-red border border-bugster-dark rounded hover:bg-red-50 disabled:opacity-50 transition-colors shadow-sm"
+            title="Delete Issue"
+            className="p-2 bg-[#FFF] text-bugster-red border border-bugster-dark rounded hover:bg-red-50 disabled:opacity-50 transition-colors shadow-sm ml-2"
           >
             {deleteIssue.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <Trash2 className="h-4 w-4" />
             )}
-            Delete
           </button>
         </div>
       </div>
