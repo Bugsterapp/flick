@@ -7,6 +7,7 @@ import { isAuthenticated, signOut } from "@/lib/auth";
 import { projects as projectsApi } from "@/lib/api";
 import {
   Activity,
+  BarChart3,
   LayoutDashboard,
   ScrollText,
   Settings,
@@ -121,7 +122,8 @@ export default function DashboardLayout({
 
   const nav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
-    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText },
+    { href: "/dashboard/audit-logs", label: "Audit Logs (Internal)", icon: ScrollText },
+    { href: "/dashboard/metrics", label: "Metrics (Internal)", icon: BarChart3 },
     { href: "/dashboard/settings", label: "Settings", icon: Settings },
   ];
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings");
@@ -209,7 +211,8 @@ export default function DashboardLayout({
           {nav.map((item) => {
             const active = pathname === item.href
               || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
-              || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"));
+              || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
+              || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"));
             return (
               <Link
                 key={item.href}
