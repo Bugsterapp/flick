@@ -24,6 +24,7 @@ class Project(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
+    issue_groups = relationship("IssueGroup", back_populates="project", cascade="all, delete-orphan")
     issues = relationship("Issue", back_populates="project", cascade="all, delete-orphan")
     integrations = relationship("Integration", back_populates="project", cascade="all, delete-orphan")
     analysis_runs = relationship("AnalysisRun", back_populates="project", cascade="all, delete-orphan")
