@@ -133,7 +133,7 @@ export default function DashboardLayout({
         <div className="p-4 border-b border-bugster-dark flex items-center justify-between">
           <Link href="/dashboard" className={`flex items-center gap-2 font-mono font-bold text-xl text-bugster-dark tracking-tight ${!isSidebarOpen && 'hidden'}`}>
             <Activity className="h-6 w-6 text-bugster-blue shrink-0" />
-            Flicker
+            flick
           </Link>
           {!isSidebarOpen && (
             <Link href="/dashboard" className="mx-auto flex items-center justify-center">
