@@ -84,7 +84,7 @@ export function Button({
     secondary:
       "bg-vanilla-100 text-dark-900 border-[1.07px] border-[#050505]",
     outline: 
-      "bg-transparent text-dark-900 border-[1.07px] border-[#050505] opacity-50 hover:opacity-100",
+      "bg-transparent text-dark-900 border-[1.07px] border-[#050505] hover:bg-dark-900/5",
     accent:
       "bg-sky-500 text-[#050505] border-[1.07px] border-[#050505] hover:bg-sky-400",
   };
