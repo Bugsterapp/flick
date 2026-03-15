@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from urllib.parse import urlparse
 
 from src.posthog_pipeline.detection.models import Finding, FindingEvidence, ScreenshotHint
@@ -7,8 +8,13 @@ from src.posthog_pipeline.extraction.models import NetworkRequest
 
 _SERIAL_CHAIN_MIN_LENGTH = 3
 _SERIAL_CHAIN_GAP_MS = 50
+_SERIAL_CHAIN_MIN_TOTAL_MS = 500
 _THIRD_PARTY_BLOCK_THRESHOLD_MS = 2_000
-_WATERFALL_TOTAL_THRESHOLD_MS = 5_000
+
+_FRAMEWORK_CHUNK_RE = re.compile(
+    r"/_next/static/|/chunks/|/webpack/|\.chunk\.(js|css)|\.module\.(js|css)",
+    re.IGNORECASE,
+)
 
 
 def detect_waterfall_delays(network: list[NetworkRequest]) -> list[Finding]:
@@ -19,9 +25,8 @@ def detect_waterfall_delays(network: list[NetworkRequest]) -> list[Finding]:
 
     timed.sort(key=lambda r: r.timestamp)
 
-    _check_serial_chains(timed, findings)
+    _check_sequential_chains(timed, findings)
     _check_third_party_blocking(timed, findings)
-    _check_total_waterfall(timed, findings)
 
     return findings
 
@@ -37,7 +42,7 @@ def _domain(url: str) -> str:
         return ""
 
 
-def _check_serial_chains(
+def _check_sequential_chains(
     requests: list[NetworkRequest],
     findings: list[Finding],
 ) -> None:
@@ -62,15 +67,24 @@ def _check_serial_chains(
             chain_length = i - chain_start + 1
             if chain_length >= _SERIAL_CHAIN_MIN_LENGTH:
                 total_ms = _request_end_ts(reqs[i]) - reqs[chain_start].timestamp
+                if total_ms < _SERIAL_CHAIN_MIN_TOTAL_MS:
+                    continue
+                chain_reqs = reqs[chain_start:i + 1]
+                if all(_FRAMEWORK_CHUNK_RE.search(r.url) for r in chain_reqs):
+                    continue
+                chain_items = [
+                    {"url": r.url, "duration_ms": round(r.duration_ms or 0)}
+                    for r in chain_reqs
+                ]
                 findings.append(
                     Finding(
                         detector="waterfall_delay",
                         severity="medium",
                         category="performance",
-                        signal="serial_request_chain",
+                        signal="sequential_request_chain",
                         description=(
-                            f"{chain_length} sequential requests to {domain} "
-                            f"forming a {total_ms:.0f}ms serial chain"
+                            f"Detected {chain_length} sequential requests to {domain} "
+                            f"spanning {total_ms:.0f}ms in total"
                         ),
                         timestamp=reqs[chain_start].timestamp,
                         evidence=FindingEvidence(
@@ -79,6 +93,7 @@ def _check_serial_chains(
                                 "chain_length": chain_length,
                                 "domain": domain,
                                 "total_ms": total_ms,
+                                "chain": chain_items,
                             },
                             screenshot_hint=ScreenshotHint(
                                 from_ts=reqs[chain_start].timestamp,
@@ -119,9 +134,9 @@ def _check_third_party_blocking(
                     detector="waterfall_delay",
                     severity="high",
                     category="performance",
-                    signal="third_party_blocking",
+                    signal="slow_blocking_request",
                     description=(
-                        f"Third-party request to {d} blocked for "
+                        f"External or cross-origin request to {d} blocked for "
                         f"{req.duration_ms:.0f}ms"
                     ),
                     timestamp=req.timestamp,
@@ -144,36 +159,3 @@ def _check_third_party_blocking(
             return
 
 
-def _check_total_waterfall(
-    requests: list[NetworkRequest],
-    findings: list[Finding],
-) -> None:
-    if len(requests) < 3:
-        return
-
-    first_ts = requests[0].timestamp
-    last_end = max(_request_end_ts(r) for r in requests)
-    total_ms = last_end - first_ts
-
-    if total_ms >= _WATERFALL_TOTAL_THRESHOLD_MS:
-        findings.append(
-            Finding(
-                detector="waterfall_delay",
-                severity="medium",
-                category="performance",
-                signal="slow_total_waterfall",
-                description=f"Total network waterfall spans {total_ms:.0f}ms across {len(requests)} requests",
-                timestamp=first_ts,
-                evidence=FindingEvidence(
-                    network_request={
-                        "total_ms": total_ms,
-                        "request_count": len(requests),
-                    },
-                    screenshot_hint=ScreenshotHint(
-                        from_ts=first_ts,
-                        to_ts=int(last_end) + 1_000,
-                    ),
-                ),
-                confidence=0.6,
-            )
-        )
