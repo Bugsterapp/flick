@@ -1,11 +1,14 @@
 import asyncio
 import hashlib
 import logging
+import re
 import time
 import uuid
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import urlparse, urlunparse
 
 from sqlalchemy import select
 
@@ -13,6 +16,7 @@ from app.database import async_session
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
+from app.models.issue_group import IssueGroup
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -24,6 +28,8 @@ from app.services.analysis_progress import (
     fail_run_progress,
     update_run_progress,
 )
+from app.routers.integrations import get_valid_posthog_token
+from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
@@ -75,13 +81,16 @@ async def process_replays(
                 logger.error(f"Analysis run {run_id} not found")
                 return
 
+            oauth_token = await get_valid_posthog_token(project.id, db)
+            api_key = oauth_token or credentials.posthog_api_key
+
             posthog = PostHogClient(
-                api_key=credentials.posthog_api_key,
+                api_key=api_key,
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
             retrieval_client = PipelinePostHogClient(
-                api_key=credentials.posthog_api_key,
+                api_key=api_key,
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
             )
@@ -203,6 +212,10 @@ async def process_replays(
                             for issue_dict in result.issues:
                                 issue = Issue(**issue_dict)
                                 db.add(issue)
+                                await db.flush()
+                                await _upsert_issue_group(
+                                    db, issue, issue_dict, rec,
+                                )
                             total_issues_found += len(result.issues)
 
                         log = SessionProcessingLog(
@@ -264,8 +277,8 @@ async def process_replays(
             complete_run_progress(run_id, issues_found=total_issues_found)
 
         except Exception as e:
-            logger.error(f"Analysis failed: {e}")
-            fail_run_progress(run_id, error_message=str(e))
+            logger.exception("Analysis failed")
+            fail_run_progress(run_id, error_message=repr(e))
             try:
                 result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
                 run = result.scalar_one_or_none()
@@ -310,7 +323,8 @@ async def _send_slack_notifications(
 
     client = SlackClient(bot_token, channel_id)
 
-    await client.send_analysis_summary(sessions_processed, all_issues)
+    dashboard_url = f"{app_settings.FRONTEND_URL}/dashboard"
+    await client.send_analysis_summary(sessions_processed, all_issues, dashboard_url=dashboard_url)
 
     notify_severities = config.get("notify_severities", ["critical", "high"])
     matching = [
@@ -318,6 +332,89 @@ async def _send_slack_notifications(
     ][:5]
     for issue in matching:
         await client.send_critical_alert(issue)
+
+
+_SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_RANK_SEVERITY = {v: k for k, v in _SEVERITY_RANK.items()}
+_ESCALATION_THRESHOLDS = [(50, "critical"), (15, "high"), (5, "medium")]
+
+
+def _auto_escalate(current_severity: str, session_count: int) -> str:
+    """Return the new severity, never downgrading from *current_severity*."""
+    current_rank = _SEVERITY_RANK.get(current_severity, 1)
+    new_rank = current_rank
+    for threshold, sev in _ESCALATION_THRESHOLDS:
+        if session_count >= threshold:
+            new_rank = max(new_rank, _SEVERITY_RANK[sev])
+            break
+    return _RANK_SEVERITY.get(new_rank, current_severity)
+
+
+async def _upsert_issue_group(
+    db,
+    issue: Issue,
+    issue_dict: dict,
+    recording: SessionRecordingMetadata,
+) -> None:
+    """Create or update an IssueGroup row for the given issue occurrence."""
+    fingerprint = issue_dict.get("fingerprint")
+    if not fingerprint:
+        return
+
+    project_id = issue.project_id
+    now = datetime.now(timezone.utc)
+    person_label = _person_display(recording)
+    occurrence_count = (issue_dict.get("technical_details") or {}).get("occurrence_count", 1)
+
+    result = await db.execute(
+        select(IssueGroup).where(
+            IssueGroup.project_id == project_id,
+            IssueGroup.fingerprint == fingerprint,
+        )
+    )
+    group = result.scalar_one_or_none()
+
+    if group:
+        group.last_seen = now
+        group.occurrence_count = (group.occurrence_count or 0) + occurrence_count
+        group.session_count = (group.session_count or 0) + 1
+        group.sample_replay_url = issue_dict.get("replay_url") or group.sample_replay_url
+
+        users: list = group.affected_users or []
+        if person_label and person_label not in users:
+            users = users + [person_label]
+            group.affected_users = users
+
+        samples: list = group.sample_session_ids or []
+        sid = issue_dict.get("session_id")
+        if sid and sid not in samples:
+            samples = (samples + [sid])[-10:]
+            group.sample_session_ids = samples
+
+        group.severity = _auto_escalate(group.severity, group.session_count)
+    else:
+        group = IssueGroup(
+            project_id=project_id,
+            fingerprint=fingerprint,
+            type=issue_dict.get("type", "unknown"),
+            severity=issue_dict.get("severity", "medium"),
+            title=issue_dict.get("title", "")[:500],
+            description=issue_dict.get("description"),
+            affected_element=issue_dict.get("affected_element"),
+            first_seen=now,
+            last_seen=now,
+            occurrence_count=occurrence_count,
+            session_count=1,
+            affected_users=[person_label] if person_label else [],
+            sample_session_ids=[issue_dict["session_id"]],
+            sample_replay_url=issue_dict.get("replay_url"),
+            status="open",
+            source=issue_dict.get("source"),
+        )
+        db.add(group)
+        await db.flush()
+
+    issue.group_id = group.id
 
 
 async def _process_single_recording(
@@ -394,10 +491,11 @@ async def _process_single_recording(
             current_session_index=session_index,
             current_session_total=session_total,
         )
-        heuristic_findings = run_all_detectors(streams)
+        raw_findings = run_all_detectors(streams)
+        heuristic_findings = _dedup_findings(raw_findings)
         logger.info(
-            "Session %s: heuristic detectors produced %d findings",
-            session_id, len(heuristic_findings),
+            "Session %s: heuristic detectors produced %d findings (%d after dedup)",
+            session_id, len(raw_findings), len(heuristic_findings),
         )
 
         # LLM analysis (runs only when heuristic detectors found nothing).
@@ -468,7 +566,7 @@ async def _process_single_recording(
                 "replay_url": embed_url,
                 "replay_embed_token": embed_token,
                 "session_metadata": session_meta,
-                "fingerprint": _compute_fingerprint(llm_type, llm_affected, llm_title),
+                "fingerprint": _compute_fingerprint(llm_type, llm_type, None, llm_affected),
                 "source": "llm_analyzer",
             })
 
@@ -494,6 +592,29 @@ async def _process_single_recording(
         )
 
 
+def _dedup_findings(findings: list[Finding]) -> list[Finding]:
+    """Collapse duplicate findings within a single session.
+
+    Groups by (detector, signal, evidence.url) and keeps the first
+    occurrence.  The surviving finding gets an ``_occurrence_count``
+    attribute so downstream code can record how many duplicates were
+    collapsed.
+    """
+    groups: dict[tuple[str, str, str | None], list[Finding]] = defaultdict(list)
+    for f in findings:
+        key = (f.detector, f.signal, f.evidence.url)
+        groups[key].append(f)
+
+    deduped: list[Finding] = []
+    for group in groups.values():
+        first = group[0]
+        first._occurrence_count = len(group)  # type: ignore[attr-defined]
+        deduped.append(first)
+
+    deduped.sort(key=lambda f: f.timestamp)
+    return deduped
+
+
 def _findings_to_issue_dicts(
     findings: list[Finding],
     *,
@@ -510,6 +631,7 @@ def _findings_to_issue_dicts(
         evidence = f.evidence.model_dump(mode="json")
         affected = evidence.get("text_content") or evidence.get("url")
         title = f.description[:500]
+        occurrence_count = getattr(f, "_occurrence_count", 1)
         results.append({
             "project_id": project_id,
             "session_id": session_id,
@@ -525,12 +647,15 @@ def _findings_to_issue_dicts(
                 "confidence": f.confidence,
                 "evidence": evidence,
                 "blob_events_count": blob_events_count,
+                "occurrence_count": occurrence_count,
                 "source": "heuristic",
             },
             "replay_url": embed_url,
             "replay_embed_token": embed_token,
             "session_metadata": session_metadata,
-            "fingerprint": _compute_fingerprint(f.detector, affected, title),
+            "fingerprint": _compute_fingerprint(
+                f.detector, f.signal, evidence.get("url"), affected,
+            ),
             "source": f"heuristic:{f.detector}",
         })
     return results
@@ -550,14 +675,35 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     return None
 
 
+_DYNAMIC_SEGMENT_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # UUIDs
+    r"|\d{6,}"  # long numeric IDs
+    r"|[0-9a-f]{24,}",  # mongo-style hex IDs
+    re.IGNORECASE,
+)
+
+
+def _normalize_url(url: Optional[str]) -> str:
+    """Strip query/fragment and replace dynamic path segments with placeholders."""
+    if not url:
+        return ""
+    try:
+        parsed = urlparse(url)
+        path = _DYNAMIC_SEGMENT_RE.sub("*", parsed.path)
+        return urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
+    except Exception:
+        return url or ""
+
+
 def _compute_fingerprint(
     issue_type: str,
+    signal: str,
+    url: Optional[str],
     affected_element: Optional[str],
-    title: str,
 ) -> str:
     """Stable hash so the same logical bug across sessions shares a fingerprint."""
-    normalized_title = (title or "")[:120].strip().lower()
-    parts = f"{issue_type}|{affected_element or ''}|{normalized_title}"
+    normalized_url = _normalize_url(url)
+    parts = f"{issue_type}|{signal}|{normalized_url}|{affected_element or ''}"
     return hashlib.sha256(parts.encode()).hexdigest()[:16]
 
 

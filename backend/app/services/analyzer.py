@@ -8,7 +8,12 @@ from braintrust import init_logger, wrap_anthropic
 from app.config import settings
 
 logger = logging.getLogger(__name__)
-bt_logger = init_logger(project="Flick")
+
+if settings.BRAINTRUST_API_KEY:
+    bt_logger = init_logger(project="flick", api_key=settings.BRAINTRUST_API_KEY)
+else:
+    bt_logger = init_logger(project="flick")
+
 
 ANALYSIS_PROMPT = """You are a UX analyst. Analyze this user session from a web application and identify UX issues.
 

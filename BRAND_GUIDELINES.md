@@ -1,6 +1,6 @@
 # Brand Guidelines
 
-This document outlines the UI/UX design language for Flicker. All AI coding agents and developers should follow these guidelines to maintain a consistent retro, minimalist, and flat-border design aesthetic across the application.
+This document outlines the UI/UX design language for flick. All AI coding agents and developers should follow these guidelines to maintain a consistent retro, minimalist, and flat-border design aesthetic across the application.
 
 ## 1. Color Palette
 

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings as app_settings
-from app.routers import auth, projects, issues, analysis, integrations
+from app.routers import auth, projects, issues, issue_groups, analysis, integrations
 
 
 def _is_localhost() -> bool:
@@ -32,7 +32,7 @@ sentry_sdk.init(
     before_send=_before_send,
 )
 
-app = FastAPI(title="Flicker API", version="0.1.0")
+app = FastAPI(title="flick API", version="0.1.0")
 
 
 def get_allowed_origins() -> list[str]:
@@ -56,6 +56,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(issues.router)
+app.include_router(issue_groups.router)
 app.include_router(analysis.router)
 app.include_router(integrations.router)
 

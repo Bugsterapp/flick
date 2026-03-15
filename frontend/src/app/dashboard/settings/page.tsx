@@ -13,28 +13,175 @@ import {
   ExternalLink,
 } from "lucide-react";
 
-function PostHogSettings({ project }: { project: any }) {
+function PostHogIntegrationOAuth({ project }: { project: any }) {
+  const queryClient = useQueryClient();
+  const searchParams = useSearchParams();
+  const [redirecting, setRedirecting] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const projectId = project?.id;
+
+  const { data: integrations } = useQuery({
+    queryKey: ["integrations", projectId],
+    queryFn: () => intApi.list(projectId),
+    enabled: !!projectId,
+  });
+
+  const existing = integrations?.find((i: any) => i.type === "posthog");
+  const isOAuthConnected = !!existing?.config?.has_access_token;
+
+  useEffect(() => {
+    if (searchParams.get("posthog") === "connected") {
+      setToast("PostHog connected via OAuth successfully!");
+      const timer = setTimeout(() => setToast(""), 4000);
+      return () => clearTimeout(timer);
+    }
+  }, [searchParams]);
+
+  const remove = useMutation({
+    mutationFn: () => intApi.delete(projectId, "posthog"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
+
+  async function handleConnect() {
+    setRedirecting(true);
+    try {
+      const { authorize_url, state, code_verifier } = await intApi.getPostHogOAuthUrl(projectId);
+      sessionStorage.setItem("posthog_oauth_state", state);
+      sessionStorage.setItem("posthog_oauth_code_verifier", code_verifier);
+      window.location.href = authorize_url;
+    } catch (err: any) {
+      setRedirecting(false);
+      setToast(`Error: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    }
+  }
+
+  if (isOAuthConnected) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+        </div>
+        <div className="bg-green-100 border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
+              <CheckCircle2 className="h-5 w-5 text-green-600" />
+              Connected via OAuth to project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-bugster-dark">{existing.config.posthog_project_id || project.posthog_project_id}</strong>
+            </div>
+            <button
+              onClick={() => remove.mutate()}
+              disabled={remove.isPending}
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-bugster-red text-bugster-red bg-red-50 hover:bg-red-100 rounded transition-colors"
+            >
+              Disconnect
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-bugster-dark/20">
+            <div>
+              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
+              <span className="font-mono text-bugster-dark font-medium">{existing.config.posthog_host || project.posthog_host}</span>
+            </div>
+            <div>
+              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
+              <span className="font-mono text-bugster-dark font-medium">OAuth (auto-refresh)</span>
+            </div>
+          </div>
+        </div>
+        {toast && (
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+            {toast}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (project.posthog_project_id) {
+    return (
+      <div className="space-y-4">
+        <div className="flex items-center gap-2">
+          <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+        </div>
+        <div className="bg-green-100 border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
+          <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
+            <CheckCircle2 className="h-5 w-5 text-green-600" />
+            Connected to PostHog project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-bugster-dark">{project.posthog_project_id}</strong>
+          </div>
+          <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-bugster-dark/20">
+            <div>
+              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
+              <span className="font-mono text-bugster-dark font-medium">{project.posthog_host}</span>
+            </div>
+            <div>
+              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
+              <span className="font-mono text-bugster-dark font-medium">Personal API Key</span>
+            </div>
+          </div>
+          <div className="pt-3 border-t border-bugster-dark/20">
+            <p className="text-xs text-gray-500 mb-2">Upgrade to OAuth for automatic token refresh:</p>
+            <button
+              onClick={handleConnect}
+              disabled={redirecting}
+              className="px-4 py-2 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
+            >
+              {redirecting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <ExternalLink className="h-4 w-4" />
+              )}
+              Connect with PostHog OAuth
+            </button>
+          </div>
+        </div>
+        {toast && (
+          <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+            {toast}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
-        <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+      <div>
+        <div className="flex items-center gap-2">
+          <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+          <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">PostHog Connection</h3>
+        </div>
+        <p className="text-sm text-gray-500 mt-1">
+          Connect your PostHog account to analyze session replays.
+        </p>
       </div>
-      <div className="bg-green-100 border border-bugster-dark rounded p-4 flex flex-col gap-3 shadow-[2px_2px_0px_0px_#1A1A1A]">
-        <div className="flex items-center gap-2 text-sm text-bugster-dark font-medium">
-          <CheckCircle2 className="h-5 w-5 text-green-600" />
-          Connected to PostHog project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-bugster-dark">{project.posthog_project_id}</strong>
+      <div className="bg-[#FFF] border border-bugster-dark rounded p-5 shadow-sm space-y-4">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={handleConnect}
+            disabled={redirecting}
+            className="px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] transition-all"
+          >
+            {redirecting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <ExternalLink className="h-4 w-4" />
+            )}
+            Connect with PostHog
+          </button>
+          {toast && (
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+              {toast}
+            </span>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-bugster-dark/20">
-          <div>
-            <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
-            <span className="font-mono text-bugster-dark font-medium">{project.posthog_host}</span>
-          </div>
-          <div>
-            <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Credentials</span>
-            <span className="font-mono text-bugster-dark font-medium">stored securely</span>
-          </div>
-        </div>
+        <p className="text-xs text-gray-400">
+          You will be redirected to PostHog to authorize access to session recordings.
+        </p>
       </div>
     </div>
   );
@@ -543,7 +690,7 @@ export default function SettingsPage() {
       {project && (
         <div className="space-y-6">
           <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">
-            <PostHogSettings project={project} />
+            <PostHogIntegrationOAuth project={project} />
           </div>
 
           <div className="border border-bugster-dark rounded p-6 bg-[#FFF] shadow-sm">

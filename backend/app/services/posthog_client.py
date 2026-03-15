@@ -67,8 +67,8 @@ class PostHogClient:
         if sharing.get("enabled") and sharing.get("access_token"):
             return sharing["access_token"]
 
-        refreshed = await self.pipeline_client.refresh_sharing(session_id)
-        return refreshed.get("access_token", "")
+        patched = await self.pipeline_client.patch_sharing(session_id, enabled=True)
+        return patched.get("access_token", "")
 
     def get_embed_url(self, access_token: str) -> str:
         """Get the embed URL for a shared recording."""

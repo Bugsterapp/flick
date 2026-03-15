@@ -227,6 +227,110 @@ export const issues = {
     }
     return data || [];
   },
+
+  enableReplayEmbed: async (projectId: string, issueId: string) =>
+    requestBackend<any>(
+      `/api/projects/${projectId}/issues/${issueId}/enable-replay-embed`,
+      { method: "POST" },
+    ),
+};
+
+export const issueGroups = {
+  list: async (projectId: string, params?: Record<string, string>) => {
+    const supabase = getSupabaseBrowserClient();
+    const limit = Number(params?.limit || 50);
+    const offset = Number(params?.offset || 0);
+
+    let query = supabase
+      .from("issue_groups")
+      .select("*")
+      .eq("project_id", projectId)
+      .order("last_seen", { ascending: false })
+      .range(offset, offset + limit - 1);
+
+    if (params?.severity) {
+      query = query.eq("severity", params.severity);
+    }
+    if (params?.type) {
+      query = query.eq("type", params.type);
+    }
+    if (params?.status) {
+      query = query.eq("status", params.status);
+    }
+    if (params?.source) {
+      query = query.eq("source", params.source);
+    }
+
+    const { data, error } = await query;
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  get: async (projectId: string, groupId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issue_groups")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("id", groupId)
+      .single();
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data;
+  },
+
+  occurrences: async (projectId: string, groupId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issues")
+      .select("*")
+      .eq("project_id", projectId)
+      .eq("group_id", groupId)
+      .order("created_at", { ascending: false })
+      .limit(50);
+    if (error) {
+      mapSupabaseError(error);
+    }
+    return data || [];
+  },
+
+  stats: async (projectId: string) => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase
+      .from("issue_groups")
+      .select("severity,status,source")
+      .eq("project_id", projectId);
+    if (error) {
+      mapSupabaseError(error);
+    }
+
+    const bySeverity: Record<string, number> = {};
+    const byStatus: Record<string, number> = {};
+    const bySource: Record<string, number> = {};
+    for (const group of data || []) {
+      bySeverity[group.severity] = (bySeverity[group.severity] || 0) + 1;
+      byStatus[group.status] = (byStatus[group.status] || 0) + 1;
+      if (group.source) {
+        bySource[group.source] = (bySource[group.source] || 0) + 1;
+      }
+    }
+
+    return { by_severity: bySeverity, by_status: byStatus, by_source: bySource };
+  },
+
+  update: (projectId: string, groupId: string, data: any) =>
+    requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  delete: (projectId: string, groupId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`, {
+      method: "DELETE",
+    }),
 };
 
 export const analysis = {
@@ -298,16 +402,16 @@ export const integrations = {
       { method: "POST", body: JSON.stringify({ code }) },
     ),
 
-  sendToLinear: (projectId: string, issueId: string) =>
+  sendToLinear: (projectId: string, issueId: string, groupId?: string) =>
     requestBackend<any>(`/api/projects/${projectId}/integrations/linear/send`, {
       method: "POST",
-      body: JSON.stringify({ issue_id: issueId }),
+      body: JSON.stringify({ issue_id: issueId, group_id: groupId }),
     }),
 
-  sendToSlack: (projectId: string, issueId: string) =>
+  sendToSlack: (projectId: string, issueId: string, groupId?: string) =>
     requestBackend<any>(`/api/projects/${projectId}/integrations/slack/send`, {
       method: "POST",
-      body: JSON.stringify({ issue_id: issueId }),
+      body: JSON.stringify({ issue_id: issueId, group_id: groupId }),
     }),
 
   getSlackOAuthUrl: (projectId: string) =>
@@ -319,6 +423,17 @@ export const integrations = {
     requestBackend<{ ok: boolean; team_name: string; channel_id: string; channel_name: string; channels: any[] }>(
       `/api/projects/${projectId}/integrations/slack/oauth/callback`,
       { method: "POST", body: JSON.stringify({ code }) },
+    ),
+
+  getPostHogOAuthUrl: (projectId: string) =>
+    requestBackend<{ authorize_url: string; state: string; code_verifier: string }>(
+      `/api/projects/${projectId}/integrations/posthog/oauth/authorize`,
+    ),
+
+  posthogOAuthCallback: (projectId: string, code: string, codeVerifier: string) =>
+    requestBackend<{ ok: boolean; posthog_project_id: string; posthog_host: string }>(
+      `/api/projects/${projectId}/integrations/posthog/oauth/callback`,
+      { method: "POST", body: JSON.stringify({ code, code_verifier: codeVerifier }) },
     ),
 };
 

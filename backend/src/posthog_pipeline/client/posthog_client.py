@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import logging
 from typing import Any, Optional
 
 import httpx
@@ -11,6 +13,19 @@ from .types import (
     SessionRecordingMetadata,
     SnapshotSourcesResponse,
 )
+
+logger = logging.getLogger(__name__)
+
+_RETRY_MAX = 3
+_RETRY_BASE_DELAY = 2.0
+
+
+def _is_retryable(exc: Exception) -> bool:
+    if isinstance(exc, httpx.TimeoutException):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500:
+        return True
+    return False
 
 
 class PipelinePostHogClient:
@@ -104,19 +119,31 @@ class PipelinePostHogClient:
         end_blob_key: str,
         decompress: bool = False,
     ) -> bytes:
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            resp = await client.get(
-                f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
-                headers=self.headers,
-                params={
-                    "source": "blob_v2",
-                    "start_blob_key": start_blob_key,
-                    "end_blob_key": end_blob_key,
-                    "decompress": str(decompress).lower(),
-                },
-            )
-            resp.raise_for_status()
-            return resp.content
+        last_exc: Exception | None = None
+        for attempt in range(_RETRY_MAX):
+            try:
+                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                    resp = await client.get(
+                        f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
+                        headers=self.headers,
+                        params={
+                            "source": "blob_v2",
+                            "start_blob_key": start_blob_key,
+                            "end_blob_key": end_blob_key,
+                            "decompress": str(decompress).lower(),
+                        },
+                    )
+                    resp.raise_for_status()
+                    return resp.content
+            except Exception as exc:
+                last_exc = exc
+                if attempt < _RETRY_MAX - 1 and _is_retryable(exc):
+                    delay = _RETRY_BASE_DELAY * (2 ** attempt)
+                    logger.info("fetch_blob_range retry %d/%d for %s after %.1fs", attempt + 1, _RETRY_MAX, session_id, delay)
+                    await asyncio.sleep(delay)
+                    continue
+                raise
+        raise last_exc  # type: ignore[misc]
 
     async def query_session_events(
         self,
@@ -153,20 +180,43 @@ class PipelinePostHogClient:
             "name": "phase0_phase1_session_events",
         }
 
-        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-            resp = await client.post(
-                f"{self.project_base_url}/query/",
-                headers=self.headers,
-                json=payload,
-            )
-            resp.raise_for_status()
-            return _parse_hogql_results(resp.json())
+        query_timeout = max(self.timeout_seconds, 60.0)
+        last_exc: Exception | None = None
+        for attempt in range(_RETRY_MAX):
+            try:
+                async with httpx.AsyncClient(timeout=query_timeout) as client:
+                    resp = await client.post(
+                        f"{self.project_base_url}/query/",
+                        headers=self.headers,
+                        json=payload,
+                    )
+                    resp.raise_for_status()
+                    return _parse_hogql_results(resp.json())
+            except Exception as exc:
+                last_exc = exc
+                if attempt < _RETRY_MAX - 1 and _is_retryable(exc):
+                    delay = _RETRY_BASE_DELAY * (2 ** attempt)
+                    logger.info("query_session_events retry %d/%d for %s after %.1fs", attempt + 1, _RETRY_MAX, session_id, delay)
+                    await asyncio.sleep(delay)
+                    continue
+                raise
+        raise last_exc  # type: ignore[misc]
 
     async def get_sharing(self, session_id: str) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
             resp = await client.get(
                 f"{self.project_base_url}/session_recordings/{session_id}/sharing/",
                 headers=self.headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+    async def patch_sharing(self, session_id: str, enabled: bool = True) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+            resp = await client.patch(
+                f"{self.project_base_url}/session_recordings/{session_id}/sharing/",
+                headers=self.headers,
+                json={"enabled": enabled},
             )
             resp.raise_for_status()
             return resp.json()

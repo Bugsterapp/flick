@@ -41,7 +41,7 @@ export default function LoginPage() {
           <Activity className="h-8 w-8 text-brand-600 mx-auto mb-2" />
           <h1 className="text-2xl font-bold">Welcome back</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Sign in to your Flicker account
+            Sign in to your flick account
           </p>
         </div>
 

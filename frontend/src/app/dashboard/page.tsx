@@ -3,8 +3,8 @@
 import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
-import { issues as issuesApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
-import { IssueCard } from "@/components/IssueCard";
+import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
+import { IssueGroupCard } from "@/components/IssueGroupCard";
 import { formatSourceLabel } from "@/components/SourceBadge";
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
   Loader2,
   Filter,
   ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
@@ -46,28 +47,28 @@ export default function DashboardPage() {
   const [severityFilter, setSeverityFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-  const [sessionIdFilter, setSessionIdFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [toast, setToast] = useState("");
+  const [groupBy, setGroupBy] = useState<"none" | "type" | "user">("none");
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
 
   const params: Record<string, string> = {};
   if (severityFilter) params.severity = severityFilter;
   if (typeFilter) params.type = typeFilter;
   if (statusFilter) params.status = statusFilter;
-  if (sessionIdFilter) params.session_id = sessionIdFilter;
   if (sourceFilter) params.source = sourceFilter;
 
-  const { data: issuesList = [], isLoading } = useQuery({
-    queryKey: ["issues", project?.id, params],
-    queryFn: () => issuesApi.list(project.id, params),
+  const { data: groupsList = [], isLoading } = useQuery({
+    queryKey: ["issue-groups", project?.id, params],
+    queryFn: () => groupsApi.list(project.id, params),
     enabled: !!project?.id,
   });
 
   const { data: stats } = useQuery({
-    queryKey: ["issues-stats", project?.id],
-    queryFn: () => issuesApi.stats(project.id),
+    queryKey: ["issue-groups-stats", project?.id],
+    queryFn: () => groupsApi.stats(project.id),
     enabled: !!project?.id,
   });
 
@@ -123,9 +124,9 @@ export default function DashboardPage() {
   });
 
   const sendLinear = useMutation({
-    mutationFn: (issueId: string) => intApi.sendToLinear(project.id, issueId),
+    mutationFn: (groupId: string) => intApi.sendToLinear(project.id, groupId, groupId),
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["issues", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["issue-groups", project?.id] });
       const ref = data.linear_identifier || data.linear_issue_id;
       setToast(ref ? `Created Linear issue: ${ref}` : "Created Linear issue");
       setTimeout(() => setToast(""), 4000);
@@ -137,7 +138,7 @@ export default function DashboardPage() {
   });
 
   const sendSlack = useMutation({
-    mutationFn: (issueId: string) => intApi.sendToSlack(project.id, issueId),
+    mutationFn: (groupId: string) => intApi.sendToSlack(project.id, groupId, groupId),
     onSuccess: () => {
       setToast("Sent to Slack!");
       setTimeout(() => setToast(""), 4000);
@@ -148,12 +149,12 @@ export default function DashboardPage() {
     },
   });
 
-  const deleteIssueMut = useMutation({
-    mutationFn: (issueId: string) => issuesApi.delete(project.id, issueId),
+  const deleteGroupMut = useMutation({
+    mutationFn: (groupId: string) => groupsApi.delete(project.id, groupId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["issues", project?.id] });
-      queryClient.invalidateQueries({ queryKey: ["issues-stats", project?.id] });
-      setToast("Issue deleted");
+      queryClient.invalidateQueries({ queryKey: ["issue-groups", project?.id] });
+      queryClient.invalidateQueries({ queryKey: ["issue-groups-stats", project?.id] });
+      setToast("Issue group deleted");
       setTimeout(() => setToast(""), 4000);
     },
     onError: (err: any) => {
@@ -165,6 +166,44 @@ export default function DashboardPage() {
   const latestRun = runs[0];
   const isRunning = latestRun?.status === "running";
   const phaseText = phaseLabel(latestRun?.current_phase);
+
+  const groupedList = useMemo(() => {
+    if (groupBy === "none") return null;
+
+    const map = new Map<string, any[]>();
+
+    groupsList.forEach((group: any) => {
+      if (groupBy === "type") {
+        const typeStr = group.type
+          ? group.type.replace(/_/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())
+          : "Unknown Type";
+        if (!map.has(typeStr)) map.set(typeStr, []);
+        map.get(typeStr)!.push(group);
+      } else if (groupBy === "user") {
+        const users = group.affected_users && group.affected_users.length > 0
+          ? group.affected_users
+          : ["Unknown User"];
+        
+        users.forEach((user: string) => {
+          if (!map.has(user)) map.set(user, []);
+          map.get(user)!.push(group);
+        });
+      }
+    });
+
+    // Sort the keys alphabetically
+    return new Map(Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])));
+  }, [groupsList, groupBy]);
+
+  const toggleSection = (section: string) => {
+    const newCollapsed = new Set(collapsedSections);
+    if (newCollapsed.has(section)) {
+      newCollapsed.delete(section);
+    } else {
+      newCollapsed.add(section);
+    }
+    setCollapsedSections(newCollapsed);
+  };
 
   return (
     <div className="p-6 max-w-6xl">
@@ -235,10 +274,6 @@ export default function DashboardPage() {
           {latestRun?.phase_message && (
             <p className="mt-1 text-sm text-red-700">{latestRun.phase_message}</p>
           )}
-          <p className="mt-1 text-sm text-red-700">
-            PostHog denied access to session recordings. Verify your PostHog host, project ID,
-            and Personal API key scopes, then run analysis again.
-          </p>
         </div>
       )}
       {latestRun?.status === "running" && (
@@ -383,20 +418,29 @@ export default function DashboardPage() {
           </select>
           <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
-        <input
-          type="text"
-          placeholder="Filter by session ID..."
-          value={sessionIdFilter}
-          onChange={(e) => setSessionIdFilter(e.target.value)}
-          className="px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue w-48 placeholder:text-gray-400 font-medium shadow-sm"
-        />
+        <div className="w-px h-6 bg-bugster-dark/20 mx-1"></div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Group By:</span>
+          <div className="relative">
+            <select
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as any)}
+              className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            >
+              <option value="none">None</option>
+              <option value="type">Issue Type</option>
+              <option value="user">User / Persona</option>
+            </select>
+            <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        </div>
         <button
           onClick={() => {
             setSeverityFilter("");
             setTypeFilter("");
             setStatusFilter("");
-            setSessionIdFilter("");
             setSourceFilter("");
+            setGroupBy("none");
           }}
           className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
         >
@@ -404,13 +448,13 @@ export default function DashboardPage() {
         </button>
       </div>
 
-      {/* Issues list */}
+      {/* Issue groups list */}
       {isLoading ? (
         <div className="flex items-center justify-center py-12 text-gray-400">
           <Loader2 className="h-5 w-5 animate-spin mr-2" />
           Loading issues...
         </div>
-      ) : issuesList.length === 0 ? (
+      ) : groupsList.length === 0 ? (
         <div className="text-center py-12 bg-[#FFF] border border-bugster-dark rounded shadow-sm">
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
           <h3 className="font-medium text-bugster-dark">No issues found</h3>
@@ -423,29 +467,75 @@ export default function DashboardPage() {
       ) : (
         <div className="bg-[#FFF] border border-bugster-dark rounded shadow-sm overflow-hidden">
           {/* Table Header */}
-          <div className="grid grid-cols-[1fr_200px_150px_auto] gap-4 p-4 border-b border-bugster-dark bg-gray-50/50">
+          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-bugster-dark bg-gray-50/50">
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Issue</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Tags</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">Last Seen</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right w-[100px]">Actions</div>
           </div>
           <div className="divide-y divide-bugster-dark/20">
-            {issuesList.map((issue: any) => (
-              <IssueCard
-                key={issue.id}
-                issue={issue}
-                onSendToLinear={
-                  isLinearConfigured ? (issueId) => sendLinear.mutate(issueId) : undefined
-                }
-                isSendingToLinear={sendLinear.isPending && sendLinear.variables === issue.id}
-                onSendToSlack={
-                  isSlackConfigured ? (issueId) => sendSlack.mutate(issueId) : undefined
-                }
-                isSendingToSlack={sendSlack.isPending && sendSlack.variables === issue.id}
-                onDelete={(issueId) => deleteIssueMut.mutate(issueId)}
-                isDeleting={deleteIssueMut.isPending && deleteIssueMut.variables === issue.id}
-              />
-            ))}
+            {groupBy === "none" || !groupedList ? (
+              groupsList.map((group: any) => (
+                <IssueGroupCard
+                  key={group.id}
+                  group={group}
+                  onSendToLinear={
+                    isLinearConfigured ? (groupId) => sendLinear.mutate(groupId) : undefined
+                  }
+                  isSendingToLinear={sendLinear.isPending && sendLinear.variables === group.id}
+                  onSendToSlack={
+                    isSlackConfigured ? (groupId) => sendSlack.mutate(groupId) : undefined
+                  }
+                  isSendingToSlack={sendSlack.isPending && sendSlack.variables === group.id}
+                  onDelete={(groupId) => deleteGroupMut.mutate(groupId)}
+                  isDeleting={deleteGroupMut.isPending && deleteGroupMut.variables === group.id}
+                />
+              ))
+            ) : (
+              Array.from(groupedList.entries()).map(([sectionName, items]) => {
+                const isCollapsed = collapsedSections.has(sectionName);
+                return (
+                  <div key={sectionName} className="flex flex-col border-b border-bugster-dark/20 last:border-b-0">
+                    <button
+                      onClick={() => toggleSection(sectionName)}
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 hover:bg-gray-100 transition-colors text-left border-l-4 border-l-bugster-blue"
+                    >
+                      {isCollapsed ? (
+                        <ChevronRight className="h-4 w-4 text-bugster-dark" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-bugster-dark" />
+                      )}
+                      <span className="text-xs font-mono font-semibold text-bugster-dark uppercase tracking-wider">
+                        {sectionName}
+                      </span>
+                      <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full border border-gray-300 bg-white text-gray-600 text-[10px] font-mono font-medium">
+                        {items.length} {items.length === 1 ? 'issue' : 'issues'}
+                      </span>
+                    </button>
+                    {!isCollapsed && (
+                      <div className="divide-y divide-bugster-dark/20 border-t border-bugster-dark/20">
+                        {items.map((group: any) => (
+                          <IssueGroupCard
+                            key={`${sectionName}-${group.id}`}
+                            group={group}
+                            onSendToLinear={
+                              isLinearConfigured ? (groupId) => sendLinear.mutate(groupId) : undefined
+                            }
+                            isSendingToLinear={sendLinear.isPending && sendLinear.variables === group.id}
+                            onSendToSlack={
+                              isSlackConfigured ? (groupId) => sendSlack.mutate(groupId) : undefined
+                            }
+                            isSendingToSlack={sendSlack.isPending && sendSlack.variables === group.id}
+                            onDelete={(groupId) => deleteGroupMut.mutate(groupId)}
+                            isDeleting={deleteGroupMut.isPending && deleteGroupMut.variables === group.id}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}
