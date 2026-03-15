@@ -21,6 +21,7 @@ DROP TABLE IF EXISTS integration_credentials CASCADE;
 DROP TABLE IF EXISTS project_credentials CASCADE;
 DROP TABLE IF EXISTS analysis_runs CASCADE;
 DROP TABLE IF EXISTS issues CASCADE;
+DROP TABLE IF EXISTS issue_groups CASCADE;
 DROP TABLE IF EXISTS integrations CASCADE;
 DROP TABLE IF EXISTS projects CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
@@ -40,9 +41,33 @@ CREATE TABLE project_credentials (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE issue_groups (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    fingerprint VARCHAR(64) NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    severity VARCHAR(20) NOT NULL DEFAULT 'medium',
+    title VARCHAR(500) NOT NULL,
+    description TEXT,
+    affected_element TEXT,
+    first_seen TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    last_seen TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    occurrence_count INT NOT NULL DEFAULT 1,
+    session_count INT NOT NULL DEFAULT 1,
+    affected_users JSONB NOT NULL DEFAULT '[]'::jsonb,
+    sample_session_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    sample_replay_url TEXT,
+    status VARCHAR(20) NOT NULL DEFAULT 'open',
+    linear_issue_id VARCHAR(255),
+    source VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE(project_id, fingerprint)
+);
+
 CREATE TABLE issues (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    group_id UUID REFERENCES issue_groups(id) ON DELETE SET NULL,
     session_id VARCHAR(255) NOT NULL,
     type VARCHAR(50) NOT NULL,
     severity VARCHAR(20) NOT NULL,
@@ -90,7 +115,13 @@ CREATE TABLE integration_credentials (
 );
 
 CREATE INDEX idx_projects_user_id ON projects(user_id);
+CREATE INDEX idx_issue_groups_project_id ON issue_groups(project_id);
+CREATE INDEX idx_issue_groups_project_severity ON issue_groups(project_id, severity);
+CREATE INDEX idx_issue_groups_project_last_seen ON issue_groups(project_id, last_seen DESC);
+CREATE INDEX idx_issue_groups_status ON issue_groups(status);
+CREATE INDEX idx_issue_groups_fingerprint ON issue_groups(fingerprint);
 CREATE INDEX idx_issues_project_id ON issues(project_id);
+CREATE INDEX idx_issues_group_id ON issues(group_id);
 CREATE INDEX idx_issues_severity ON issues(severity);
 CREATE INDEX idx_issues_type ON issues(type);
 CREATE INDEX idx_issues_status ON issues(status);
@@ -102,6 +133,7 @@ CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX idx_integrations_project_id ON integrations(project_id);
 
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE issue_groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issues ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analysis_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
@@ -114,6 +146,29 @@ ON projects
 FOR ALL
 USING (auth.uid() = user_id OR current_user = 'uxmonitor')
 WITH CHECK (auth.uid() = user_id OR current_user = 'uxmonitor');
+
+DROP POLICY IF EXISTS issue_groups_owner_policy ON issue_groups;
+CREATE POLICY issue_groups_owner_policy
+ON issue_groups
+FOR ALL
+USING (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = issue_groups.project_id
+          AND projects.user_id = auth.uid()
+    )
+)
+WITH CHECK (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = issue_groups.project_id
+          AND projects.user_id = auth.uid()
+    )
+);
 
 DROP POLICY IF EXISTS issues_owner_policy ON issues;
 CREATE POLICY issues_owner_policy
