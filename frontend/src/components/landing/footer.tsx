@@ -34,7 +34,6 @@ export function Footer() {
             <div className="flex flex-col gap-4">
               <div className="font-bold font-sans text-dark-900 mb-2">Community</div>
               <div className="flex flex-col gap-4">
-                <a href="https://discord.com/invite/fQtsfDmwNA" target="_blank" className="hover:font-medium transition-all">Join Discord</a>
                 <a href="mailto:facundo@bugster.dev" className="hover:font-medium transition-all">Contact Us</a>
                 <a href="https://newsletter.bugster.dev" target="_blank" className="hover:font-medium transition-all">Newsletter</a>
               </div>
