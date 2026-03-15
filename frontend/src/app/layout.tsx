@@ -10,7 +10,7 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Flicker — PostHog Session Replay Analysis",
+  title: "flick — PostHog Session Replay Analysis",
   description: "AI-powered UX issue detection from PostHog session replays",
 };
 
