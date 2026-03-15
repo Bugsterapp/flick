@@ -2,14 +2,21 @@ import logging
 from typing import Protocol
 
 import anthropic
-from braintrust import init_logger, wrap_anthropic
-from braintrust.wrappers.google_genai import setup_genai
 from google import genai
+from google.genai import Client as BaseGenAIClient
 from google.genai import types
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+_braintrust_enabled = bool(settings.BRAINTRUST_API_KEY)
+
+if _braintrust_enabled:
+    from braintrust import init_logger, wrap_anthropic
+    from braintrust.wrappers.google_genai import wrap_client, wrap_models
+
+    init_logger(project="flick", api_key=settings.BRAINTRUST_API_KEY)
 
 GEMINI_FLASH = "gemini-3-flash-preview"
 GEMINI_PRO = "gemini-3-pro-preview"
@@ -19,10 +26,23 @@ class LLMClient(Protocol):
     async def generate(self, prompt: str, *, model: str | None = None) -> str: ...
 
 
+def _create_genai_client(api_key: str) -> BaseGenAIClient:
+    """Create a Google GenAI client, optionally wrapped for Braintrust tracing."""
+    if not _braintrust_enabled:
+        return BaseGenAIClient(api_key=api_key)
+
+    @wrap_client
+    class TracedClient(BaseGenAIClient):
+        @property
+        def models(self):
+            return wrap_models(super().models)
+
+    return TracedClient(api_key=api_key)
+
+
 class GeminiClient:
     def __init__(self, api_key: str):
-        setup_genai(project_name="flick")
-        self.client = genai.Client(api_key=api_key)
+        self.client = _create_genai_client(api_key)
         self.default_model = GEMINI_FLASH
 
     async def generate(self, prompt: str, *, model: str | None = None) -> str:
@@ -39,9 +59,8 @@ class GeminiClient:
 
 class AnthropicClient:
     def __init__(self, api_key: str):
-        self.client = wrap_anthropic(
-            anthropic.Anthropic(api_key=api_key)
-        )
+        raw_client = anthropic.Anthropic(api_key=api_key)
+        self.client = wrap_anthropic(raw_client) if _braintrust_enabled else raw_client
         self.default_model = "claude-sonnet-4-20250514"
 
     async def generate(self, prompt: str, *, model: str | None = None) -> str:
