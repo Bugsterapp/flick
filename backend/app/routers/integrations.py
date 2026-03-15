@@ -3,6 +3,7 @@ import base64
 import secrets
 import uuid
 from datetime import datetime, timezone, timedelta
+from typing import Optional
 from urllib.parse import urlencode
 
 import httpx
@@ -16,6 +17,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
+from app.models.issue_group import IssueGroup
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
 from app.auth import AuthUser, get_current_user
@@ -52,10 +54,12 @@ class IntegrationResponse(BaseModel):
 
 class SendToLinearRequest(BaseModel):
     issue_id: str
+    group_id: Optional[str] = None
 
 
 class SendToSlackRequest(BaseModel):
     issue_id: str
+    group_id: Optional[str] = None
 
 
 class LinearOAuthCallbackRequest(BaseModel):
@@ -809,20 +813,38 @@ async def send_to_linear(
 
     access_token, team_id = await _get_valid_linear_token(project.id, db)
 
-    result = await db.execute(
-        select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
-    )
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue not found")
+    group = None
+    if req.group_id:
+        grp_result = await db.execute(
+            select(IssueGroup).where(
+                IssueGroup.id == uuid.UUID(req.group_id),
+                IssueGroup.project_id == project.id,
+            )
+        )
+        group = grp_result.scalar_one_or_none()
+
+    if group:
+        title = f"[{group.severity.upper()}] {group.title}"
+        description = _format_linear_description_from_group(group)
+        priority = _severity_to_linear_priority(group.severity)
+    else:
+        result = await db.execute(
+            select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
+        )
+        issue = result.scalar_one_or_none()
+        if not issue:
+            raise HTTPException(status_code=404, detail="Issue not found")
+        title = f"[{issue.severity.upper()}] {issue.title}"
+        description = _format_linear_description(issue)
+        priority = _severity_to_linear_priority(issue.severity)
 
     client = LinearClient(access_token)
     try:
         linear_issue = await client.create_issue(
             team_id=team_id,
-            title=f"[{issue.severity.upper()}] {issue.title}",
-            description=_format_linear_description(issue),
-            priority=_severity_to_linear_priority(issue.severity),
+            title=title,
+            description=description,
+            priority=priority,
         )
     except LinearClientError as exc:
         raise HTTPException(
@@ -842,8 +864,11 @@ async def send_to_linear(
             detail="Linear issue creation returned no issue ID",
         )
 
-    issue.linear_issue_id = linear_issue_id
-    issue.status = "sent"
+    if group:
+        group.linear_issue_id = linear_issue_id
+    else:
+        issue.linear_issue_id = linear_issue_id
+        issue.status = "sent"
     await db.commit()
 
     return {
@@ -872,16 +897,28 @@ async def send_to_slack(
     if not bot_token or not channel_id:
         raise HTTPException(status_code=400, detail="Slack bot token or channel not configured")
 
-    result = await db.execute(
-        select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
-    )
-    issue = result.scalar_one_or_none()
-    if not issue:
-        raise HTTPException(status_code=404, detail="Issue not found")
+    group = None
+    if req.group_id:
+        grp_result = await db.execute(
+            select(IssueGroup).where(
+                IssueGroup.id == uuid.UUID(req.group_id),
+                IssueGroup.project_id == project.id,
+            )
+        )
+        group = grp_result.scalar_one_or_none()
 
     client = SlackClient(bot_token, channel_id)
     try:
-        await client.send_issue(issue)
+        if group:
+            await client.send_issue_group(group)
+        else:
+            result = await db.execute(
+                select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
+            )
+            issue = result.scalar_one_or_none()
+            if not issue:
+                raise HTTPException(status_code=404, detail="Issue not found")
+            await client.send_issue(issue)
     except SlackApiError as exc:
         raise HTTPException(status_code=502, detail=f"Slack API error: {exc.error}") from exc
 
@@ -904,6 +941,23 @@ def _format_linear_description(issue: Issue) -> str:
             parts.append(f"{i}. {step}")
     if issue.replay_url:
         parts.append(f"\n**Session Replay:** {issue.replay_url}")
+    return "\n".join(parts)
+
+
+def _format_linear_description_from_group(group: IssueGroup) -> str:
+    parts = [f"**Type:** {group.type.replace('_', ' ').title()}"]
+    parts.append(f"**Severity:** {group.severity.upper()}")
+    parts.append(f"**Occurrences:** {group.occurrence_count}")
+    parts.append(f"**Sessions affected:** {group.session_count}")
+    affected = group.affected_users or []
+    if affected:
+        parts.append(f"**Affected users:** {len(affected)}")
+    if group.description:
+        parts.append(f"\n{group.description}")
+    if group.affected_element:
+        parts.append(f"\n**Affected Element:** `{group.affected_element}`")
+    if group.sample_replay_url:
+        parts.append(f"\n**Sample Session Replay:** {group.sample_replay_url}")
     return "\n".join(parts)
 
 
