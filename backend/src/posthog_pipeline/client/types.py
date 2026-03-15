@@ -29,7 +29,7 @@ class SessionRecordingMetadata(BaseModel):
     start_url: Optional[str] = None
     activity_score: Optional[float] = None
     snapshot_source: Optional[str] = None
-    ongoing: bool = False
+    ongoing: Optional[bool] = False
     person: Optional[Person] = None
 
 
