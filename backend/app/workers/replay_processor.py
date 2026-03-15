@@ -277,8 +277,8 @@ async def process_replays(
             complete_run_progress(run_id, issues_found=total_issues_found)
 
         except Exception as e:
-            logger.error(f"Analysis failed: {e}")
-            fail_run_progress(run_id, error_message=str(e))
+            logger.exception("Analysis failed")
+            fail_run_progress(run_id, error_message=repr(e))
             try:
                 result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
                 run = result.scalar_one_or_none()
