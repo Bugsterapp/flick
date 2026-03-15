@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
+from urllib.parse import urlparse, urlunparse
 
 from braintrust import init_logger
 
@@ -21,7 +22,6 @@ else:
 ANALYSIS_PROMPT = """You are a UX analyst. Analyze this user session from a web application and identify UX issues.
 
 ## Session Metadata
-- Session ID: {session_id}
 - Duration: {duration}s
 - Pages visited: {pages}
 
@@ -33,9 +33,6 @@ ANALYSIS_PROMPT = """You are a UX analyst. Analyze this user session from a web 
 
 ## Network Failures
 {network_failures}
-
-## Frustration Signals
-{frustration_signals}
 
 Identify concrete UX issues from this session. For each issue found, classify it as one of these types:
 - rage_click: Rapid repeated clicks on same element indicating frustration
@@ -126,46 +123,81 @@ def _build_activity_timeline(streams: SessionStreams) -> str:
     )
 
 
+def _parse_event_ts(value: str) -> datetime | None:
+    """Best-effort parse of an ISO timestamp string from PostHog events."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None
+
+
+def _format_relative_ts(ts: datetime | None, base: datetime | None) -> str:
+    """Return a relative mm:ss label. Falls back to '?' on bad input."""
+    if ts is None or base is None:
+        return "?"
+    delta = max(0, (ts - base).total_seconds())
+    minutes, seconds = divmod(int(delta), 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def _strip_query(url: str) -> str:
+    """Strip query string and fragment from a URL to save prompt tokens."""
+    try:
+        parsed = urlparse(url)
+        return urlunparse((parsed.scheme, parsed.netloc, parsed.path, "", "", ""))
+    except Exception:
+        return url
+
+
 class SessionAnalyzer:
     def __init__(self):
         self.client = create_llm_client()
 
     def format_events_timeline(self, events: list) -> str:
-        """Format recording events into a readable timeline."""
+        """Format recording events into a readable timeline with relative timestamps."""
+        capped = events[:100]
+        if not capped:
+            return "No events recorded"
+
+        first_ts = _parse_event_ts(capped[0].get("timestamp", ""))
+
         lines = []
-        for event in events[:100]:  # Limit to 100 events to stay within context
-            timestamp = event.get("timestamp", "")
+        for event in capped:
+            ts = _parse_event_ts(event.get("timestamp", ""))
+            rel = _format_relative_ts(ts, first_ts)
             event_type = event.get("event", event.get("type", "unknown"))
             properties = event.get("properties", {})
 
             if event_type == "$pageview":
                 url = properties.get("$current_url", "unknown page")
-                lines.append(f"[{timestamp}] PAGE VIEW: {url}")
+                lines.append(f"[{rel}] PAGE VIEW: {url}")
             elif event_type == "$rageclick":
                 element = properties.get("$el_text", properties.get("tag_name", "unknown"))
-                lines.append(f"[{timestamp}] RAGE CLICK on: {element}")
+                lines.append(f"[{rel}] RAGE CLICK on: {element}")
             elif event_type == "$dead_click":
                 element = properties.get("$el_text", properties.get("tag_name", "unknown"))
-                lines.append(f"[{timestamp}] DEAD CLICK on: {element}")
+                lines.append(f"[{rel}] DEAD CLICK on: {element}")
             elif event_type == "$autocapture":
                 action = properties.get("$event_type", "click")
                 element = properties.get("$el_text", properties.get("tag_name", ""))
                 if element:
-                    lines.append(f"[{timestamp}] {action.upper()}: {element}")
+                    lines.append(f"[{rel}] {action.upper()}: {element}")
             elif event_type == "$exception":
-                message = properties.get("$exception_message", "Unknown error")
-                lines.append(f"[{timestamp}] EXCEPTION: {message}")
+                message = properties.get("$exception_message", "Unknown error")[:200]
+                lines.append(f"[{rel}] EXCEPTION: {message}")
             elif event_type == "$web_vitals":
                 name = properties.get("$web_vitals_name", "")
                 value = properties.get("$web_vitals_value", "")
-                lines.append(f"[{timestamp}] WEB VITAL {name}: {value}")
+                lines.append(f"[{rel}] WEB VITAL {name}: {value}")
             else:
-                lines.append(f"[{timestamp}] {event_type}")
+                lines.append(f"[{rel}] {event_type}")
 
-        return "\n".join(lines) if lines else "No events recorded"
+        return "\n".join(lines)
 
     def extract_console_errors(self, events: list) -> str:
-        """Extract console errors from events."""
+        """Extract console errors from events, truncating long messages."""
         errors = []
         for event in events:
             if event.get("event") == "$exception":
@@ -173,32 +205,32 @@ class SessionAnalyzer:
                 msg = props.get("$exception_message", "")
                 source = props.get("$exception_source", "")
                 if msg:
+                    msg = msg[:200]
                     errors.append(f"- {msg}" + (f" (source: {source})" if source else ""))
 
-            # Also check for console log events
             if event.get("type") == "console" or event.get("event") == "$console_log":
                 props = event.get("properties", {})
                 level = props.get("level", "")
                 if level in ("error", "warn"):
                     payload = props.get("payload", [""])[0] if isinstance(props.get("payload"), list) else str(props.get("payload", ""))
-                    errors.append(f"- [{level.upper()}] {payload}")
+                    errors.append(f"- [{level.upper()}] {payload[:200]}")
 
         return "\n".join(errors[:20]) if errors else "None"
 
     def extract_network_failures(self, events: list) -> str:
-        """Extract failed network requests from events."""
+        """Extract failed network requests, stripping query params to save tokens."""
         failures = []
         for event in events:
             props = event.get("properties", {})
 
-            # Check for network request events
             if event.get("event") in ("$network_request", "$performance_event"):
                 status_code = props.get("$status_code", props.get("status", 0))
                 url = props.get("$url", props.get("name", ""))
                 method = props.get("$method", "GET")
 
                 if isinstance(status_code, int) and status_code >= 400:
-                    failures.append(f"- {method} {url} → {status_code}")
+                    short_url = _strip_query(url) if url else url
+                    failures.append(f"- {method} {short_url} → {status_code}")
 
         return "\n".join(failures[:20]) if failures else "None"
 
@@ -235,13 +267,11 @@ class SessionAnalyzer:
         ][:10]) or "Unknown"
 
         prompt = ANALYSIS_PROMPT.format(
-            session_id=session_id,
             duration=round(duration),
             pages=pages,
             events_timeline=self.format_events_timeline(events),
             console_errors=self.extract_console_errors(events),
             network_failures=self.extract_network_failures(events),
-            frustration_signals=self.extract_frustration_signals(events),
         )
 
         try:
