@@ -94,12 +94,16 @@ def _extract_mutation_texts(data: dict[str, Any]) -> list[DOMTextNode]:
     results: list[DOMTextNode] = []
 
     for text_change in data.get("texts", []):
+        if not isinstance(text_change, dict):
+            continue
         node_id = text_change.get("id", 0)
         value = (text_change.get("value") or "").strip()
         if value:
             results.append(DOMTextNode(node_id=node_id, text=value))
 
     for add in data.get("adds", []):
+        if not isinstance(add, dict):
+            continue
         added_node = add.get("node")
         if not isinstance(added_node, dict):
             continue
