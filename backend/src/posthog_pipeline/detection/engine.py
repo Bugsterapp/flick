@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import logging
+import time
+from collections import defaultdict
+from dataclasses import dataclass, field
 
 from src.posthog_pipeline.detection.asset_loading import detect_asset_issues
 from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
@@ -15,23 +18,71 @@ from src.posthog_pipeline.extraction.models import SessionStreams
 logger = logging.getLogger(__name__)
 
 
-def run_all_detectors(streams: SessionStreams) -> list[Finding]:
-    findings: list[Finding] = []
+@dataclass
+class DetectorStats:
+    detector_name: str
+    findings_count: int = 0
+    findings_deduped_count: int = 0
+    signals: dict[str, int] = field(default_factory=dict)
+    severity_counts: dict[str, int] = field(default_factory=dict)
+    execution_time_ms: int = 0
+    error: str | None = None
 
-    _run_safe(findings, detect_content_overflow, streams.dom_snapshots)
-    _run_safe(findings, detect_data_transformation, streams.dom_snapshots)
-    _run_safe(findings, detect_scroll_issues, streams.interactions, streams.navigation)
-    _run_safe(findings, detect_redirect_issues, streams.navigation)
-    _run_safe(findings, detect_payload_bloat, streams.network, streams.navigation)
-    _run_safe(findings, detect_waterfall_delays, streams.network)
-    _run_safe(findings, detect_asset_issues, streams.network, streams.console)
+
+@dataclass
+class DetectionResult:
+    findings: list[Finding]
+    detector_stats: list[DetectorStats]
+
+
+def run_all_detectors(streams: SessionStreams) -> DetectionResult:
+    findings: list[Finding] = []
+    all_stats: list[DetectorStats] = []
+
+    detectors = [
+        (detect_content_overflow, [streams.dom_snapshots]),
+        (detect_data_transformation, [streams.dom_snapshots]),
+        (detect_scroll_issues, [streams.interactions, streams.navigation]),
+        (detect_redirect_issues, [streams.navigation]),
+        (detect_payload_bloat, [streams.network, streams.navigation]),
+        (detect_waterfall_delays, [streams.network]),
+        (detect_asset_issues, [streams.network, streams.console]),
+    ]
+
+    for detector_fn, args in detectors:
+        stats = _run_safe(findings, detector_fn, *args)
+        all_stats.append(stats)
 
     findings.sort(key=lambda f: f.timestamp)
-    return findings
+    return DetectionResult(findings=findings, detector_stats=all_stats)
 
 
-def _run_safe(findings: list[Finding], detector_fn, *args) -> None:
+def _run_safe(findings: list[Finding], detector_fn, *args) -> DetectorStats:
+    name = detector_fn.__name__
+    t0 = time.monotonic()
     try:
-        findings.extend(detector_fn(*args))
-    except Exception:
-        logger.exception("Detector %s failed", detector_fn.__name__)
+        result = detector_fn(*args)
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        findings.extend(result)
+
+        signals: dict[str, int] = defaultdict(int)
+        severity_counts: dict[str, int] = defaultdict(int)
+        for f in result:
+            signals[f.signal] += 1
+            severity_counts[f.severity] += 1
+
+        return DetectorStats(
+            detector_name=name,
+            findings_count=len(result),
+            signals=dict(signals),
+            severity_counts=dict(severity_counts),
+            execution_time_ms=elapsed_ms,
+        )
+    except Exception as exc:
+        elapsed_ms = int((time.monotonic() - t0) * 1000)
+        logger.exception("Detector %s failed", name)
+        return DetectorStats(
+            detector_name=name,
+            execution_time_ms=elapsed_ms,
+            error=str(exc),
+        )
