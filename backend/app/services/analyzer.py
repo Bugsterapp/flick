@@ -1,11 +1,14 @@
+from __future__ import annotations
+
 import json
 import logging
-from typing import Optional
+from datetime import timedelta
 
-import anthropic
-from braintrust import init_logger, wrap_anthropic
+from braintrust import init_logger
 
 from app.config import settings
+from app.services.llm_client import create_llm_client
+from src.posthog_pipeline.extraction.models import SessionStreams
 
 logger = logging.getLogger(__name__)
 
@@ -68,12 +71,64 @@ Respond ONLY with valid JSON (no markdown, no code blocks):
 If no issues are found, return: {{"issues": []}}
 """
 
+USER_JOURNEY_PROMPT = """You are a UX researcher. Given a timeline of user actions in a web application and a list of bugs found during the session, write a brief user journey for each bug.
+
+A user journey is 3-6 short steps describing what the user was doing BEFORE encountering the bug. Write from the user's perspective. Be concise and non-technical — no CSS selectors, no HTTP status codes, no DOM details. Use plain language a product manager would understand.
+
+## User Activity Timeline
+{activity_timeline}
+
+## Bugs Found
+{issues_list}
+
+Respond ONLY with valid JSON (no markdown, no code blocks):
+{{"journeys": [["Step 1: ...", "Step 2: ...", ...], ...]}}
+
+Each inner array corresponds to the bug at the same index. If you cannot determine the journey for a bug, return ["User was browsing the application"].
+"""
+
+
+def _format_timestamp(ms: int, base_ms: int) -> str:
+    """Format a millisecond epoch as a relative mm:ss offset from *base_ms*."""
+    delta = max(0, ms - base_ms)
+    t = timedelta(milliseconds=delta)
+    total_seconds = int(t.total_seconds())
+    minutes, seconds = divmod(total_seconds, 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def _build_activity_timeline(streams: SessionStreams) -> str:
+    """Merge navigation + click/input interactions into a single chronological timeline."""
+    entries: list[tuple[int, str]] = []
+
+    for nav in streams.navigation[:50]:
+        entries.append((nav.timestamp, f"Navigated to {nav.url}"))
+
+    for inter in streams.interactions:
+        if inter.interaction_type not in ("click", "input"):
+            continue
+        if inter.interaction_type == "click":
+            label = f'Clicked "{inter.text}"' if inter.text else "Clicked on element"
+        else:
+            label = f'Typed "{inter.text}"' if inter.text else "Typed in a field"
+        entries.append((inter.timestamp, label))
+        if len(entries) >= 130:
+            break
+
+    if not entries:
+        return "No user activity recorded"
+
+    entries.sort(key=lambda e: e[0])
+    base_ms = entries[0][0]
+    return "\n".join(
+        f"[{_format_timestamp(ts, base_ms)}] {label}"
+        for ts, label in entries
+    )
+
 
 class SessionAnalyzer:
     def __init__(self):
-        self.client = wrap_anthropic(
-            anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
-        )
+        self.client = create_llm_client()
 
     def format_events_timeline(self, events: list) -> str:
         """Format recording events into a readable timeline."""
@@ -172,7 +227,7 @@ class SessionAnalyzer:
         return "\n".join(lines)
 
     async def analyze_session(self, session_id: str, recording_data: dict, events: list) -> list:
-        """Analyze a session using Claude AI and return detected issues."""
+        """Analyze a session using LLM and return detected issues."""
         duration = recording_data.get("recording_duration", 0)
         pages = ", ".join([
             e.get("properties", {}).get("$current_url", "")
@@ -190,14 +245,7 @@ class SessionAnalyzer:
         )
 
         try:
-            response = self.client.messages.create(
-                model="claude-sonnet-4-20250514",
-                max_tokens=4096,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            content = response.content[0].text.strip()
-
-            # Parse JSON response
+            content = await self.client.generate(prompt)
             parsed = json.loads(content)
             return parsed.get("issues", [])
 
@@ -207,3 +255,51 @@ class SessionAnalyzer:
         except Exception as e:
             logger.error(f"AI analysis failed for session {session_id}: {e}")
             return []
+
+    async def generate_user_journeys(
+        self,
+        streams: SessionStreams,
+        issue_dicts: list[dict],
+    ) -> list[list[str]]:
+        """Generate a user journey for each heuristic issue via a lightweight LLM call.
+
+        Returns a list of journey step arrays, one per issue_dict (same order).
+        On failure returns empty lists so issue creation is never blocked.
+        """
+        empty = [[] for _ in issue_dicts]
+
+        activity_timeline = _build_activity_timeline(streams)
+        if activity_timeline == "No user activity recorded":
+            return empty
+
+        issues_list_lines: list[str] = []
+        base_ms = streams.navigation[0].timestamp if streams.navigation else 0
+        for idx, issue in enumerate(issue_dicts):
+            ts = (issue.get("technical_details") or {}).get("evidence", {}).get("timestamp")
+            ts_label = f" [{_format_timestamp(ts, base_ms)}]" if ts else ""
+            issues_list_lines.append(f'{idx + 1}.{ts_label} "{issue.get("title", "Unknown issue")}"')
+
+        prompt = USER_JOURNEY_PROMPT.format(
+            activity_timeline=activity_timeline,
+            issues_list="\n".join(issues_list_lines),
+        )
+
+        try:
+            content = await self.client.generate(prompt)
+            parsed = json.loads(content)
+            journeys = parsed.get("journeys", [])
+            if not isinstance(journeys, list) or len(journeys) != len(issue_dicts):
+                logger.warning(
+                    "LLM returned %d journeys but expected %d, falling back to empty",
+                    len(journeys) if isinstance(journeys, list) else 0,
+                    len(issue_dicts),
+                )
+                return empty
+            return [j if isinstance(j, list) else [] for j in journeys]
+
+        except json.JSONDecodeError as e:
+            logger.warning("Failed to parse user journey LLM response: %s", e)
+            return empty
+        except Exception as e:
+            logger.warning("User journey LLM call failed: %s", e)
+            return empty

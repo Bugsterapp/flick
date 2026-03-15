@@ -339,12 +339,13 @@ export const analysis = {
       `/api/projects/${projectId}/analysis/config`,
     ),
 
-  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean) =>
+  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean, sessionIds?: string[]) =>
     requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
       body: JSON.stringify({
         session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
+        ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
       }),
     }),
 
