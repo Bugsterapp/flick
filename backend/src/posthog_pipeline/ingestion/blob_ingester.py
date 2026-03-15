@@ -19,11 +19,20 @@ async def ingest_session_blobs(
         return []
 
     all_events: list[ParsedBlobEvent] = []
-    for source in ordered_sources:
-        blob_payload = await client.fetch_blob(
+    
+    # The API supports fetching up to 20 blob keys at once using start_blob_key and end_blob_key
+    batch_size = 20
+    
+    for i in range(0, len(ordered_sources), batch_size):
+        batch = ordered_sources[i:i + batch_size]
+        start_key = batch[0].blob_key
+        end_key = batch[-1].blob_key
+        
+        blob_payload = await client.fetch_blob_range(
             session_id=session_id,
-            blob_key=source.blob_key,
-            decompress=False,
+            start_blob_key=start_key,
+            end_blob_key=end_key,
+            decompress=True,
         )
         all_events.extend(parse_blob_payload(blob_payload))
 
@@ -31,13 +40,7 @@ async def ingest_session_blobs(
 
 
 def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
-    if blob_payload and blob_payload[0:1] in (b"[", b"{"):
-        data = blob_payload
-    else:
-        try:
-            data = snappy.decompress(blob_payload)
-        except Exception:
-            data = blob_payload
+    data = _decompress_blob(blob_payload)
 
     parsed: list[ParsedBlobEvent] = []
 
@@ -45,19 +48,65 @@ def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
         if not line.strip():
             continue
         try:
-            window_and_event = orjson.loads(line)
+            parsed_json = orjson.loads(line)
         except (orjson.JSONDecodeError, UnicodeDecodeError):
             continue
-        if not isinstance(window_and_event, list) or len(window_and_event) != 2:
-            continue
 
-        window_id, rrweb_event = window_and_event
-        if not isinstance(window_id, str) or not isinstance(rrweb_event, dict):
-            continue
-
-        parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
+        # Format A: ["windowId", {rrweb_event}]
+        if isinstance(parsed_json, list):
+            if len(parsed_json) != 2:
+                continue
+            window_id, rrweb_event = parsed_json
+            if not isinstance(window_id, str) or not isinstance(rrweb_event, dict):
+                continue
+            parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
+            
+        # Format B: {"windowId": "...", "data": [{event1}, {event2}]}
+        elif isinstance(parsed_json, dict):
+            window_id = parsed_json.get("windowId") or parsed_json.get("window_id")
+            if not isinstance(window_id, str):
+                continue
+                
+            events_data = parsed_json.get("data")
+            if isinstance(events_data, list):
+                for rrweb_event in events_data:
+                    if isinstance(rrweb_event, dict):
+                        parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
+            elif isinstance(events_data, dict):
+                parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=events_data))
 
     return parsed
+
+
+def _decompress_blob(blob_payload: bytes) -> bytes:
+    """Handle the various blob wire formats PostHog may return.
+
+    Formats observed:
+    1. Raw JSON (starts with ``[`` or ``{``)
+    2. Raw snappy-compressed JSONL
+    3. Length-prefixed snappy: a 4-byte big-endian length header followed by the
+       snappy-compressed payload.  PostHog's blob_v2 endpoint uses this format.
+    """
+    if not blob_payload:
+        return blob_payload
+
+    if blob_payload[0:1] in (b"[", b"{"):
+        return blob_payload
+
+    # Try raw snappy first (cheaper check).
+    try:
+        return snappy.decompress(blob_payload)
+    except Exception:
+        pass
+
+    # Try stripping 4-byte big-endian length prefix then decompressing.
+    if len(blob_payload) > 4:
+        try:
+            return snappy.decompress(blob_payload[4:])
+        except Exception:
+            pass
+
+    return blob_payload
 
 
 def blob_events_to_analyzer_events(parsed_events: list[ParsedBlobEvent]) -> list[dict[str, Any]]:

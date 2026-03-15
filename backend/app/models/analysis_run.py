@@ -23,3 +23,4 @@ class AnalysisRun(Base):
 
     project = relationship("Project", back_populates="analysis_runs")
     session_processing_logs = relationship("SessionProcessingLog", back_populates="analysis_run", cascade="all, delete-orphan")
+    detector_run_metrics = relationship("DetectorRunMetric", back_populates="analysis_run", cascade="all, delete-orphan")

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings as app_settings
-from app.routers import auth, projects, issues, issue_groups, analysis, integrations
+from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics
 
 
 def _is_localhost() -> bool:
@@ -59,6 +59,7 @@ app.include_router(issues.router)
 app.include_router(issue_groups.router)
 app.include_router(analysis.router)
 app.include_router(integrations.router)
+app.include_router(metrics.router)
 
 
 @app.get("/api/health")

@@ -9,7 +9,10 @@ class Settings(BaseSettings):
     SUPABASE_PUBLISHABLE_KEY: str = ""
     SUPABASE_AUTH_TIMEOUT_SECONDS: float = 5.0
     ANTHROPIC_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    LLM_PROVIDER: str = "gemini"
     BRAINTRUST_API_KEY: str = ""
+    ENABLE_HEURISTIC_USER_JOURNEY: bool = True
     MAX_SESSIONS_PER_ANALYSIS: int = 50
     LINEAR_OAUTH_CLIENT_ID: str = ""
     LINEAR_OAUTH_CLIENT_SECRET: str = ""

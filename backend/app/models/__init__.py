@@ -6,6 +6,7 @@ from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
 from app.models.analysis_run import AnalysisRun
 from app.models.session_processing_log import SessionProcessingLog
+from app.models.detector_metric import DetectorRunMetric
 
 __all__ = [
     "Project",
@@ -16,4 +17,5 @@ __all__ = [
     "IntegrationCredential",
     "AnalysisRun",
     "SessionProcessingLog",
+    "DetectorRunMetric",
 ]

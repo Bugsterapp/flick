@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
@@ -23,6 +23,8 @@ router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis
 class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
+    session_ids: Optional[list[str]] = None
+    detection_mode: Literal["heuristic_first", "llm_only"] = "heuristic_first"
 
 
 class AnalysisRunResponse(BaseModel):
@@ -60,7 +62,12 @@ async def start_analysis(
     db: AsyncSession = Depends(get_db),
 ):
     project = await _verify_project(project_id, user, db)
-    requested_count = min(req.session_count, settings.MAX_SESSIONS_PER_ANALYSIS)
+
+    session_ids = req.session_ids or None
+    if session_ids:
+        requested_count = len(session_ids)
+    else:
+        requested_count = min(req.session_count, settings.MAX_SESSIONS_PER_ANALYSIS)
 
     # Check if there's already a running analysis
     result = await db.execute(
@@ -103,6 +110,8 @@ async def start_analysis(
         run_id=str(run.id),
         session_count=requested_count,
         force_reprocess=req.force_reprocess,
+        session_ids=session_ids,
+        detection_mode=req.detection_mode,
     )
 
     return _to_run_response(run)

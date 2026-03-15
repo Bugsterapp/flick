@@ -29,10 +29,10 @@ class InteractionEvent(BaseModel):
     interaction_type: str
     window_id: str
     node_id: int | None = None
-    x: int | None = None
-    y: int | None = None
-    scroll_x: int | None = None
-    scroll_y: int | None = None
+    x: float | None = None
+    y: float | None = None
+    scroll_x: float | None = None
+    scroll_y: float | None = None
     text: str | None = None
 
 

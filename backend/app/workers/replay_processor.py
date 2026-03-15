@@ -33,11 +33,17 @@ from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
-from src.posthog_pipeline.detection.engine import run_all_detectors
+from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
 from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
-from src.posthog_pipeline.ingestion.session_discovery import build_manual_ui_context, discover_sessions
+from src.posthog_pipeline.ingestion.session_discovery import (
+    build_manual_ui_context,
+    discover_sessions,
+    DiscoveryTriggerMode,
+    SessionDiscoveryContext,
+)
+from app.models.detector_metric import DetectorRunMetric
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +57,7 @@ class SessionResult:
     duration_ms: Optional[int] = None
     detection_source: Optional[str] = None  # "heuristic" | "llm" | "none" | "skipped"
     replay_url: Optional[str] = None
+    detector_stats: list[DetectorStats] = field(default_factory=list)
 
 
 async def process_replays(
@@ -58,6 +65,8 @@ async def process_replays(
     run_id: str,
     session_count: int = 25,
     force_reprocess: bool = False,
+    session_ids: Optional[list[str]] = None,
+    detection_mode: str = "heuristic_first",
 ):
     """Background task: fetch recordings from PostHog, analyze them, save issues."""
     async with async_session() as db:
@@ -104,11 +113,21 @@ async def process_replays(
                 current_session_index=0,
                 current_session_total=session_count,
             )
-            logger.info(f"Discovering up to {session_count} completed recordings...")
-            discovery_context = build_manual_ui_context(
-                session_limit=session_count,
-                date_from="-7d",
-            )
+            if session_ids:
+                logger.info(f"Discovering {len(session_ids)} explicitly selected sessions...")
+                discovery_context = SessionDiscoveryContext(
+                    trigger_mode=DiscoveryTriggerMode.ON_DEMAND_SELECTION,
+                    session_limit=len(session_ids),
+                    selected_session_ids=session_ids,
+                    date_from="-30d",
+                    min_completed_age_hours=0,
+                )
+            else:
+                logger.info(f"Discovering up to {session_count} completed recordings...")
+                discovery_context = build_manual_ui_context(
+                    session_limit=session_count,
+                    date_from="-7d",
+                )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
             # Dedup: skip sessions already processed successfully
@@ -183,6 +202,7 @@ async def process_replays(
                         session_index=i + idx + 1,
                         session_total=len(recordings),
                         project_id=project.id,
+                        detection_mode=detection_mode,
                     )
                     for idx, rec in enumerate(batch)
                 ]
@@ -234,6 +254,20 @@ async def process_replays(
                             detection_source=result.detection_source,
                         )
                         db.add(log)
+
+                        for ds in result.detector_stats:
+                            db.add(DetectorRunMetric(
+                                run_id=run.id,
+                                project_id=project.id,
+                                session_id=result.session_id,
+                                detector_name=ds.detector_name,
+                                findings_raw_count=ds.findings_count,
+                                findings_deduped_count=ds.findings_deduped_count,
+                                signals=ds.signals,
+                                severity_counts=ds.severity_counts,
+                                execution_time_ms=ds.execution_time_ms,
+                                error=ds.error,
+                            ))
 
                 run.sessions_processed = min(i + batch_size, len(recordings)) + len(skipped_duplicates)
                 run.issues_found = total_issues_found
@@ -426,6 +460,7 @@ async def _process_single_recording(
     session_index: int,
     session_total: int,
     project_id: uuid.UUID,
+    detection_mode: str = "heuristic_first",
 ) -> SessionResult:
     """Process a single recording and return a structured SessionResult."""
     session_id = recording.id
@@ -482,43 +517,73 @@ async def _process_single_recording(
             query_events=events,
         )
 
-        # Phase 3: Run heuristic detectors.
-        update_run_progress(
-            run_id=run_id,
-            phase="phase3_detection",
-            message=f"Phase 3: running detectors {session_index}/{session_total}",
-            current_session_id=session_id,
-            current_session_index=session_index,
-            current_session_total=session_total,
-        )
-        raw_findings = run_all_detectors(streams)
-        heuristic_findings = _dedup_findings(raw_findings)
-        logger.info(
-            "Session %s: heuristic detectors produced %d findings (%d after dedup)",
-            session_id, len(raw_findings), len(heuristic_findings),
-        )
-
-        # LLM analysis (runs only when heuristic detectors found nothing).
+        # Phase 3: Detection (heuristic and/or LLM depending on mode).
+        heuristic_findings: list[Finding] = []
         llm_issues: list[dict] = []
         detection_source = "none"
-        if heuristic_findings:
-            detection_source = "heuristic"
-        elif events:
+        detector_stats: list[DetectorStats] = []
+
+        if detection_mode == "llm_only":
+            logger.info("Session %s: llm_only mode, skipping heuristic detectors", session_id)
+            if events:
+                update_run_progress(
+                    run_id=run_id,
+                    phase="analysis",
+                    message=f"LLM analysis for session {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                llm_issues = await analyzer.analyze_session(
+                    session_id=session_id,
+                    recording_data=recording.model_dump(mode="json"),
+                    events=events,
+                )
+                if llm_issues:
+                    detection_source = "llm"
+        else:
             update_run_progress(
                 run_id=run_id,
-                phase="analysis",
-                message=f"LLM analysis for session {session_index}/{session_total}",
+                phase="phase3_detection",
+                message=f"Phase 3: running detectors {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
-            llm_issues = await analyzer.analyze_session(
-                session_id=session_id,
-                recording_data=recording.model_dump(mode="json"),
-                events=events,
+            detection_result = run_all_detectors(streams)
+            raw_findings = detection_result.findings
+            detector_stats = detection_result.detector_stats
+            heuristic_findings = _dedup_findings(raw_findings)
+
+            deduped_by_detector: dict[str, int] = defaultdict(int)
+            for f in heuristic_findings:
+                deduped_by_detector[f.detector] += 1
+            for stats in detector_stats:
+                stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
+
+            logger.info(
+                "Session %s: heuristic detectors produced %d findings (%d after dedup)",
+                session_id, len(raw_findings), len(heuristic_findings),
             )
-            if llm_issues:
-                detection_source = "llm"
+
+            if heuristic_findings:
+                detection_source = "heuristic"
+            elif events:
+                update_run_progress(
+                    run_id=run_id,
+                    phase="analysis",
+                    message=f"LLM analysis for session {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                llm_issues = await analyzer.analyze_session(
+                    session_id=session_id,
+                    recording_data=recording.model_dump(mode="json"),
+                    events=events,
+                )
+                if llm_issues:
+                    detection_source = "llm"
 
         person_label = _person_display(recording)
         session_meta = {
@@ -542,6 +607,21 @@ async def _process_single_recording(
             blob_events_count=ingestion_result.blob_events_count,
             session_metadata=session_meta,
         )
+
+        # Generate user journeys for heuristic issues via a lightweight LLM call.
+        if heuristic_findings and issue_dicts and app_settings.ENABLE_HEURISTIC_USER_JOURNEY:
+            update_run_progress(
+                run_id=run_id,
+                phase="phase4_journey",
+                message=f"Generating user journeys {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            journeys = await analyzer.generate_user_journeys(streams, issue_dicts)
+            for issue_dict, journey in zip(issue_dicts, journeys):
+                if journey:
+                    issue_dict["user_journey"] = journey
 
         for issue_data in llm_issues:
             llm_type = issue_data.get("type", "unknown")
@@ -579,6 +659,7 @@ async def _process_single_recording(
             duration_ms=elapsed,
             detection_source=detection_source,
             replay_url=embed_url,
+            detector_stats=detector_stats,
         )
 
     except Exception as e:

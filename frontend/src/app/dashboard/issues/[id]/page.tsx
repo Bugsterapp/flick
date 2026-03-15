@@ -545,7 +545,10 @@ export default function IssueGroupDetailPage() {
               <div className="space-y-4">
                 {selectedOccurrence ? (
                   selectedOccurrence.technical_details ? (
-                    <TechnicalDetails details={selectedOccurrence.technical_details} />
+                    <TechnicalDetails
+                      details={selectedOccurrence.technical_details}
+                      replayUrl={selectedOccurrence.replay_url}
+                    />
                   ) : (
                     <p className="text-sm text-gray-500">No technical details for this occurrence.</p>
                   )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from urllib.parse import urlparse
 
 from src.posthog_pipeline.detection.models import Finding, FindingEvidence, ScreenshotHint
 from src.posthog_pipeline.extraction.models import ConsoleEntry, NetworkRequest
@@ -9,6 +10,30 @@ _NET_ERR_RE = re.compile(r"net::ERR_\w+", re.IGNORECASE)
 _FONT_EXTENSIONS = frozenset({".woff", ".woff2", ".ttf", ".otf", ".eot"})
 _IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico", ".avif"})
 _FONT_SLOW_THRESHOLD_MS = 3_000
+
+_TRACKING_DOMAINS = frozenset({
+    "alb.reddit.com",
+    "www.facebook.com",
+    "connect.facebook.net",
+    "www.google-analytics.com",
+    "google-analytics.com",
+    "googleads.g.doubleclick.net",
+    "www.googletagmanager.com",
+    "bat.bing.com",
+    "t.co",
+    "analytics.tiktok.com",
+    "cdn.segment.com",
+    "px.ads.linkedin.com",
+    "snap.licdn.com",
+    "ct.pinterest.com",
+    "static.hotjar.com",
+    "www.clarity.ms",
+})
+
+_TRACKING_QUERY_HINTS = re.compile(
+    r"event=|&id=a\d|pixel|track|beacon|collect|pagevisit",
+    re.IGNORECASE,
+)
 
 
 def detect_asset_issues(
@@ -71,6 +96,8 @@ def _check_failed_asset_requests(
             continue
         is_failed = (req.status is not None and (req.status >= 400 or req.status == 0))
         if not is_failed:
+            continue
+        if _is_tracking_url(req.url):
             continue
         if req.url in seen_urls:
             continue
@@ -152,3 +179,16 @@ def _is_image_url(url: str) -> bool:
 
 def _is_asset_url(url: str) -> bool:
     return _is_font_url(url) or _is_image_url(url)
+
+
+def _is_tracking_url(url: str) -> bool:
+    try:
+        domain = urlparse(url).netloc.lower()
+    except Exception:
+        return False
+    if domain in _TRACKING_DOMAINS:
+        return True
+    path = _url_path_lower(url)
+    if path.endswith(".gif") and _TRACKING_QUERY_HINTS.search(url):
+        return True
+    return False

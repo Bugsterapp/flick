@@ -5,9 +5,10 @@ from urllib.parse import urlparse
 from src.posthog_pipeline.detection.models import Finding, FindingEvidence, ScreenshotHint
 from src.posthog_pipeline.extraction.models import NavigationEvent
 
-_RAPID_RELOAD_THRESHOLD_MS = 2_000
+_RAPID_RELOAD_MIN_MS = 200
+_RAPID_RELOAD_MAX_MS = 2_000
 _REDIRECT_CHAIN_WINDOW_MS = 5_000
-_REDIRECT_CHAIN_MIN_LENGTH = 3
+_REDIRECT_CHAIN_MIN_LENGTH = 4
 
 
 def detect_redirect_issues(navigation: list[NavigationEvent]) -> list[Finding]:
@@ -40,6 +41,8 @@ def _check_url_loops(
         c = _normalise_url(navigation[i + 2].url)
 
         if a == c and a != b:
+            if b.startswith(a + "/"):
+                continue
             window_ms = navigation[i + 2].timestamp - navigation[i].timestamp
             if window_ms > 30_000:
                 continue
@@ -72,7 +75,7 @@ def _check_rapid_reloads(
         prev = navigation[i - 1]
         curr = navigation[i]
         delta = curr.timestamp - prev.timestamp
-        if delta <= 0 or delta > _RAPID_RELOAD_THRESHOLD_MS:
+        if delta < _RAPID_RELOAD_MIN_MS or delta > _RAPID_RELOAD_MAX_MS:
             continue
         if _normalise_url(prev.url) == _normalise_url(curr.url):
             findings.append(
@@ -96,6 +99,32 @@ def _check_rapid_reloads(
             return
 
 
+def _url_parent(url: str) -> str:
+    """Return the parent path of a URL (everything up to the last segment)."""
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    parent = path.rsplit("/", 1)[0] if "/" in path else path
+    return f"{parsed.scheme}://{parsed.netloc}{parent}"
+
+
+def _is_spa_routing_pattern(urls: list[str]) -> bool:
+    """Return True if the chain looks like intentional SPA tab/routing navigation.
+
+    Covers two patterns:
+    - Pure nesting: /a -> /a/b -> /a/b/c (each URL is a prefix of the next)
+    - Sibling + nesting: /a/tests -> /a/settings -> /a/settings/info
+      (transitions are either between siblings sharing the same parent or nesting)
+    """
+    if len(urls) < 2:
+        return True
+    for i in range(len(urls) - 1):
+        is_nesting = urls[i + 1].startswith(urls[i] + "/") or urls[i + 1].startswith(urls[i])
+        is_sibling = _url_parent(urls[i]) == _url_parent(urls[i + 1])
+        if not is_nesting and not is_sibling:
+            return False
+    return True
+
+
 def _check_redirect_chains(
     navigation: list[NavigationEvent],
     findings: list[Finding],
@@ -114,6 +143,9 @@ def _check_redirect_chains(
 
         urls_in_chain = [_normalise_url(navigation[j].url) for j in range(chain_start, i + 1)]
         if len(set(urls_in_chain)) < 2:
+            continue
+
+        if _is_spa_routing_pattern(urls_in_chain):
             continue
 
         findings.append(
