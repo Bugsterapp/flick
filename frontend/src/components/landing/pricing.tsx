@@ -9,10 +9,9 @@ import { Check } from "lucide-react";
 export function Pricing() {
   const [sessions, setSessions] = useState(50000);
   const costPerSession = 0.02;
+  const MIN_SESSIONS = 1000;
   
-  // Base 100 USD price includes up to 5000 sessions
   const calculateCost = (totalSessions: number) => {
-    if (totalSessions === 0) return 0;
     if (totalSessions <= 5000) return 100;
     return 100 + Math.round((totalSessions - 5000) * costPerSession);
   };
@@ -50,7 +49,7 @@ export function Pricing() {
               {/* Custom tooltip above slider */}
               <div 
                 className="absolute top-0 -translate-x-1/2 -translate-y-[120%] flex flex-col items-center"
-                style={{ left: `${Math.max(0, Math.min(100, ((sessions - 0) / (150000 - 0)) * 100))}%` }}
+                style={{ left: `${Math.max(0, Math.min(100, ((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100))}%` }}
               >
                 <div className="bg-dark-900 text-vanilla-100 border-[1.5px] border-[#050505] font-mono font-bold text-[13px] px-3 py-1 rounded-[8px] whitespace-nowrap">
                   {formatNumber(sessions)}
@@ -60,14 +59,14 @@ export function Pricing() {
               {/* Range Input */}
               <input
                 type="range"
-                min="0"
+                min={MIN_SESSIONS}
                 max="150000"
                 step="1000"
                 value={sessions}
                 onChange={(e) => setSessions(Number(e.target.value))}
                 className="w-full h-3 bg-dark-900/10 rounded-full appearance-none cursor-pointer focus:outline-none accent-sky-500"
                 style={{
-                  background: `linear-gradient(to right, #058BFF 0%, #058BFF ${((sessions - 0) / (150000 - 0)) * 100}%, rgba(56, 56, 56, 0.1) ${((sessions - 0) / (150000 - 0)) * 100}%, rgba(56, 56, 56, 0.1) 100%)`
+                  background: `linear-gradient(to right, #058BFF 0%, #058BFF ${((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100}%, rgba(56, 56, 56, 0.1) ${((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100}%, rgba(56, 56, 56, 0.1) 100%)`
                 }}
               />
               <style jsx>{`
@@ -93,7 +92,7 @@ export function Pricing() {
               `}</style>
 
               <div className="flex justify-between mt-5 text-xs font-mono text-dark-600">
-                <span>0</span>
+                <span>1k</span>
                 <span>150k</span>
               </div>
             </div>
@@ -136,7 +135,7 @@ export function Pricing() {
                 <svg className="h-4 w-4 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
-                500 sessions free trial
+                First 500 sessions for free
               </div>
               <div className="flex items-center gap-2">
                 <svg className="h-4 w-4 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
