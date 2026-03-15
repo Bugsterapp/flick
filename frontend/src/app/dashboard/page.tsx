@@ -274,10 +274,6 @@ export default function DashboardPage() {
           {latestRun?.phase_message && (
             <p className="mt-1 text-sm text-red-700">{latestRun.phase_message}</p>
           )}
-          <p className="mt-1 text-sm text-red-700">
-            PostHog denied access to session recordings. Verify your PostHog host, project ID,
-            and Personal API key scopes, then run analysis again.
-          </p>
         </div>
       )}
       {latestRun?.status === "running" && (
