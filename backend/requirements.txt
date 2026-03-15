@@ -7,6 +7,7 @@ pydantic[email]==2.10.3
 pydantic-settings==2.7.0
 httpx==0.28.1
 anthropic==0.40.0
+google-genai
 braintrust
 python-multipart==0.0.19
 python-snappy==0.7.3
