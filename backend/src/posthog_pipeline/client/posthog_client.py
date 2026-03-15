@@ -103,7 +103,7 @@ class PipelinePostHogClient:
         self,
         session_id: str,
         blob_key: str,
-        decompress: bool = False,
+        decompress: bool = True,
     ) -> bytes:
         return await self.fetch_blob_range(
             session_id=session_id,
@@ -117,7 +117,7 @@ class PipelinePostHogClient:
         session_id: str,
         start_blob_key: str,
         end_blob_key: str,
-        decompress: bool = False,
+        decompress: bool = True,
     ) -> bytes:
         last_exc: Exception | None = None
         for attempt in range(_RETRY_MAX):
