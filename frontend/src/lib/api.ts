@@ -339,13 +339,14 @@ export const analysis = {
       `/api/projects/${projectId}/analysis/config`,
     ),
 
-  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean, sessionIds?: string[]) =>
+  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean, sessionIds?: string[], detectionMode?: string) =>
     requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
       body: JSON.stringify({
         session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
+        detection_mode: detectionMode ?? "heuristic_first",
       }),
     }),
 
@@ -436,6 +437,24 @@ export const integrations = {
       `/api/projects/${projectId}/integrations/posthog/oauth/callback`,
       { method: "POST", body: JSON.stringify({ code, code_verifier: codeVerifier }) },
     ),
+};
+
+export const metrics = {
+  overview: (projectId: string, params?: { run_id?: string; days?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.run_id) qs.set("run_id", params.run_id);
+    if (params?.days) qs.set("days", String(params.days));
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any>(`/api/projects/${projectId}/metrics/overview${suffix}`);
+  },
+
+  detectors: (projectId: string, params?: { run_id?: string; days?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.run_id) qs.set("run_id", params.run_id);
+    if (params?.days) qs.set("days", String(params.days));
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any>(`/api/projects/${projectId}/metrics/detectors${suffix}`);
+  },
 };
 
 export const auditLogs = {
