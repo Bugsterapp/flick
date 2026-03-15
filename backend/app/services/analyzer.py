@@ -5,18 +5,11 @@ import logging
 from datetime import datetime, timedelta
 from urllib.parse import urlparse, urlunparse
 
-from braintrust import init_logger
-
 from app.config import settings
 from app.services.llm_client import create_llm_client
 from src.posthog_pipeline.extraction.models import SessionStreams
 
 logger = logging.getLogger(__name__)
-
-if settings.BRAINTRUST_API_KEY:
-    bt_logger = init_logger(project="flick", api_key=settings.BRAINTRUST_API_KEY)
-else:
-    bt_logger = init_logger(project="flick")
 
 
 ANALYSIS_PROMPT = """You are a UX analyst. Analyze this user session from a web application and identify UX issues.
