@@ -21,6 +21,9 @@ export function Header() {
 
         {/* Right CTA / Mobile Menu */}
         <div className="flex items-center justify-end shrink-0 gap-4">
+          <Button href="/auth/login" size="large" variant="outline" className="hidden md:inline-flex">
+            Log in
+          </Button>
           <Button href="/auth/signup" size="large" variant="accent" className="hidden md:inline-flex">
             Try for free
           </Button>
