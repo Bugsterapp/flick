@@ -299,6 +299,21 @@ class SlackClient:
             "attachments": [{"color": color, "blocks": []}],
         })
 
+    async def send_welcome(self) -> None:
+        blocks = [
+            {
+                "type": "section",
+                "text": {
+                    "type": "mrkdwn",
+                    "text": ":wave: *Flick is now connected to this channel!*\nAs soon as issues are detected in your product, you'll receive a notification here.",
+                },
+            },
+        ]
+        await self._post("chat.postMessage", {
+            "channel": self.channel,
+            "blocks": blocks,
+        })
+
     @staticmethod
     async def list_channels(bot_token: str) -> list[dict]:
         """Fetch channels the bot can post to (public + private it's been added to)."""

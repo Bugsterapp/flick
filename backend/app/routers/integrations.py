@@ -1016,6 +1016,66 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
     return {}
 
 
+@router.post("/slack/refresh-channels")
+async def refresh_slack_channels(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    integration_config = await _get_integration_config(project_id, "slack", db)
+    if not integration_config:
+        raise HTTPException(status_code=400, detail="Slack integration not configured")
+
+    bot_token = integration_config.get("bot_token", "")
+    if not bot_token:
+        raise HTTPException(status_code=400, detail="Slack bot token not found")
+
+    try:
+        channels = await SlackClient.list_channels(bot_token)
+    except Exception:
+        channels = []
+
+    integration_config["channels"] = channels
+    result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == project_id,
+            IntegrationCredential.type == "slack",
+        )
+    )
+    record = result.scalar_one_or_none()
+    if record:
+        record.config = integration_config
+        await db.commit()
+
+    return {"ok": True, "channels": channels}
+
+
+@router.post("/slack/welcome")
+async def send_slack_welcome(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    integration_config = await _get_integration_config(project_id, "slack", db)
+    if not integration_config:
+        raise HTTPException(status_code=400, detail="Slack integration not configured")
+
+    bot_token = integration_config.get("bot_token", "")
+    channel_id = integration_config.get("channel_id", "")
+    if not bot_token or not channel_id:
+        raise HTTPException(status_code=400, detail="Slack bot token or channel not configured")
+
+    client = SlackClient(bot_token, channel_id)
+    try:
+        await client.send_welcome()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to send welcome: {e}")
+
+    return {"ok": True}
+
+
 def _normalize_config(integration_type: str, config: dict) -> dict:
     config = config or {}
     if integration_type == "linear":

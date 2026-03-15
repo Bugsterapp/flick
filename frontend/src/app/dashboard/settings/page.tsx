@@ -346,6 +346,8 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const searchParams = useSearchParams();
   const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
+  const [showChannelModal, setShowChannelModal] = useState(false);
+  const [selectedModalChannel, setSelectedModalChannel] = useState("");
 
   const { data: integrations } = useQuery({
     queryKey: ["integrations", projectId],
@@ -358,12 +360,10 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const channels: { id: string; name: string; is_private: boolean }[] = config.channels || [];
 
   useEffect(() => {
-    if (searchParams.get("slack") === "connected") {
-      setToast("Slack connected successfully!");
-      const timer = setTimeout(() => setToast(""), 4000);
-      return () => clearTimeout(timer);
+    if (searchParams.get("slack") === "connected" && existing && !config.channel_id) {
+      setShowChannelModal(true);
     }
-  }, [searchParams]);
+  }, [searchParams, existing, config.channel_id]);
 
   const updateConfig = useMutation({
     mutationFn: (patch: Record<string, any>) =>
@@ -371,6 +371,10 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
     },
+  });
+
+  const sendWelcome = useMutation({
+    mutationFn: () => intApi.sendSlackWelcome(projectId),
   });
 
   const remove = useMutation({
@@ -393,12 +397,27 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
     try {
       const { authorize_url, state } = await intApi.getSlackOAuthUrl(projectId);
       sessionStorage.setItem("slack_oauth_state", state);
-      window.location.href = authorize_url;
+      window.open(authorize_url, "_blank");
     } catch (err: any) {
       setRedirecting(false);
       setToast(`Error: ${err.message}`);
       setTimeout(() => setToast(""), 4000);
     }
+  }
+
+  async function handleChannelSelect() {
+    if (!selectedModalChannel) return;
+    const ch = channels.find((c) => c.id === selectedModalChannel);
+    await updateConfig.mutateAsync({
+      channel_id: selectedModalChannel,
+      channel_name: ch?.name || "",
+    });
+    setShowChannelModal(false);
+    setToast("Slack connected! Welcome message sent.");
+    setTimeout(() => setToast(""), 4000);
+    try {
+      await sendWelcome.mutateAsync();
+    } catch {}
   }
 
   if (existing) {
@@ -408,6 +427,51 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
 
     return (
       <div className="space-y-4">
+        {/* Channel picker modal */}
+        {showChannelModal && channels.length > 0 && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+            <div className="bg-white rounded-lg shadow-xl p-6 max-w-sm w-full mx-4">
+              <h3 className="font-semibold text-gray-900 mb-1">Choose a channel for alerts</h3>
+              <p className="text-sm text-gray-500 mb-4">
+                Select where Flick should post bug reports. For private channels, invite the bot first by typing <code className="text-xs bg-gray-100 px-1 py-0.5 rounded">/invite @Flick</code> in that channel.
+              </p>
+              <div className="flex gap-2 mb-4">
+                <select
+                  value={selectedModalChannel}
+                  onChange={(e) => setSelectedModalChannel(e.target.value)}
+                  className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg bg-white text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                >
+                  <option value="">Select a channel</option>
+                  {channels.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      {ch.is_private ? "🔒 " : "#"}{ch.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={async () => {
+                    await intApi.refreshSlackChannels(projectId);
+                    queryClient.invalidateQueries({ queryKey: ["integrations", projectId] });
+                  }}
+                  title="Refresh channels"
+                  className="px-2.5 py-2.5 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors shrink-0"
+                >
+                  <svg className="h-4 w-4 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+              </div>
+              <button
+                onClick={handleChannelSelect}
+                disabled={!selectedModalChannel || updateConfig.isPending}
+                className="w-full px-4 py-2.5 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
+              >
+                {updateConfig.isPending ? "Connecting..." : "Send notifications here"}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-center gap-2">
           <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-sm">Slack</h3>
@@ -434,12 +498,13 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
             {channels.length > 0 ? (
               <select
                 value={config.channel_id || ""}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const ch = channels.find((c) => c.id === e.target.value);
-                  updateConfig.mutate({
+                  await updateConfig.mutateAsync({
                     channel_id: e.target.value,
                     channel_name: ch?.name || "",
                   });
+                  try { await sendWelcome.mutateAsync(); } catch {}
                 }}
                 className="w-full px-3 py-2 border border-bugster-dark rounded bg-bugster-bg/50 text-sm focus:ring-2 focus:ring-bugster-blue focus:bg-white outline-none transition-all"
               >
