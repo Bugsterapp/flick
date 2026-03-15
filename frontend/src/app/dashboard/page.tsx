@@ -192,7 +192,7 @@ export default function DashboardPage() {
     });
 
     // Sort the keys alphabetically
-    return new Map([...map.entries()].sort((a, b) => a[0].localeCompare(b[0])));
+    return new Map(Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])));
   }, [groupsList, groupBy]);
 
   const toggleSection = (section: string) => {
