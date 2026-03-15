@@ -28,6 +28,7 @@ import {
   Code,
   ChevronLeft,
   ChevronRight,
+  Mail,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 
@@ -44,6 +45,10 @@ export default function IssueGroupDetailPage() {
   const [selectedOccurrence, setSelectedOccurrence] = useState<any>(null);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [iframeError, setIframeError] = useState(false);
+  const [showEmailModal, setShowEmailModal] = useState(false);
+  const [emailTo, setEmailTo] = useState("");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
   const embedFixAttempted = useRef<string | null>(null);
 
   const { data: group, isLoading } = useQuery({
@@ -128,6 +133,25 @@ export default function IssueGroupDetailPage() {
     },
   });
 
+  const sendEmail = useMutation({
+    mutationFn: () =>
+      intApi.sendIssueEmail(project.id, {
+        issue_group_id: id as string,
+        to_email: emailTo,
+        subject: emailSubject,
+        body: emailBody,
+      }),
+    onSuccess: () => {
+      setShowEmailModal(false);
+      setToast({ message: "Email sent!" });
+      setTimeout(() => setToast(null), 4000);
+    },
+    onError: (err: any) => {
+      setToast({ message: `Error: ${err.message}` });
+      setTimeout(() => setToast(null), 4000);
+    },
+  });
+
   const updateGroup = useMutation({
     mutationFn: (data: any) => groupsApi.update(project.id, id as string, data),
     onSuccess: () => {
@@ -147,6 +171,29 @@ export default function IssueGroupDetailPage() {
       setTimeout(() => setToast(null), 4000);
     },
   });
+
+  const [draftLoading, setDraftLoading] = useState(false);
+
+  async function openEmailModal() {
+    setEmailTo(userEmail);
+    setEmailSubject("We noticed an issue with your experience");
+    setEmailBody("");
+    setShowEmailModal(true);
+    setDraftLoading(true);
+    try {
+      const draft = await intApi.generateEmailDraft(project.id, id as string);
+      setEmailSubject(draft.subject);
+      setEmailBody(draft.body);
+    } catch {
+      setEmailBody(
+        `Hi there,\n\nWe noticed you ran into an issue while using our app — specifically, "${group?.title || "an unexpected error"}".\n\nWe've identified the problem and our team is working on a fix. We apologize for the inconvenience.\n\nIf you have any questions, feel free to reply to this email.\n\nBest,\n${project?.name || "The"} Team`
+      );
+    } finally {
+      setDraftLoading(false);
+    }
+  }
+
+  const userEmail = group?.affected_users?.find((u: string) => u.includes("@")) || "";
 
   if (isLoading || !group) {
     return (
@@ -203,6 +250,84 @@ export default function IssueGroupDetailPage() {
                 className="px-3 py-1.5 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700"
               >
                 Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Email compose modal */}
+      {showEmailModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-lg shadow-xl w-full max-w-lg mx-4">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200">
+              <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                <Mail className="h-4 w-4" />
+                Email affected user
+              </h3>
+              <button
+                onClick={() => setShowEmailModal(false)}
+                className="text-gray-400 hover:text-gray-600 text-lg leading-none"
+              >
+                &times;
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label className="block text-xs font-mono font-medium text-gray-600 uppercase tracking-wider mb-1.5">To</label>
+                <input
+                  type="email"
+                  value={emailTo}
+                  onChange={(e) => setEmailTo(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                  placeholder="user@example.com"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-gray-600 uppercase tracking-wider mb-1.5">Subject</label>
+                <input
+                  type="text"
+                  value={emailSubject}
+                  onChange={(e) => setEmailSubject(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-gray-600 uppercase tracking-wider mb-1.5">
+                  Message
+                  {draftLoading && <span className="ml-2 text-blue-500 normal-case tracking-normal font-normal">generating with AI...</span>}
+                </label>
+                <textarea
+                  value={emailBody}
+                  onChange={(e) => setEmailBody(e.target.value)}
+                  rows={8}
+                  disabled={draftLoading}
+                  placeholder={draftLoading ? "Generating email draft..." : ""}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none resize-y disabled:bg-gray-50 disabled:text-gray-400"
+                />
+              </div>
+              <p className="text-[11px] text-gray-400">
+                Sent as &ldquo;{project?.name || "Flick"} via Flick&rdquo; with Flick branding in the footer.
+              </p>
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-4 border-t border-gray-200 bg-gray-50 rounded-b-lg">
+              <button
+                onClick={() => setShowEmailModal(false)}
+                className="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => sendEmail.mutate()}
+                disabled={sendEmail.isPending || !emailTo || !emailSubject || !emailBody}
+                className="px-4 py-2 text-sm bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors flex items-center gap-2"
+              >
+                {sendEmail.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Mail className="h-3.5 w-3.5" />
+                )}
+                Send email
               </button>
             </div>
           </div>
@@ -273,6 +398,13 @@ export default function IssueGroupDetailPage() {
             ) : (
               <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="h-4 w-4" />
             )}
+          </button>
+          <button
+            onClick={openEmailModal}
+            title="Email the affected user"
+            className="p-2 border border-bugster-dark rounded hover:bg-bugster-yellow/20 disabled:opacity-50 transition-colors text-bugster-dark shadow-sm"
+          >
+            <Mail className="h-4 w-4" />
           </button>
           
           <button

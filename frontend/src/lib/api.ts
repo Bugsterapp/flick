@@ -437,6 +437,18 @@ export const integrations = {
       { method: "POST" },
     ),
 
+  generateEmailDraft: (projectId: string, issueGroupId: string) =>
+    requestBackend<{ subject: string; body: string }>(
+      `/api/projects/${projectId}/integrations/email/draft?issue_group_id=${issueGroupId}`,
+      { method: "POST" },
+    ),
+
+  sendIssueEmail: (projectId: string, data: { issue_group_id: string; to_email: string; subject: string; body: string }) =>
+    requestBackend<{ ok: boolean; email_id: string }>(
+      `/api/projects/${projectId}/integrations/email/send`,
+      { method: "POST", body: JSON.stringify(data) },
+    ),
+
   getPostHogOAuthUrl: (projectId: string) =>
     requestBackend<{ authorize_url: string; state: string; code_verifier: string }>(
       `/api/projects/${projectId}/integrations/posthog/oauth/authorize`,

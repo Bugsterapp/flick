@@ -23,6 +23,7 @@ from app.models.integration_credential import IntegrationCredential
 from app.auth import AuthUser, get_current_user
 from app.services.linear_client import LinearClient, LinearClientError
 from app.services.slack_client import SlackClient, SlackApiError
+from app.services.email_client import send_issue_email, generate_email_draft
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
@@ -43,6 +44,13 @@ POSTHOG_OAUTH_SCOPES = (
 
 class IntegrationSaveRequest(BaseModel):
     config: dict
+
+
+class EmailSendRequest(BaseModel):
+    issue_group_id: str
+    to_email: str
+    subject: str
+    body: str
 
 
 class IntegrationResponse(BaseModel):
@@ -1074,6 +1082,74 @@ async def send_slack_welcome(
         raise HTTPException(status_code=500, detail=f"Failed to send welcome: {e}")
 
     return {"ok": True}
+
+
+@router.post("/email/draft")
+async def generate_email(
+    project_id: str,
+    issue_group_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+
+    group_result = await db.execute(
+        select(IssueGroup).where(
+            IssueGroup.id == issue_group_id,
+            IssueGroup.project_id == project_id,
+        )
+    )
+    group = group_result.scalar_one_or_none()
+    if not group:
+        raise HTTPException(status_code=404, detail="Issue group not found")
+
+    try:
+        draft = generate_email_draft(
+            project_name=project.name or "our app",
+            title=group.title,
+            issue_type=group.type,
+            severity=group.severity,
+            description=group.description,
+            affected_element=group.affected_element,
+            occurrence_count=group.occurrence_count,
+        )
+        return draft
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to generate draft: {e}")
+
+
+@router.post("/email/send")
+async def send_email_to_user(
+    project_id: str,
+    req: EmailSendRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+
+    group_result = await db.execute(
+        select(IssueGroup).where(
+            IssueGroup.id == req.issue_group_id,
+            IssueGroup.project_id == project_id,
+        )
+    )
+    group = group_result.scalar_one_or_none()
+    if not group:
+        raise HTTPException(status_code=404, detail="Issue group not found")
+
+    if not settings.RESEND_API_KEY:
+        raise HTTPException(status_code=500, detail="Email sending is not configured on the server (missing RESEND_API_KEY)")
+
+    try:
+        result = await send_issue_email(
+            to=req.to_email,
+            subject=req.subject,
+            body=req.body,
+            from_name=project.name or "Flick",
+        )
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to send email: {e}")
 
 
 def _normalize_config(integration_type: str, config: dict) -> dict:

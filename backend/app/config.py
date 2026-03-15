@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     POSTHOG_OAUTH_REDIRECT_URI: str = "http://localhost:3000/auth/posthog/callback"
     POSTHOG_OAUTH_HOST: str = "https://us.posthog.com"
     FRONTEND_URL: str = "http://localhost:3000"
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_DOMAIN: str = "hello.bugster.dev"
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
 
