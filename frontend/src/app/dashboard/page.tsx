@@ -13,6 +13,7 @@ import {
   Filter,
   ChevronDown,
   ChevronRight,
+  Search,
 } from "lucide-react";
 
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
@@ -32,7 +33,10 @@ function phaseLabel(phase?: string): string {
     queued: "En cola",
     phase0_discovery: "Fase 0: Descubriendo sesiones",
     phase1_ingestion: "Fase 1: Ingestando replay",
-    analysis: "Analizando sesión",
+    phase2_extraction: "Fase 2: Extrayendo eventos",
+    phase3_detection: "Fase 3: Detectando issues",
+    phase4_journey: "Fase 4: Generando user journeys",
+    analysis: "Analizando sesión con LLM",
     persisting: "Guardando resultados",
     notifying: "Notificando integraciones",
     completed: "Completado",
@@ -50,6 +54,9 @@ export default function DashboardPage() {
   const [sourceFilter, setSourceFilter] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
+  const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
+  const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only">("heuristic_first");
+  const [sessionIdInput, setSessionIdInput] = useState("");
   const [toast, setToast] = useState("");
   const [groupBy, setGroupBy] = useState<"none" | "type" | "user">("none");
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
@@ -106,7 +113,13 @@ export default function DashboardPage() {
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess),
+    mutationFn: () => {
+      if (analysisMode === "session_id") {
+        const trimmed = sessionIdInput.trim();
+        return analysisApi.start(project.id, undefined, forceReprocess, [trimmed], detectionMode);
+      }
+      return analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
@@ -122,6 +135,8 @@ export default function DashboardPage() {
       setTimeout(() => setToast(""), 6000);
     },
   });
+
+  const canStart = analysisMode === "latest" || sessionIdInput.trim().length > 0;
 
   const sendLinear = useMutation({
     mutationFn: (groupId: string) => intApi.sendToLinear(project.id, groupId, groupId),
@@ -233,23 +248,80 @@ export default function DashboardPage() {
             />
             <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
           </label>
-          <div className="relative">
-            <select
-              value={sessionCount}
-              onChange={(e) => setSessionCount(Number(e.target.value))}
-              className="appearance-none px-4 pr-8 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm outline-none focus:ring-2 focus:ring-bugster-blue"
+          <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
+            <button
+              onClick={() => setDetectionMode("heuristic_first")}
+              className={`px-3 py-2 text-xs font-semibold transition-colors ${
+                detectionMode === "heuristic_first"
+                  ? "bg-bugster-dark text-white"
+                  : "bg-white text-bugster-dark hover:bg-gray-50"
+              }`}
+              title="Run heuristic detectors first, fall back to LLM if nothing found"
             >
-              {sessionCountOptions.map((n) => (
-                <option key={n} value={n}>
-                  Latest {n} sessions
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              Heuristic
+            </button>
+            <button
+              onClick={() => setDetectionMode("llm_only")}
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+                detectionMode === "llm_only"
+                  ? "bg-bugster-dark text-white"
+                  : "bg-white text-bugster-dark hover:bg-gray-50"
+              }`}
+              title="Skip heuristics, analyze with LLM directly"
+            >
+              LLM
+            </button>
           </div>
+          <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
+            <button
+              onClick={() => setAnalysisMode("latest")}
+              className={`px-3 py-2 text-xs font-semibold transition-colors ${
+                analysisMode === "latest"
+                  ? "bg-bugster-dark text-white"
+                  : "bg-white text-bugster-dark hover:bg-gray-50"
+              }`}
+            >
+              Latest
+            </button>
+            <button
+              onClick={() => setAnalysisMode("session_id")}
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+                analysisMode === "session_id"
+                  ? "bg-bugster-dark text-white"
+                  : "bg-white text-bugster-dark hover:bg-gray-50"
+              }`}
+            >
+              <Search className="h-3 w-3 inline-block mr-1 -mt-0.5" />
+              Session ID
+            </button>
+          </div>
+          {analysisMode === "latest" ? (
+            <div className="relative">
+              <select
+                value={sessionCount}
+                onChange={(e) => setSessionCount(Number(e.target.value))}
+                className="appearance-none px-4 pr-8 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm outline-none focus:ring-2 focus:ring-bugster-blue"
+              >
+                {sessionCountOptions.map((n) => (
+                  <option key={n} value={n}>
+                    Latest {n} sessions
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          ) : (
+            <input
+              type="text"
+              value={sessionIdInput}
+              onChange={(e) => setSessionIdInput(e.target.value)}
+              placeholder="Paste session ID..."
+              className="px-3 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-mono text-sm outline-none focus:ring-2 focus:ring-bugster-blue w-64 placeholder:text-gray-400"
+            />
+          )}
           <button
             onClick={() => startAnalysis.mutate()}
-            disabled={isRunning || startAnalysis.isPending}
+            disabled={isRunning || startAnalysis.isPending || !canStart}
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 transition-colors border border-transparent"
           >
             {isRunning ? (
@@ -260,7 +332,7 @@ export default function DashboardPage() {
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current" />
-                Analyze Sessions
+                {analysisMode === "session_id" ? "Analyze Session" : "Analyze Sessions"}
               </>
             )}
           </button>
