@@ -76,3 +76,17 @@ htmlcov/
 *.seed
 *.pid.lock
 frontend/tsconfig.tsbuildinfo
+
+# ------------------------------
+# Terraform
+# ------------------------------
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+terraform.tfvars
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
