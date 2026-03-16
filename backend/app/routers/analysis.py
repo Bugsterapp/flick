@@ -24,7 +24,7 @@ class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
-    detection_mode: Literal["heuristic_first", "llm_only"] = "heuristic_first"
+    detection_mode: Literal["heuristic_first", "llm_only", "vision_pipeline"] = "heuristic_first"
 
 
 class AnalysisRunResponse(BaseModel):
