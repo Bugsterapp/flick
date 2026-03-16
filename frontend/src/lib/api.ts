@@ -238,12 +238,12 @@ export const issues = {
 export const issueGroups = {
   list: async (projectId: string, params?: Record<string, string>) => {
     const supabase = getSupabaseBrowserClient();
-    const limit = Number(params?.limit || 50);
+    const limit = Number(params?.limit || 25);
     const offset = Number(params?.offset || 0);
 
     let query = supabase
       .from("issue_groups")
-      .select("*")
+      .select("*", { count: "exact" })
       .eq("project_id", projectId)
       .order("last_seen", { ascending: false })
       .range(offset, offset + limit - 1);
@@ -261,11 +261,11 @@ export const issueGroups = {
       query = query.eq("source", params.source);
     }
 
-    const { data, error } = await query;
+    const { data, error, count } = await query;
     if (error) {
       mapSupabaseError(error);
     }
-    return data || [];
+    return { data: data || [], count: count ?? 0 };
   },
 
   get: async (projectId: string, groupId: string) => {
