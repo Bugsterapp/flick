@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import base64
+import gzip
+import logging
 from typing import Any
 
 import orjson
@@ -7,6 +10,8 @@ import snappy
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
+
+logger = logging.getLogger(__name__)
 
 
 async def ingest_session_blobs(
@@ -59,6 +64,7 @@ def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
             window_id, rrweb_event = parsed_json
             if not isinstance(window_id, str) or not isinstance(rrweb_event, dict):
                 continue
+            rrweb_event = _decompress_event_data(rrweb_event)
             parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
             
         # Format B: {"windowId": "...", "data": [{event1}, {event2}]}
@@ -71,8 +77,10 @@ def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
             if isinstance(events_data, list):
                 for rrweb_event in events_data:
                     if isinstance(rrweb_event, dict):
+                        rrweb_event = _decompress_event_data(rrweb_event)
                         parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
             elif isinstance(events_data, dict):
+                events_data = _decompress_event_data(events_data)
                 parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=events_data))
 
     return parsed
@@ -140,6 +148,79 @@ def blob_events_to_analyzer_events(parsed_events: list[ParsedBlobEvent]) -> list
             }
         )
     return adapted
+
+
+def _decompress_event_data(event: dict) -> dict:
+    """Decompress event-level `data` field if it's a compressed string.
+
+    PostHog's posthog-js SDK compresses large event payloads (especially
+    FullSnapshots) using gzip via fflate, then base64-encodes the result.
+    """
+    data = event.get("data")
+    if not isinstance(data, str):
+        return event
+
+    decoded = _try_decode_compressed_string(data)
+    if decoded is not None:
+        event["data"] = decoded
+    else:
+        logger.warning(
+            "Could not decompress event data string (%d chars) for event type %s",
+            len(data), event.get("type"),
+        )
+    return event
+
+
+def _try_decode_compressed_string(data_str: str) -> Any:
+    # Strategy 1: raw bytes (latin-1) -> gzip -> JSON
+    # PostHog's posthog-js compresses with fflate (gzip), stored as latin-1 chars
+    try:
+        raw = data_str.encode("latin-1")
+        decompressed = gzip.decompress(raw)
+        return orjson.loads(decompressed)
+    except Exception:
+        pass
+
+    # Strategy 2: raw bytes (latin-1) -> snappy -> JSON
+    try:
+        raw = data_str.encode("latin-1")
+        decompressed = snappy.decompress(raw)
+        return orjson.loads(decompressed)
+    except Exception:
+        pass
+
+    # Strategy 3: base64 -> gzip -> JSON
+    try:
+        raw = base64.b64decode(data_str)
+        decompressed = gzip.decompress(raw)
+        return orjson.loads(decompressed)
+    except Exception:
+        pass
+
+    # Strategy 3: base64 -> snappy -> JSON
+    try:
+        raw = base64.b64decode(data_str)
+        decompressed = snappy.decompress(raw)
+        return orjson.loads(decompressed)
+    except Exception:
+        pass
+
+    # Strategy 4: double base64 -> gzip -> JSON (PostHog PR #15542)
+    try:
+        raw = base64.b64decode(data_str)
+        raw = base64.b64decode(raw)
+        decompressed = gzip.decompress(raw)
+        return orjson.loads(decompressed)
+    except Exception:
+        pass
+
+    # Strategy 5: raw JSON string (uncompressed but stringified)
+    try:
+        return orjson.loads(data_str.encode())
+    except Exception:
+        pass
+
+    return None
 
 
 def _coerce_blob_key(value: str) -> int:
