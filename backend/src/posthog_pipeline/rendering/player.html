@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>rrweb replay</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #fff; overflow: hidden; }
+    #player { width: 100vw; height: 100vh; }
+    .rr-player { width: 100% !important; height: 100% !important; }
+    .rr-player__frame { width: 100% !important; height: 100% !important; }
+    .replayer-wrapper { transform-origin: top left; }
+  </style>
+  <link rel="stylesheet" href="./static/style.css">
+  <script src="./static/rrweb-player.js"></script>
+</head>
+<body>
+  <div id="player"></div>
+  <script>
+    let player = null;
+
+    function initPlayer(events, width, height) {
+      if (player) {
+        const el = document.getElementById('player');
+        el.innerHTML = '';
+      }
+      player = new rrwebPlayer({
+        target: document.getElementById('player'),
+        props: {
+          events: events,
+          width: width,
+          height: height,
+          autoPlay: false,
+          showController: false,
+          skipInactive: false,
+          mouseTail: false,
+        },
+      });
+      return true;
+    }
+
+    function seekTo(timeOffset) {
+      if (!player) return false;
+      player.goto(timeOffset, false);
+      return true;
+    }
+
+    function getMetadata() {
+      if (!player) return null;
+      const meta = player.getMetaData();
+      return {
+        startTime: meta.startTime,
+        endTime: meta.endTime,
+        totalTime: meta.totalTime,
+      };
+    }
+  </script>
+</body>
+</html>
