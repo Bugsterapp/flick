@@ -12,10 +12,12 @@ import {
   Loader2,
   Filter,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Search,
 } from "lucide-react";
 
+const PAGE_SIZE = 25;
 const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
 const ISSUE_TYPES = [
   "rage_click",
@@ -55,23 +57,30 @@ export default function DashboardPage() {
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
-  const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only">("heuristic_first");
+  const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only" | "vision_pipeline">("heuristic_first");
   const [sessionIdInput, setSessionIdInput] = useState("");
   const [toast, setToast] = useState("");
   const [groupBy, setGroupBy] = useState<"none" | "type" | "user">("none");
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
+  const [page, setPage] = useState(0);
 
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = {
+    limit: String(PAGE_SIZE),
+    offset: String(page * PAGE_SIZE),
+  };
   if (severityFilter) params.severity = severityFilter;
   if (typeFilter) params.type = typeFilter;
   if (statusFilter) params.status = statusFilter;
   if (sourceFilter) params.source = sourceFilter;
 
-  const { data: groupsList = [], isLoading } = useQuery({
+  const { data: groupsResult, isLoading } = useQuery({
     queryKey: ["issue-groups", project?.id, params],
     queryFn: () => groupsApi.list(project.id, params),
     enabled: !!project?.id,
   });
+  const groupsList = groupsResult?.data ?? [];
+  const totalCount = groupsResult?.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   const { data: stats } = useQuery({
     queryKey: ["issue-groups-stats", project?.id],
@@ -271,6 +280,17 @@ export default function DashboardPage() {
             >
               LLM
             </button>
+            <button
+              onClick={() => setDetectionMode("vision_pipeline")}
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+                detectionMode === "vision_pipeline"
+                  ? "bg-bugster-dark text-white"
+                  : "bg-white text-bugster-dark hover:bg-gray-50"
+              }`}
+              title="Detect signals, capture screenshots, verify with vision LLM"
+            >
+              Vision
+            </button>
           </div>
           <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
             <button
@@ -432,7 +452,7 @@ export default function DashboardPage() {
         <div className="relative">
           <select
             value={severityFilter}
-            onChange={(e) => setSeverityFilter(e.target.value)}
+            onChange={(e) => { setSeverityFilter(e.target.value); setPage(0); }}
             className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
           >
             <option value="">All severities</option>
@@ -447,7 +467,7 @@ export default function DashboardPage() {
         <div className="relative">
           <select
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
+            onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }}
             className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
           >
             <option value="">All types</option>
@@ -462,7 +482,7 @@ export default function DashboardPage() {
         <div className="relative">
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
             className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
           >
             <option value="">All statuses</option>
@@ -475,7 +495,7 @@ export default function DashboardPage() {
         <div className="relative">
           <select
             value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
+            onChange={(e) => { setSourceFilter(e.target.value); setPage(0); }}
             className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
           >
             <option value="">All sources</option>
@@ -513,6 +533,7 @@ export default function DashboardPage() {
             setStatusFilter("");
             setSourceFilter("");
             setGroupBy("none");
+            setPage(0);
           }}
           className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
         >
@@ -531,7 +552,7 @@ export default function DashboardPage() {
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
           <h3 className="font-medium text-bugster-dark">No issues found</h3>
           <p className="text-sm text-gray-500 mt-1">
-            {Object.keys(params).length > 0
+            {severityFilter || typeFilter || statusFilter || sourceFilter
               ? "Try adjusting your filters"
               : "Run an analysis to detect UX issues from your session replays"}
           </p>
@@ -608,6 +629,36 @@ export default function DashboardPage() {
                 );
               })
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Pagination */}
+      {!isLoading && totalCount > 0 && (
+        <div className="flex items-center justify-between mt-4 px-1">
+          <p className="text-sm text-gray-500 font-mono">
+            Showing {page * PAGE_SIZE + 1}–{Math.min((page + 1) * PAGE_SIZE, totalCount)} of {totalCount} issues
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={page === 0}
+              className="inline-flex items-center gap-1 px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm font-medium text-bugster-dark hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Previous
+            </button>
+            <span className="text-sm font-mono text-gray-600">
+              Page {page + 1} of {totalPages}
+            </span>
+            <button
+              onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              disabled={page >= totalPages - 1}
+              className="inline-flex items-center gap-1 px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm font-medium text-bugster-dark hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         </div>
       )}
