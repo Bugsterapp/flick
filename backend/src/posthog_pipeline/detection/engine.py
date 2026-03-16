@@ -4,14 +4,22 @@ import logging
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
+from typing import Any
 
 from src.posthog_pipeline.detection.asset_loading import detect_asset_issues
 from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
 from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
+from src.posthog_pipeline.detection.dom_flicker import detect_dom_flicker
+from src.posthog_pipeline.detection.error_dom_mutation import detect_error_dom_mutations
+from src.posthog_pipeline.detection.form_state_corruption import detect_form_state_corruption
+from src.posthog_pipeline.detection.inactivity_gap import detect_inactivity_gaps
 from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.detection.payload_bloat import detect_payload_bloat
+from src.posthog_pipeline.detection.posthog_event_signals import extract_posthog_event_signals
 from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issues
 from src.posthog_pipeline.detection.scroll_position import detect_scroll_issues
+from src.posthog_pipeline.detection.silent_failure import detect_silent_failures
+from src.posthog_pipeline.detection.skeleton_persistence import detect_skeleton_persistence
 from src.posthog_pipeline.detection.waterfall_delay import detect_waterfall_delays
 from src.posthog_pipeline.extraction.models import SessionStreams
 
@@ -35,11 +43,14 @@ class DetectionResult:
     detector_stats: list[DetectorStats]
 
 
-def run_all_detectors(streams: SessionStreams) -> DetectionResult:
+def run_all_detectors(
+    streams: SessionStreams,
+    query_events: list[dict[str, Any]] | None = None,
+) -> DetectionResult:
     findings: list[Finding] = []
     all_stats: list[DetectorStats] = []
 
-    detectors = [
+    detectors: list[tuple] = [
         (detect_content_overflow, [streams.dom_snapshots]),
         (detect_data_transformation, [streams.dom_snapshots]),
         (detect_scroll_issues, [streams.interactions, streams.navigation]),
@@ -47,7 +58,18 @@ def run_all_detectors(streams: SessionStreams) -> DetectionResult:
         (detect_payload_bloat, [streams.network, streams.navigation]),
         (detect_waterfall_delays, [streams.network]),
         (detect_asset_issues, [streams.network, streams.console]),
+        (detect_error_dom_mutations, [streams.mutation_log, streams.node_registry]),
+        (detect_skeleton_persistence, [streams.mutation_log, streams.node_registry]),
+        (detect_dom_flicker, [streams.mutation_log]),
+        (detect_silent_failures, [streams.network, streams.mutation_log, streams.node_registry]),
+        (detect_inactivity_gaps, [streams.interactions]),
+        (detect_form_state_corruption, [streams.interactions, streams.navigation]),
     ]
+
+    if query_events:
+        detectors.append(
+            (extract_posthog_event_signals, [query_events]),
+        )
 
     for detector_fn, args in detectors:
         stats = _run_safe(findings, detector_fn, *args)
