@@ -35,8 +35,10 @@ from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
 from src.posthog_pipeline.detection.models import Finding
+from src.posthog_pipeline.extraction.models import SessionStreams
 from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
+from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 from src.posthog_pipeline.ingestion.session_discovery import (
     build_manual_ui_context,
     discover_sessions,
@@ -102,6 +104,7 @@ async def process_replays(
                 api_key=api_key,
                 host=project.posthog_host,
                 project_id=project.posthog_project_id,
+                timeout_seconds=60.0,
             )
             analyzer = SessionAnalyzer()
 
@@ -188,7 +191,7 @@ async def process_replays(
                 )
 
             # Process recordings in batches
-            batch_size = 5
+            batch_size = 3
             for i in range(0, len(recordings), batch_size):
                 batch = recordings[i:i + batch_size]
 
@@ -273,7 +276,8 @@ async def process_replays(
                 run.issues_found = total_issues_found
                 await db.commit()
 
-                await asyncio.sleep(0.5)
+                batch_had_errors = any(isinstance(r, Exception) for r in results)
+                await asyncio.sleep(5.0 if batch_had_errors else 0.5)
 
             # Mark as completed
             run.status = "completed"
@@ -483,8 +487,17 @@ async def _process_single_recording(
         events = ingestion_result.analyzer_events
 
         if not events and not ingestion_result.blob_events:
-            logger.info(f"No events found for session {session_id}, skipping")
             elapsed = int((time.monotonic() - t_start) * 1000)
+            if ingestion_result.ingestion_failed:
+                logger.warning(f"Ingestion failed for session {session_id}, marking as failed_ingestion")
+                return SessionResult(
+                    session_id=session_id,
+                    status="failed_ingestion",
+                    error="Ingestion produced no data due to API errors",
+                    duration_ms=elapsed,
+                    detection_source=None,
+                )
+            logger.info(f"No events found for session {session_id}, skipping")
             return SessionResult(
                 session_id=session_id,
                 status="skipped",
@@ -541,6 +554,20 @@ async def _process_single_recording(
                 )
                 if llm_issues:
                     detection_source = "llm"
+
+        elif detection_mode == "vision_pipeline":
+            heuristic_findings, detector_stats = await _run_vision_pipeline(
+                run_id=run_id,
+                session_id=session_id,
+                session_index=session_index,
+                session_total=session_total,
+                streams=streams,
+                blob_events=ingestion_result.blob_events,
+                query_events=events,
+            )
+            if heuristic_findings:
+                detection_source = "vision"
+
         else:
             update_run_progress(
                 run_id=run_id,
@@ -550,7 +577,7 @@ async def _process_single_recording(
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
-            detection_result = run_all_detectors(streams)
+            detection_result = run_all_detectors(streams, query_events=events)
             raw_findings = detection_result.findings
             detector_stats = detection_result.detector_stats
             heuristic_findings = _dedup_findings(raw_findings)
@@ -598,6 +625,7 @@ async def _process_single_recording(
             "activity_score": recording.activity_score,
         }
 
+        source_prefix = "vision" if detection_mode == "vision_pipeline" else "heuristic"
         issue_dicts = _findings_to_issue_dicts(
             heuristic_findings,
             project_id=project_id,
@@ -606,6 +634,7 @@ async def _process_single_recording(
             embed_token=embed_token,
             blob_events_count=ingestion_result.blob_events_count,
             session_metadata=session_meta,
+            source_prefix=source_prefix,
         )
 
         # Generate user journeys for heuristic issues via a lightweight LLM call.
@@ -673,6 +702,111 @@ async def _process_single_recording(
         )
 
 
+async def _run_vision_pipeline(
+    *,
+    run_id: str,
+    session_id: str,
+    session_index: int,
+    session_total: int,
+    streams: SessionStreams,
+    blob_events: list[ParsedBlobEvent],
+    query_events: list[dict] | None,
+) -> tuple[list[Finding], list[DetectorStats]]:
+    """Run the tiered vision pipeline: detect -> filter -> capture -> verify -> merge."""
+
+    # Phase 3a: run all detectors (existing + new + PostHog event signals)
+    update_run_progress(
+        run_id=run_id,
+        phase="phase3_signal_extract",
+        message=f"Phase 3a: extracting bug signals {session_index}/{session_total}",
+        current_session_id=session_id,
+        current_session_index=session_index,
+        current_session_total=session_total,
+    )
+    detection_result = run_all_detectors(streams, query_events=query_events)
+    all_findings = _dedup_findings(detection_result.findings)
+    detector_stats = detection_result.detector_stats
+
+    logger.info(
+        "Session %s: signal extraction produced %d findings (%d after dedup)",
+        session_id, len(detection_result.findings), len(all_findings),
+    )
+
+    tier1_findings = [f for f in all_findings if (f.confidence_tier or 1) <= 1]
+    tier23_findings = [f for f in all_findings if f.confidence_tier is not None and f.confidence_tier >= 2]
+
+    if not tier23_findings:
+        logger.info("Session %s: no Tier 2/3 findings, skipping frame capture", session_id)
+        return all_findings, detector_stats
+
+    # Phase 3b: targeted frame capture
+    update_run_progress(
+        run_id=run_id,
+        phase="phase4_targeted_capture",
+        message=f"Phase 3b: capturing {len(tier23_findings)} frame sets {session_index}/{session_total}",
+        current_session_id=session_id,
+        current_session_index=session_index,
+        current_session_total=session_total,
+    )
+
+    try:
+        from src.posthog_pipeline.rendering.frame_capture import capture_frames
+
+        frames = await capture_frames(blob_events, all_findings)
+    except Exception:
+        logger.exception("Session %s: frame capture failed, returning unverified findings", session_id)
+        return all_findings, detector_stats
+
+    if not frames:
+        logger.warning("Session %s: frame capture returned no frames", session_id)
+        return all_findings, detector_stats
+
+    # Phase 3c: vision LLM verification
+    update_run_progress(
+        run_id=run_id,
+        phase="phase5_vision_verify",
+        message=f"Phase 3c: verifying {len(tier23_findings)} signals with vision LLM {session_index}/{session_total}",
+        current_session_id=session_id,
+        current_session_index=session_index,
+        current_session_total=session_total,
+    )
+
+    try:
+        from app.services.llm_client import create_llm_client
+        from src.posthog_pipeline.verification.vision_verifier import verify_findings
+
+        llm_client = create_llm_client()
+        results = await verify_findings(all_findings, frames, llm_client)
+
+        for vr in results:
+            if vr.signal_index < len(all_findings):
+                finding = all_findings[vr.signal_index]
+                finding.verification_status = vr.verdict
+                finding.verification_explanation = vr.explanation
+    except Exception:
+        logger.exception("Session %s: vision verification failed, returning unverified findings", session_id)
+        return all_findings, detector_stats
+
+    # Merge: keep tier 1 + confirmed/unclear tier 2/3, drop false_positives
+    merged: list[Finding] = []
+    for f in all_findings:
+        if f.verification_status == "false_positive":
+            continue
+        merged.append(f)
+
+    logger.info(
+        "Session %s: vision pipeline result: %d tier1, %d tier2/3 verified, "
+        "%d false positives dropped, %d final findings",
+        session_id,
+        len(tier1_findings),
+        len(tier23_findings),
+        len(all_findings) - len(merged),
+        len(merged),
+    )
+
+    return merged, detector_stats
+
+
 def _dedup_findings(findings: list[Finding]) -> list[Finding]:
     """Collapse duplicate findings within a single session.
 
@@ -705,8 +839,9 @@ def _findings_to_issue_dicts(
     embed_token: Optional[str],
     blob_events_count: int,
     session_metadata: dict,
+    source_prefix: str = "heuristic",
 ) -> list[dict]:
-    """Convert heuristic Finding objects into Issue-compatible dicts."""
+    """Convert Finding objects into Issue-compatible dicts."""
     results: list[dict] = []
     for f in findings:
         evidence = f.evidence.model_dump(mode="json")
@@ -729,7 +864,7 @@ def _findings_to_issue_dicts(
                 "evidence": evidence,
                 "blob_events_count": blob_events_count,
                 "occurrence_count": occurrence_count,
-                "source": "heuristic",
+                "source": source_prefix,
             },
             "replay_url": embed_url,
             "replay_embed_token": embed_token,
@@ -737,7 +872,7 @@ def _findings_to_issue_dicts(
             "fingerprint": _compute_fingerprint(
                 f.detector, f.signal, evidence.get("url"), affected,
             ),
-            "source": f"heuristic:{f.detector}",
+            "source": f"{source_prefix}:{f.detector}",
         })
     return results
 
