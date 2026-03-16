@@ -23,6 +23,7 @@ class SessionIngestionResult:
     blob_events_count: int
     blob_events: list[ParsedBlobEvent]
     analyzer_events: list[dict[str, Any]]
+    ingestion_failed: bool = False
 
 
 async def ingest_session_for_analysis(
@@ -33,7 +34,10 @@ async def ingest_session_for_analysis(
     query_task = fetch_session_events(client=client, session_id=recording.id)
     blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
 
-    if isinstance(blob_result, BaseException):
+    blob_failed = isinstance(blob_result, BaseException)
+    query_failed = isinstance(query_result, BaseException)
+
+    if blob_failed:
         logger.warning(
             "Blob ingestion failed for session %s: %s: %s",
             recording.id, type(blob_result).__name__, blob_result,
@@ -43,7 +47,7 @@ async def ingest_session_for_analysis(
     else:
         blob_events = blob_result
 
-    if isinstance(query_result, BaseException):
+    if query_failed:
         logger.warning(
             "Query event fetch failed for session %s: %s: %s",
             recording.id, type(query_result).__name__, query_result,
@@ -65,4 +69,5 @@ async def ingest_session_for_analysis(
         blob_events_count=len(blob_events),
         blob_events=blob_events,
         analyzer_events=analyzer_events,
+        ingestion_failed=blob_failed or query_failed,
     )
