@@ -1,3 +1,4 @@
+import base64
 import logging
 from typing import Protocol
 
@@ -24,6 +25,15 @@ GEMINI_PRO = "gemini-3-pro-preview"
 
 class LLMClient(Protocol):
     async def generate(self, prompt: str, *, model: str | None = None) -> str: ...
+
+    async def generate_with_images(
+        self,
+        prompt: str,
+        images: list[bytes],
+        *,
+        system: str | None = None,
+        model: str | None = None,
+    ) -> str: ...
 
 
 def _create_genai_client(api_key: str) -> BaseGenAIClient:
@@ -56,6 +66,27 @@ class GeminiClient:
         )
         return response.text
 
+    async def generate_with_images(
+        self,
+        prompt: str,
+        images: list[bytes],
+        *,
+        system: str | None = None,
+        model: str | None = None,
+    ) -> str:
+        parts: list = []
+        if system:
+            parts.append(types.Part.from_text(text=system + "\n\n"))
+        for img in images:
+            parts.append(types.Part.from_bytes(data=img, mime_type="image/png"))
+        parts.append(types.Part.from_text(text=prompt))
+        response = self.client.models.generate_content(
+            model=model or self.default_model,
+            contents=parts,
+            config=types.GenerateContentConfig(temperature=0),
+        )
+        return response.text
+
 
 class AnthropicClient:
     def __init__(self, api_key: str):
@@ -69,6 +100,37 @@ class AnthropicClient:
             max_tokens=4096,
             messages=[{"role": "user", "content": prompt}],
         )
+        return response.content[0].text.strip()
+
+    async def generate_with_images(
+        self,
+        prompt: str,
+        images: list[bytes],
+        *,
+        system: str | None = None,
+        model: str | None = None,
+    ) -> str:
+        content: list[dict] = []
+        for img in images:
+            content.append({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64.b64encode(img).decode("ascii"),
+                },
+            })
+        content.append({"type": "text", "text": prompt})
+
+        kwargs: dict = {
+            "model": model or self.default_model,
+            "max_tokens": 1024,
+            "messages": [{"role": "user", "content": content}],
+        }
+        if system:
+            kwargs["system"] = system
+
+        response = self.client.messages.create(**kwargs)
         return response.content[0].text.strip()
 
 
