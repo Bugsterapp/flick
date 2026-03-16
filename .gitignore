@@ -90,3 +90,15 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+.claude/skills/provider-resources
+.claude/skills/new-terraform-provider
+.gitignore
+.claude/skills/terraform-stacks
+.gitignore
+.claude/skills/terraform-search-import
+.gitignore
+.claude/skills/provider-actions
+.gitignore
+.claude/skills/terraform-style-guide
+.gitignore
+.claude/skills/terraform-test
