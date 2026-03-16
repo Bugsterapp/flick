@@ -27,3 +27,6 @@ class Finding(BaseModel):
     timestamp: int
     evidence: FindingEvidence
     confidence: float = Field(ge=0.0, le=1.0)
+    confidence_tier: int | None = None
+    verification_status: Literal["confirmed", "false_positive", "unclear"] | None = None
+    verification_explanation: str | None = None

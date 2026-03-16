@@ -4,7 +4,7 @@
 
 ```bash
 cd backend
-export POSTHOG_API_KEY=phx_...
+export POSTHOG_API_KEY=phx_7ihhxvMdDsltgXp8DWlYIZYxXO4u0EvFpZDtpFAOtMH4B3x
 export POSTHOG_HOST=https://us.posthog.com
 export POSTHOG_PROJECT_ID=170048
 
