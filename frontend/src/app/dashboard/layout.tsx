@@ -142,7 +142,7 @@ export default function DashboardLayout({
       <aside className="w-full md:w-[260px] border-b md:border-b-0 md:border-r border-dark-900/10 bg-vanilla-100 flex flex-col z-20 relative shrink-0">
         <div className="p-6 h-[88px] flex items-center">
           <Link href="/" className="flex items-center gap-2 group">
-            <img src="/flick-logo.svg" alt="Flick Logo" className="h-10 w-auto transition-transform group-hover:scale-105" />
+            <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-10 w-auto transition-transform group-hover:scale-105" />
           </Link>
         </div>
 

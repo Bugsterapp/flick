@@ -8,7 +8,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="hidden lg:flex flex-col w-[45%] bg-vanilla-200 border-r border-dark-900/10 relative overflow-hidden">
         <div className="p-10 relative z-20">
           <a href="/" className="flex items-center gap-2 group">
-            <img src="/flick-logo.svg" alt="Flick Logo" className="h-16 w-auto transition-transform group-hover:scale-105" />
+            <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-16 w-auto transition-transform group-hover:scale-105" />
           </a>
         </div>
 
@@ -57,7 +57,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-12 relative bg-white">
         <div className="absolute top-6 left-6 lg:hidden z-20">
           <a href="/" className="flex items-center gap-2 group">
-            <img src="/flick-logo.svg" alt="Flick Logo" className="h-10 w-auto" />
+            <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-10 w-auto" />
           </a>
         </div>
         <div className="w-full max-w-[400px]">

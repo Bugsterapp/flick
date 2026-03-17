@@ -8,11 +8,11 @@ export function Header() {
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 lg:px-10">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 group w-24 md:w-auto">
-          <img src="/flick-logo.svg" alt="Flick Logo" className="h-8 md:h-16 w-auto transition-transform group-hover:scale-105" />
+          <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-8 md:h-16 w-auto transition-transform group-hover:scale-105" />
         </a>
 
         {/* Center Nav */}
-        <nav className="hidden lg:flex justify-center items-center gap-8 text-[16px] text-dark-600 font-medium font-sans" role="navigation">
+        <nav className="hidden lg:flex justify-center items-center gap-8 text-lg text-dark-600 font-medium font-sans" role="navigation">
           <a href="#how-it-works" className="hover:text-dark-900 transition-colors">How it works</a>
           <a href="#features" className="hover:text-dark-900 transition-colors">Features</a>
           <a href="#pricing" className="hover:text-dark-900 transition-colors">Pricing</a>

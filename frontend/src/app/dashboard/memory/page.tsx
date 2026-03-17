@@ -134,7 +134,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
     <div className="space-y-8">
       {/* Context Blocks Section */}
       <div>
-        <label className="block font-semibold font-mono text-bugster-dark uppercase tracking-wider text-xs mb-2">
+        <label className="block font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs mb-2">
           Product Knowledge
         </label>
         <p className="text-sm text-gray-500 mb-4">
@@ -159,28 +159,28 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
               placeholder={remainingChars <= 0
                 ? "Context limit reached"
                 : 'Type a fact about your product and press Enter'}
-              className={`w-full pl-4 pr-24 py-3.5 border rounded-lg bg-white text-sm focus:ring-2 focus:ring-bugster-blue outline-none transition-all placeholder:text-gray-400 shadow-[2px_2px_0px_0px_#1A1A1A] focus:shadow-none focus:translate-x-[2px] focus:translate-y-[2px] ${
+              className={`w-full pl-4 pr-24 py-3.5 border rounded-lg bg-white text-sm focus:ring-2 focus:ring-sky-500 outline-none transition-all placeholder:text-gray-400 shadow-sm focus:shadow-none focus:translate-x-[2px] focus:translate-y-[2px] ${
                 inputTooLong || wouldExceedTotal
-                  ? "border-bugster-red"
-                  : "border-bugster-dark"
+                  ? "border-red-400"
+                  : "border-dark-900"
               } disabled:opacity-50 disabled:cursor-not-allowed`}
             />
             <button
               onClick={addBlock}
               disabled={!inputValue.trim() || inputTooLong || wouldExceedTotal}
-              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-semibold rounded bg-bugster-dark text-white hover:bg-bugster-blue disabled:opacity-30 disabled:hover:bg-bugster-dark transition-colors"
+              className="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-semibold rounded bg-dark-900 text-white hover:bg-sky-500 disabled:opacity-30 disabled:hover:bg-dark-900 transition-colors"
             >
               Add
               <CornerDownLeft className="h-3 w-3" />
             </button>
           </div>
           {inputTooLong && (
-            <p className="text-xs text-bugster-red font-mono">
+            <p className="text-xs text-red-500 font-mono">
               Block too long. Maximum {MAX_BLOCK_CHARS} characters per block.
             </p>
           )}
           {!inputTooLong && wouldExceedTotal && inputValue.trim() && (
-            <p className="text-xs text-bugster-red font-mono">
+            <p className="text-xs text-red-500 font-mono">
               Adding this would exceed the {MAX_CONTEXT_CHARS} character context limit.
             </p>
           )}
@@ -207,7 +207,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
                       setContextBlocks(proposed);
                     }
                   }}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono text-gray-500 border border-gray-200 rounded-full hover:border-bugster-blue hover:text-bugster-blue hover:bg-blue-50 transition-all"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono text-gray-500 border border-gray-200 rounded-full hover:border-sky-500 hover:text-sky-500 hover:bg-blue-50 transition-all"
                 >
                   <Plus className="h-3 w-3" />
                   {suggestion}
@@ -220,7 +220,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
             {contextBlocks.map((block, idx) => (
               <div
                 key={idx}
-                className="group/block border border-bugster-dark/60 rounded-lg bg-white hover:border-bugster-dark transition-all"
+                className="group/block border border-dark-900/60 rounded-lg bg-white hover:border-dark-900 transition-all"
               >
                 {editingIndex === idx ? (
                   <div className="p-3">
@@ -233,28 +233,28 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
                         if (e.key === "Escape") cancelEdit();
                       }}
                       onBlur={commitEdit}
-                      className="w-full px-0 py-0 border-0 bg-transparent text-sm text-bugster-dark focus:outline-none"
+                      className="w-full px-0 py-0 border-0 bg-transparent text-sm text-dark-900 focus:outline-none"
                     />
                   </div>
                 ) : (
                   <div className="flex items-start gap-3 p-3">
-                    <div className="mt-0.5 shrink-0 w-5 h-5 rounded bg-bugster-blue/10 border border-bugster-blue/20 flex items-center justify-center">
-                      <span className="text-[10px] font-mono font-bold text-bugster-blue">{idx + 1}</span>
+                    <div className="mt-0.5 shrink-0 w-5 h-5 rounded bg-sky-500/10 border border-sky-500/20 flex items-center justify-center">
+                      <span className="text-[10px] font-mono font-bold text-sky-500">{idx + 1}</span>
                     </div>
-                    <p className="flex-1 text-sm text-bugster-dark leading-relaxed min-w-0">
+                    <p className="flex-1 text-sm text-dark-900 leading-relaxed min-w-0">
                       {block}
                     </p>
                     <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/block:opacity-100 transition-opacity">
                       <button
                         onClick={() => startEditing(idx)}
-                        className="p-1.5 rounded text-gray-400 hover:text-bugster-blue hover:bg-blue-50 transition-colors"
+                        className="p-1.5 rounded text-gray-400 hover:text-sky-500 hover:bg-blue-50 transition-colors"
                         title="Edit"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <button
                         onClick={() => removeBlock(idx)}
-                        className="p-1.5 rounded text-gray-400 hover:text-bugster-red hover:bg-red-50 transition-colors"
+                        className="p-1.5 rounded text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                         title="Remove"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -271,7 +271,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
                   {contextBlocks.length} {contextBlocks.length === 1 ? "block" : "blocks"} &middot; {usedChars.toLocaleString()} / {MAX_CONTEXT_CHARS.toLocaleString()} chars
                 </p>
                 <p className={`text-[11px] font-mono font-semibold ${
-                  isOverLimit ? "text-bugster-red" : usagePercent > 80 ? "text-orange-500" : "text-gray-400"
+                  isOverLimit ? "text-red-500" : usagePercent > 80 ? "text-orange-500" : "text-gray-400"
                 }`}>
                   {isOverLimit ? "Over limit!" : `${remainingChars.toLocaleString()} remaining`}
                 </p>
@@ -279,7 +279,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
               <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden border border-gray-200">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    isOverLimit ? "bg-bugster-red" : usagePercent > 80 ? "bg-orange-400" : "bg-bugster-blue"
+                    isOverLimit ? "bg-red-500" : usagePercent > 80 ? "bg-orange-400" : "bg-sky-500"
                   }`}
                   style={{ width: `${Math.min(100, usagePercent)}%` }}
                 />
@@ -290,11 +290,11 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
       </div>
 
       {/* Save */}
-      <div className="flex items-center gap-3 pt-2 border-t border-bugster-dark/10">
+      <div className="flex items-center gap-3 pt-2 border-t border-dark-900/10">
         <button
           onClick={() => save.mutate()}
           disabled={save.isPending || isOverLimit}
-          className="inline-flex items-center gap-2 px-6 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 border border-transparent shadow-[2px_2px_0px_0px_#1A1A1A] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
+          className="inline-flex items-center gap-2 px-6 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 border border-transparent shadow-sm hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all"
         >
           {save.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -370,7 +370,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
         <div className="w-12 h-12 rounded-full border-2 border-dashed border-gray-300 flex items-center justify-center mx-auto mb-4">
           <Brain className="h-6 w-6 text-gray-300" />
         </div>
-        <p className="text-sm font-semibold text-bugster-dark">No learned rules yet</p>
+        <p className="text-sm font-semibold text-dark-900">No learned rules yet</p>
         <p className="text-xs text-gray-500 mt-1.5 max-w-sm mx-auto">
           Rules are automatically created when you give feedback on issues &mdash;
           mark as false positive, not relevant, delete, send to Linear, or resolve.
@@ -400,45 +400,45 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
     <div className="space-y-5">
       {/* Metric cards */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="border border-bugster-dark rounded-lg px-4 py-3 bg-red-50 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="border border-dark-900 rounded-lg px-4 py-3 bg-red-50 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <ShieldOff className="h-4 w-4 text-red-500" />
             <p className="text-xs font-mono text-red-600/70 uppercase tracking-wider font-semibold">Suppress</p>
           </div>
-          <p className="text-3xl font-bold font-mono text-bugster-dark">{suppressCount}</p>
+          <p className="text-3xl font-bold font-mono text-dark-900">{suppressCount}</p>
         </div>
-        <div className="border border-bugster-dark rounded-lg px-4 py-3 bg-green-50 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="border border-dark-900 rounded-lg px-4 py-3 bg-green-50 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <TrendingUp className="h-4 w-4 text-green-500" />
             <p className="text-xs font-mono text-green-600/70 uppercase tracking-wider font-semibold">Boost</p>
           </div>
-          <p className="text-3xl font-bold font-mono text-bugster-dark">{boostCount}</p>
+          <p className="text-3xl font-bold font-mono text-dark-900">{boostCount}</p>
         </div>
-        <div className="border border-bugster-dark rounded-lg px-4 py-3 bg-blue-50 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="border border-dark-900 rounded-lg px-4 py-3 bg-blue-50 shadow-sm">
           <div className="flex items-center gap-2 mb-1">
             <Zap className="h-4 w-4 text-blue-500" />
             <p className="text-xs font-mono text-blue-600/70 uppercase tracking-wider font-semibold">Matches</p>
           </div>
-          <p className="text-3xl font-bold font-mono text-bugster-dark">{totalMatches}</p>
+          <p className="text-3xl font-bold font-mono text-dark-900">{totalMatches}</p>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-bugster-dark/20">
+      <div className="flex items-center gap-1 border-b border-dark-900/20">
         {tabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`px-4 py-2.5 text-xs font-mono font-semibold uppercase tracking-wider border-b-2 transition-colors ${
               activeTab === tab.key
-                ? "border-bugster-blue text-bugster-blue"
-                : "border-transparent text-gray-400 hover:text-bugster-dark hover:border-gray-300"
+                ? "border-sky-500 text-sky-500"
+                : "border-transparent text-gray-400 hover:text-dark-900 hover:border-gray-300"
             }`}
           >
             {tab.label}
             <span className={`ml-1.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold ${
               activeTab === tab.key
-                ? "bg-bugster-blue text-white"
+                ? "bg-sky-500 text-white"
                 : "bg-gray-100 text-gray-500"
             }`}>
               {tab.count}
@@ -463,7 +463,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
                 key={rule.id}
                 className={`border rounded-lg overflow-hidden transition-all ${
                   rule.active
-                    ? "border-bugster-dark bg-white shadow-[2px_2px_0px_0px_#1A1A1A]"
+                    ? "border-dark-900 bg-white shadow-sm"
                     : "border-gray-200 bg-gray-50/50"
                 }`}
               >
@@ -477,7 +477,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
                           <Icon className="h-3 w-3" />
                           {config.label}
                         </span>
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono font-semibold rounded border border-bugster-dark bg-bugster-bg text-bugster-dark uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-mono font-semibold rounded border border-dark-900 bg-vanilla-200 text-dark-900 uppercase tracking-wider">
                           <Hash className="h-2.5 w-2.5" />
                           {rule.signal}
                         </span>
@@ -510,7 +510,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
 
                       {/* Feedback note */}
                       {rule.feedback_note && (
-                        <div className="mt-3 flex items-start gap-2 bg-bugster-bg/50 rounded-lg px-3 py-2.5 border border-bugster-dark/10">
+                        <div className="mt-3 flex items-start gap-2 bg-vanilla-200/50 rounded-lg px-3 py-2.5 border border-dark-900/10">
                           <MessageSquareQuote className="h-3.5 w-3.5 text-gray-400 mt-0.5 shrink-0" />
                           <p className="text-xs text-gray-600 leading-relaxed">
                             {rule.feedback_note}
@@ -536,8 +536,8 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
                         onClick={() => toggleRule.mutate({ ruleId: rule.id, active: !rule.active })}
                         className={`p-2 rounded border transition-all ${
                           rule.active
-                            ? "border-bugster-blue/30 bg-blue-50 text-bugster-blue hover:bg-blue-100"
-                            : "border-gray-200 bg-white text-gray-400 hover:bg-gray-100 hover:text-bugster-dark"
+                            ? "border-sky-500/30 bg-blue-50 text-sky-500 hover:bg-blue-100"
+                            : "border-gray-200 bg-white text-gray-400 hover:bg-gray-100 hover:text-dark-900"
                         }`}
                         title={rule.active ? "Disable rule" : "Enable rule"}
                       >
@@ -549,7 +549,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
                       </button>
                       <button
                         onClick={() => deleteRule.mutate(rule.id)}
-                        className="p-2 rounded border border-transparent text-gray-300 hover:text-bugster-red hover:bg-red-50 hover:border-red-200 transition-all"
+                        className="p-2 rounded border border-transparent text-gray-300 hover:text-red-500 hover:bg-red-50 hover:border-red-200 transition-all"
                         title="Delete rule"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -580,13 +580,13 @@ export default function MemoryPage() {
   return (
     <div className="max-w-5xl mx-auto py-8 px-6 space-y-8">
       {/* Header */}
-      <div className="flex items-start justify-between border-b border-bugster-dark pb-6">
+      <div className="flex items-start justify-between border-b border-dark-900 pb-6">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded border border-bugster-dark bg-bugster-blue shadow-[2px_2px_0px_0px_#1A1A1A] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded border border-dark-900 bg-sky-500 shadow-sm flex items-center justify-center shrink-0">
             <Brain className="h-5 w-5 text-white" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold font-mono text-bugster-dark tracking-tight">Memory</h1>
+            <h1 className="text-2xl font-bold font-mono text-dark-900 tracking-tight">Memory</h1>
             <p className="text-sm text-gray-500 mt-1 max-w-lg">
               Teach the AI about your product and let it learn from your feedback to improve
               bug detection over time.
@@ -596,13 +596,13 @@ export default function MemoryPage() {
       </div>
 
       {/* Product Context Section */}
-      <div className="border border-bugster-dark rounded-lg bg-white shadow-[2px_2px_0px_0px_#1A1A1A]">
-        <div className="flex items-center gap-2.5 px-6 py-4 border-b border-bugster-dark/15 bg-bugster-bg/30 rounded-t-lg">
-          <div className="w-7 h-7 rounded border border-bugster-dark bg-white flex items-center justify-center">
-            <Brain className="h-4 w-4 text-bugster-blue" />
+      <div className="border border-dark-900 rounded-lg bg-white shadow-sm">
+        <div className="flex items-center gap-2.5 px-6 py-4 border-b border-dark-900/15 bg-vanilla-200/30 rounded-t-lg">
+          <div className="w-7 h-7 rounded border border-dark-900 bg-white flex items-center justify-center">
+            <Brain className="h-4 w-4 text-sky-500" />
           </div>
           <div>
-            <h2 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-xs">
+            <h2 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs">
               Product Context
             </h2>
             <p className="text-[11px] text-gray-400 mt-0.5">Injected into every AI analysis</p>
@@ -614,13 +614,13 @@ export default function MemoryPage() {
       </div>
 
       {/* Learned Rules Section */}
-      <div className="border border-bugster-dark rounded-lg bg-white shadow-[2px_2px_0px_0px_#1A1A1A]">
-        <div className="flex items-center gap-2.5 px-6 py-4 border-b border-bugster-dark/15 bg-bugster-bg/30 rounded-t-lg">
-          <div className="w-7 h-7 rounded border border-bugster-dark bg-white flex items-center justify-center">
-            <ShieldAlert className="h-4 w-4 text-bugster-blue" />
+      <div className="border border-dark-900 rounded-lg bg-white shadow-sm">
+        <div className="flex items-center gap-2.5 px-6 py-4 border-b border-dark-900/15 bg-vanilla-200/30 rounded-t-lg">
+          <div className="w-7 h-7 rounded border border-dark-900 bg-white flex items-center justify-center">
+            <ShieldAlert className="h-4 w-4 text-sky-500" />
           </div>
           <div>
-            <h2 className="font-semibold font-mono text-bugster-dark uppercase tracking-wider text-xs">
+            <h2 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs">
               Learned Rules
             </h2>
             <p className="text-[11px] text-gray-400 mt-0.5">Auto-created from your issue feedback</p>

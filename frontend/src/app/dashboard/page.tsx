@@ -263,7 +263,7 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-semibold font-mono tracking-tight text-bugster-dark">Issues</h1>
+          <h1 className="text-3xl font-semibold font-mono tracking-tight text-dark-900">Issues</h1>
           <p className="text-base text-gray-600 mt-1">
             UX issues detected from session replay analysis
           </p>
@@ -276,17 +276,17 @@ export default function DashboardPage() {
               type="checkbox"
               checked={forceReprocess}
               onChange={(e) => setForceReprocess(e.target.checked)}
-              className="accent-bugster-blue h-3.5 w-3.5"
+              className="accent-sky-500 h-3.5 w-3.5"
             />
             <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
           </label>
-          <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
+          <div className="inline-flex rounded border border-dark-900 overflow-hidden">
             <button
               onClick={() => setDetectionMode("heuristic_first")}
               className={`px-3 py-2 text-xs font-semibold transition-colors ${
                 detectionMode === "heuristic_first"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
+                  ? "bg-dark-900 text-white"
+                  : "bg-white text-dark-900 hover:bg-gray-50"
               }`}
               title="Run heuristic detectors first, fall back to LLM if nothing found"
             >
@@ -294,10 +294,10 @@ export default function DashboardPage() {
             </button>
             <button
               onClick={() => setDetectionMode("llm_only")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900 ${
                 detectionMode === "llm_only"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
+                  ? "bg-dark-900 text-white"
+                  : "bg-white text-dark-900 hover:bg-gray-50"
               }`}
               title="Skip heuristics, analyze with LLM directly"
             >
@@ -305,33 +305,33 @@ export default function DashboardPage() {
             </button>
             <button
               onClick={() => setDetectionMode("vision_pipeline")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900 ${
                 detectionMode === "vision_pipeline"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
+                  ? "bg-dark-900 text-white"
+                  : "bg-white text-dark-900 hover:bg-gray-50"
               }`}
               title="Detect signals, capture screenshots, verify with vision LLM"
             >
               Vision
             </button>
           </div>
-          <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
+          <div className="inline-flex rounded border border-dark-900 overflow-hidden">
             <button
               onClick={() => setAnalysisMode("latest")}
               className={`px-3 py-2 text-xs font-semibold transition-colors ${
                 analysisMode === "latest"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
+                  ? "bg-dark-900 text-white"
+                  : "bg-white text-dark-900 hover:bg-gray-50"
               }`}
             >
               Latest
             </button>
             <button
               onClick={() => setAnalysisMode("session_id")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
+              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900 ${
                 analysisMode === "session_id"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
+                  ? "bg-dark-900 text-white"
+                  : "bg-white text-dark-900 hover:bg-gray-50"
               }`}
             >
               <Search className="h-3 w-3 inline-block mr-1 -mt-0.5" />
@@ -343,7 +343,7 @@ export default function DashboardPage() {
               <select
                 value={sessionCount}
                 onChange={(e) => setSessionCount(Number(e.target.value))}
-                className="appearance-none px-4 pr-8 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-medium text-sm outline-none focus:ring-2 focus:ring-bugster-blue"
+                className="appearance-none px-4 pr-8 py-2 border border-dark-900 rounded bg-white text-dark-900 font-medium text-sm outline-none focus:ring-2 focus:ring-sky-500"
               >
                 {sessionCountOptions.map((n) => (
                   <option key={n} value={n}>
@@ -351,7 +351,7 @@ export default function DashboardPage() {
                   </option>
                 ))}
               </select>
-              <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
           ) : (
             <input
@@ -359,13 +359,13 @@ export default function DashboardPage() {
               value={sessionIdInput}
               onChange={(e) => setSessionIdInput(e.target.value)}
               placeholder="Paste session ID..."
-              className="px-3 py-2 border border-bugster-dark rounded bg-[#FFF] text-bugster-dark font-mono text-sm outline-none focus:ring-2 focus:ring-bugster-blue w-64 placeholder:text-gray-400"
+              className="px-3 py-2 border border-dark-900 rounded bg-white text-dark-900 font-mono text-sm outline-none focus:ring-2 focus:ring-sky-500 w-64 placeholder:text-gray-400"
             />
           )}
           <button
             onClick={() => startAnalysis.mutate()}
             disabled={isRunning || startAnalysis.isPending || !canStart}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-bugster-blue text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 transition-colors border border-transparent"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 transition-colors border border-transparent"
           >
             {isRunning ? (
               <>
@@ -392,29 +392,29 @@ export default function DashboardPage() {
         </div>
       )}
       {latestRun?.status === "running" && (
-        <div className="mb-8 bg-[#FFF] border border-bugster-dark rounded p-6 shadow-[2px_2px_0px_0px_#1A1A1A]">
+        <div className="mb-8 bg-white border border-dark-900 rounded p-6 shadow-sm">
           <div className="flex items-center gap-4 mb-4">
-            <Loader2 className="h-8 w-8 animate-spin text-bugster-blue" />
+            <Loader2 className="h-8 w-8 animate-spin text-sky-500" />
             <div>
-              <h2 className="text-xl font-bold font-mono text-bugster-dark tracking-tight">Analyzing Sessions...</h2>
+              <h2 className="text-xl font-bold font-mono text-dark-900 tracking-tight">Analyzing Sessions...</h2>
               <p className="text-sm text-gray-600 mt-1">
                 This process uses AI to deeply analyze DOM replays. It typically takes 4-7 minutes.
               </p>
             </div>
           </div>
           
-          <div className="bg-gray-50 border border-bugster-dark/20 rounded p-4">
+          <div className="bg-gray-50 border border-dark-900/20 rounded p-4">
             <div className="flex justify-between items-center mb-3">
-              <span className="text-xs font-mono font-semibold uppercase text-bugster-dark tracking-wider">
+              <span className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider">
                 Phase: {phaseText}
               </span>
-              <span className="text-xs font-mono font-semibold text-bugster-dark tracking-wider bg-white px-2 py-1 rounded border border-bugster-dark/20">
+              <span className="text-xs font-mono font-semibold text-dark-900 tracking-wider bg-white px-2 py-1 rounded border border-dark-900/20">
                 Processed: {latestRun.sessions_processed} / {latestRun.sessions_total}
               </span>
             </div>
-            <div className="w-full h-4 border border-bugster-dark rounded-full bg-bugster-bg overflow-hidden shadow-inner">
+            <div className="w-full h-4 border border-dark-900 rounded-full bg-vanilla-200 overflow-hidden shadow-inner">
               <div 
-                className="h-full bg-bugster-blue transition-all duration-500 ease-in-out border-r border-bugster-dark" 
+                className="h-full bg-sky-500 transition-all duration-500 ease-in-out border-r border-dark-900" 
                 style={{ width: `${Math.max(2, (latestRun.sessions_processed / Math.max(1, latestRun.sessions_total)) * 100)}%` }} 
               />
             </div>
@@ -441,12 +441,12 @@ export default function DashboardPage() {
                 (a: number, b: any) => a + b,
                 0
               ),
-              color: "text-bugster-dark",
+              color: "text-dark-900",
             },
             {
               label: "CRITICAL",
               value: stats.by_severity?.critical || 0,
-              color: "text-bugster-red",
+              color: "text-red-500",
             },
             {
               label: "HIGH",
@@ -456,10 +456,10 @@ export default function DashboardPage() {
             {
               label: "OPEN",
               value: stats.by_status?.open || 0,
-              color: "text-bugster-blue",
+              color: "text-sky-500",
             },
           ].map((s) => (
-            <div key={s.label} className="bg-[#FFF] border border-bugster-dark rounded p-5 flex flex-col justify-between shadow-sm">
+            <div key={s.label} className="bg-white border border-dark-900 rounded p-5 flex flex-col justify-between shadow-sm">
               <p className="text-xs font-mono text-gray-500 uppercase tracking-wider">
                 {s.label}
               </p>
@@ -476,7 +476,7 @@ export default function DashboardPage() {
           <select
             value={severityFilter}
             onChange={(e) => { setSeverityFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
           >
             <option value="">All severities</option>
             {SEVERITY_ORDER.map((s) => (
@@ -485,13 +485,13 @@ export default function DashboardPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={typeFilter}
             onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
           >
             <option value="">All types</option>
             {ISSUE_TYPES.map((t) => (
@@ -500,26 +500,26 @@ export default function DashboardPage() {
               </option>
             ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={statusFilter}
             onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
           >
             <option value="">All statuses</option>
             <option value="open">Open</option>
             <option value="sent">Sent</option>
             <option value="resolved">Resolved</option>
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={sourceFilter}
             onChange={(e) => { setSourceFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
           >
             <option value="">All sources</option>
             {stats?.by_source &&
@@ -531,29 +531,29 @@ export default function DashboardPage() {
                   </option>
                 ))}
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative">
           <select
             value={feedbackFilter}
             onChange={(e) => { setFeedbackFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
           >
             <option value="">All feedback</option>
             <option value="false_positive">False Positive</option>
             <option value="not_relevant">Not Relevant</option>
             <option value="none">No Feedback</option>
           </select>
-          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
         <div className="relative" ref={userDropdownRef}>
           {userFilter ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-bugster-blue bg-blue-50 rounded text-sm text-bugster-dark font-medium shadow-sm">
-              <User className="h-3.5 w-3.5 text-bugster-blue" />
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sky-500 bg-blue-50 rounded text-sm text-dark-900 font-medium shadow-sm">
+              <User className="h-3.5 w-3.5 text-sky-500" />
               <span className="max-w-[140px] truncate">{userFilter}</span>
               <button
                 onClick={() => { setUserFilter(""); setUserSearch(""); setPage(0); }}
-                className="ml-0.5 text-gray-400 hover:text-bugster-dark transition-colors"
+                className="ml-0.5 text-gray-400 hover:text-dark-900 transition-colors"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -569,12 +569,12 @@ export default function DashboardPage() {
                 onFocus={() => setUserDropdownOpen(true)}
                 onBlur={() => setTimeout(() => setUserDropdownOpen(false), 150)}
                 placeholder="Filter by user..."
-                className="appearance-none pl-8 pr-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm w-44 placeholder:text-gray-400"
+                className="appearance-none pl-8 pr-3 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm w-44 placeholder:text-gray-400"
               />
             </div>
           )}
           {userDropdownOpen && !userFilter && filteredUsers.length > 0 && (
-            <div className="absolute top-full left-0 mt-1 w-56 max-h-48 overflow-y-auto bg-white border border-bugster-dark rounded shadow-lg z-50">
+            <div className="absolute top-full left-0 mt-1 w-56 max-h-48 overflow-y-auto bg-white border border-dark-900 rounded shadow-lg z-50">
               {filteredUsers.map((u: string) => (
                 <button
                   key={u}
@@ -585,7 +585,7 @@ export default function DashboardPage() {
                     setUserDropdownOpen(false);
                     setPage(0);
                   }}
-                  className="w-full text-left px-3 py-2 text-sm text-bugster-dark hover:bg-gray-50 transition-colors truncate"
+                  className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-gray-50 transition-colors truncate"
                 >
                   {u}
                 </button>
@@ -593,20 +593,20 @@ export default function DashboardPage() {
             </div>
           )}
         </div>
-        <div className="w-px h-6 bg-bugster-dark/20 mx-1"></div>
+        <div className="w-px h-6 bg-dark-900/20 mx-1"></div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Group By:</span>
           <div className="relative">
             <select
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value as any)}
-              className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+              className="appearance-none px-3 pr-8 py-1.5 border border-dark-900 rounded bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
             >
               <option value="none">None</option>
               <option value="type">Issue Type</option>
               <option value="user">User / Persona</option>
             </select>
-            <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
         </div>
         <button
@@ -621,7 +621,7 @@ export default function DashboardPage() {
             setGroupBy("none");
             setPage(0);
           }}
-          className="text-sm font-medium text-gray-500 hover:text-bugster-dark transition-colors"
+          className="text-sm font-medium text-gray-500 hover:text-dark-900 transition-colors"
         >
           Clear
         </button>
@@ -634,9 +634,9 @@ export default function DashboardPage() {
           Loading issues...
         </div>
       ) : groupsList.length === 0 ? (
-        <div className="text-center py-12 bg-[#FFF] border border-bugster-dark rounded shadow-sm">
+        <div className="text-center py-12 bg-white border border-dark-900 rounded shadow-sm">
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
-          <h3 className="font-medium text-bugster-dark">No issues found</h3>
+          <h3 className="font-medium text-dark-900">No issues found</h3>
           <p className="text-sm text-gray-500 mt-1">
             {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter
               ? "Try adjusting your filters"
@@ -644,15 +644,15 @@ export default function DashboardPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-[#FFF] border border-bugster-dark rounded shadow-sm overflow-hidden">
+        <div className="bg-white border border-dark-900 rounded shadow-sm overflow-hidden">
           {/* Table Header */}
-          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-bugster-dark bg-gray-50/50">
+          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900 bg-gray-50/50">
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Issue</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider">Tags</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right">Last Seen</div>
             <div className="text-xs font-mono font-semibold text-gray-500 uppercase tracking-wider text-right w-[100px]">Actions</div>
           </div>
-          <div className="divide-y divide-bugster-dark/20">
+          <div className="divide-y divide-dark-900/20">
             {groupBy === "none" || !groupedList ? (
               groupsList.map((group: any) => (
                 <IssueGroupCard
@@ -674,17 +674,17 @@ export default function DashboardPage() {
               Array.from(groupedList.entries()).map(([sectionName, items]) => {
                 const isCollapsed = collapsedSections.has(sectionName);
                 return (
-                  <div key={sectionName} className="flex flex-col border-b border-bugster-dark/20 last:border-b-0">
+                  <div key={sectionName} className="flex flex-col border-b border-dark-900/20 last:border-b-0">
                     <button
                       onClick={() => toggleSection(sectionName)}
-                      className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 hover:bg-gray-100 transition-colors text-left border-l-4 border-l-bugster-blue"
+                      className="flex items-center gap-2 px-4 py-2.5 bg-gray-50 hover:bg-gray-100 transition-colors text-left border-l-4 border-l-sky-500"
                     >
                       {isCollapsed ? (
-                        <ChevronRight className="h-4 w-4 text-bugster-dark" />
+                        <ChevronRight className="h-4 w-4 text-dark-900" />
                       ) : (
-                        <ChevronDown className="h-4 w-4 text-bugster-dark" />
+                        <ChevronDown className="h-4 w-4 text-dark-900" />
                       )}
-                      <span className="text-xs font-mono font-semibold text-bugster-dark uppercase tracking-wider">
+                      <span className="text-xs font-mono font-semibold text-dark-900 uppercase tracking-wider">
                         {sectionName}
                       </span>
                       <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full border border-gray-300 bg-white text-gray-600 text-[10px] font-mono font-medium">
@@ -692,7 +692,7 @@ export default function DashboardPage() {
                       </span>
                     </button>
                     {!isCollapsed && (
-                      <div className="divide-y divide-bugster-dark/20 border-t border-bugster-dark/20">
+                      <div className="divide-y divide-dark-900/20 border-t border-dark-900/20">
                         {items.map((group: any) => (
                           <IssueGroupCard
                             key={`${sectionName}-${group.id}`}
@@ -729,7 +729,7 @@ export default function DashboardPage() {
             <button
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
-              className="inline-flex items-center gap-1 px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm font-medium text-bugster-dark hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 border border-dark-900 rounded bg-white text-sm font-medium text-dark-900 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <ChevronLeft className="h-4 w-4" />
               Previous
@@ -740,7 +740,7 @@ export default function DashboardPage() {
             <button
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
               disabled={page >= totalPages - 1}
-              className="inline-flex items-center gap-1 px-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm font-medium text-bugster-dark hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1.5 border border-dark-900 rounded bg-white text-sm font-medium text-dark-900 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               Next
               <ChevronRight className="h-4 w-4" />

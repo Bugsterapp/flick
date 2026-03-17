@@ -28,12 +28,12 @@ function StatCard({
   icon?: React.ElementType;
 }) {
   return (
-    <div className="bg-white border border-bugster-dark rounded-lg p-4 shadow-[2px_2px_0px_0px_#1A1A1A]">
+    <div className="bg-white border border-dark-900 rounded-lg p-4 shadow-sm">
       <div className="flex items-center gap-2 text-xs font-medium text-gray-500 mb-1">
         {Icon && <Icon className="h-3.5 w-3.5" />}
         {label}
       </div>
-      <div className="text-2xl font-bold text-bugster-dark">{value}</div>
+      <div className="text-2xl font-bold text-dark-900">{value}</div>
       {sub && <div className="text-xs text-gray-400 mt-0.5">{sub}</div>}
     </div>
   );
@@ -78,7 +78,7 @@ function DetectionSourceBar({ distribution }: { distribution: { source: string; 
   if (total === 0) return <span className="text-xs text-gray-400">No data</span>;
 
   const colors: Record<string, string> = {
-    heuristic: "bg-bugster-blue",
+    heuristic: "bg-sky-500",
     llm: "bg-purple-400",
     none: "bg-gray-300",
     skipped: "bg-gray-200",
@@ -102,7 +102,7 @@ function DetectionSourceBar({ distribution }: { distribution: { source: string; 
           <div key={d.source} className="flex items-center gap-1.5 text-xs">
             <div className={`w-2.5 h-2.5 rounded-full ${colors[d.source] || "bg-gray-300"}`} />
             <span className="text-gray-600">{d.source}</span>
-            <span className="font-semibold text-bugster-dark">{d.count}</span>
+            <span className="font-semibold text-dark-900">{d.count}</span>
             <span className="text-gray-400">({((d.count / total) * 100).toFixed(0)}%)</span>
           </div>
         ))}
@@ -121,7 +121,7 @@ function DetectorRow({ d, rank }: { d: any; rank: number }) {
   return (
     <>
       <tr
-        className="border-b border-gray-100 hover:bg-bugster-yellow/10 cursor-pointer transition-colors"
+        className="border-b border-gray-100 hover:bg-vanilla-100 cursor-pointer transition-colors"
         onClick={() => setExpanded(!expanded)}
       >
         <td className="py-3 px-4 text-sm">
@@ -131,7 +131,7 @@ function DetectorRow({ d, rank }: { d: any; rank: number }) {
             ) : (
               <ChevronRight className="h-3.5 w-3.5 text-gray-400" />
             )}
-            <span className="font-medium text-bugster-dark">{displayName}</span>
+            <span className="font-medium text-dark-900">{displayName}</span>
           </div>
         </td>
         <td className="py-3 px-4 text-sm tabular-nums text-center">{d.hit_rate_pct.toFixed(1)}%</td>
@@ -169,7 +169,7 @@ function DetectorRow({ d, rank }: { d: any; rank: number }) {
                           </code>
                           <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-bugster-blue rounded-full"
+                              className="h-full bg-sky-500 rounded-full"
                               style={{ width: `${(s.count / maxCount) * 100}%` }}
                             />
                           </div>
@@ -189,15 +189,15 @@ function DetectorRow({ d, rank }: { d: any; rank: number }) {
                 <dl className="text-xs space-y-1">
                   <div className="flex justify-between">
                     <dt className="text-gray-500">Raw findings</dt>
-                    <dd className="font-semibold text-bugster-dark">{d.total_findings_raw}</dd>
+                    <dd className="font-semibold text-dark-900">{d.total_findings_raw}</dd>
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-gray-500">Deduped findings</dt>
-                    <dd className="font-semibold text-bugster-dark">{d.total_findings_deduped}</dd>
+                    <dd className="font-semibold text-dark-900">{d.total_findings_deduped}</dd>
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-gray-500">Sessions with findings</dt>
-                    <dd className="font-semibold text-bugster-dark">{d.sessions_with_findings} / {d.total_sessions}</dd>
+                    <dd className="font-semibold text-dark-900">{d.sessions_with_findings} / {d.total_sessions}</dd>
                   </div>
                   <div className="flex justify-between">
                     <dt className="text-gray-500">Error runs</dt>
@@ -238,8 +238,8 @@ export default function MetricsPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-bugster-dark flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-bugster-blue" />
+          <h1 className="text-2xl font-bold text-dark-900 flex items-center gap-2">
+            <BarChart3 className="h-6 w-6 text-sky-500" />
             Detector Metrics
           </h1>
           <p className="text-sm text-gray-500 mt-1">
@@ -249,7 +249,7 @@ export default function MetricsPage() {
         <select
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
-          className="px-3 py-1.5 text-sm border border-bugster-dark rounded bg-white font-medium"
+          className="px-3 py-1.5 text-sm border border-dark-900 rounded bg-white font-medium"
         >
           {DAYS_OPTIONS.map((d) => (
             <option key={d} value={d}>
@@ -296,27 +296,27 @@ export default function MetricsPage() {
           </div>
 
           {/* Severity Distribution */}
-          <div className="bg-white border border-bugster-dark rounded-lg p-5 shadow-[2px_2px_0px_0px_#1A1A1A] mb-8">
-            <h2 className="text-sm font-semibold text-bugster-dark mb-3 flex items-center gap-2">
-              <Zap className="h-4 w-4 text-bugster-blue" />
+          <div className="bg-white border border-dark-900 rounded-lg p-5 shadow-sm mb-8">
+            <h2 className="text-sm font-semibold text-dark-900 mb-3 flex items-center gap-2">
+              <Zap className="h-4 w-4 text-sky-500" />
               Detection Source Distribution
             </h2>
             <DetectionSourceBar distribution={overview.detection_source_distribution} />
           </div>
 
           {/* Severity overview */}
-          <div className="bg-white border border-bugster-dark rounded-lg p-5 shadow-[2px_2px_0px_0px_#1A1A1A] mb-8">
-            <h2 className="text-sm font-semibold text-bugster-dark mb-3 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-bugster-blue" />
+          <div className="bg-white border border-dark-900 rounded-lg p-5 shadow-sm mb-8">
+            <h2 className="text-sm font-semibold text-dark-900 mb-3 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-sky-500" />
               Severity Distribution (All Issues)
             </h2>
             <SeverityBar dist={overview.severity_distribution} />
           </div>
 
           {/* Detector Table */}
-          <div className="bg-white border border-bugster-dark rounded-lg shadow-[2px_2px_0px_0px_#1A1A1A] overflow-hidden">
-            <div className="px-5 py-4 border-b border-bugster-dark">
-              <h2 className="text-sm font-semibold text-bugster-dark">
+          <div className="bg-white border border-dark-900 rounded-lg shadow-sm overflow-hidden">
+            <div className="px-5 py-4 border-b border-dark-900">
+              <h2 className="text-sm font-semibold text-dark-900">
                 Per-Detector Breakdown
               </h2>
               <p className="text-xs text-gray-500 mt-0.5">

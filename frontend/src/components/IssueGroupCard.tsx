@@ -40,7 +40,7 @@ interface IssueGroup {
 }
 
 function getTypeIcon(type: string) {
-  const props = { className: "w-4 h-4 text-bugster-dark" };
+  const props = { className: "w-4 h-4 text-dark-900" };
   switch (type) {
     case "rage_click": return <MousePointerClick {...props} />;
     case "dead_click": return <MonitorX {...props} />;
@@ -75,15 +75,15 @@ export function IssueGroupCard({
   return (
     <Link
       href={`/dashboard/issues/${group.id}`}
-      className="group grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 items-center hover:bg-bugster-yellow/10 transition-colors"
+      className="group grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 items-center hover:bg-vanilla-100 transition-colors"
     >
       {/* 1. Icon & Details */}
       <div className="flex items-start gap-3 min-w-0">
-        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded border border-bugster-dark bg-[#FFF] shadow-sm">
+        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded border border-dark-900 bg-white shadow-sm">
           {getTypeIcon(group.type)}
         </div>
         <div className="min-w-0">
-          <h3 className="font-semibold text-sm text-bugster-dark truncate">
+          <h3 className="font-semibold text-sm text-dark-900 truncate">
             {group.title}
           </h3>
           <div className="flex items-center gap-2 mt-1">
@@ -99,13 +99,13 @@ export function IssueGroupCard({
         <TypeBadge type={group.type} />
         <SeverityBadge severity={group.severity} />
         {group.session_count > 1 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-bugster-dark bg-blue-50 text-bugster-dark text-[10px] font-mono font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dark-900 bg-blue-50 text-dark-900 text-[10px] font-mono font-medium">
             <Layers className="w-3 h-3" />
             {group.session_count}
           </span>
         )}
         {group.affected_users && group.affected_users.length > 1 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-bugster-dark bg-purple-50 text-bugster-dark text-[10px] font-mono font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dark-900 bg-purple-50 text-dark-900 text-[10px] font-mono font-medium">
             <Users className="w-3 h-3" />
             {group.affected_users.length}
           </span>
@@ -116,7 +116,7 @@ export function IssueGroupCard({
           </span>
         )}
         {group.status === "resolved" && (
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-bugster-dark bg-green-200 text-bugster-dark text-[10px] font-mono font-medium uppercase tracking-wider">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-dark-900 bg-green-200 text-dark-900 text-[10px] font-mono font-medium uppercase tracking-wider">
             Resolved
           </span>
         )}
@@ -149,7 +149,7 @@ export function IssueGroupCard({
             }}
             disabled={isSendingToSlack}
             title="Send to Slack"
-            className="p-1.5 rounded hover:bg-[#FFF] border border-transparent hover:border-bugster-dark text-bugster-dark transition-all disabled:opacity-50"
+            className="p-1.5 rounded hover:bg-white border border-transparent hover:border-dark-900 text-dark-900 transition-all disabled:opacity-50"
           >
             {isSendingToSlack ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
           </button>
@@ -164,7 +164,7 @@ export function IssueGroupCard({
             }}
             disabled={isSendingToLinear || isSentToLinear}
             title="Send to Linear"
-            className={`p-1.5 rounded border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-100 border-green-300 text-green-700' : 'hover:bg-[#FFF] border-transparent hover:border-bugster-dark text-bugster-dark'}`}
+            className={`p-1.5 rounded border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-100 border-green-300 text-green-700' : 'hover:bg-white border-transparent hover:border-dark-900 text-dark-900'}`}
           >
             {isSendingToLinear ? <Loader2 className="w-4 h-4 animate-spin" /> : isSentToLinear ? <CheckCircle2 className="w-4 h-4" /> : <Send className="w-4 h-4" />}
           </button>
@@ -179,7 +179,7 @@ export function IssueGroupCard({
             }}
             disabled={isDeleting}
             title="Delete Issue Group"
-            className="p-1.5 rounded hover:bg-[#FFF] border border-transparent hover:border-bugster-dark text-bugster-red transition-all disabled:opacity-50"
+            className="p-1.5 rounded hover:bg-white border border-transparent hover:border-dark-900 text-red-500 transition-all disabled:opacity-50"
           >
             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
           </button>
