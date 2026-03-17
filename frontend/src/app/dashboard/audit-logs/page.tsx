@@ -152,7 +152,7 @@ export default function AuditLogsPage() {
       : 0;
 
   return (
-    <div className="p-6 md:p-10 max-w-[1200px] w-full mx-auto">
+      <div className="p-6 md:p-10 max-w-[1400px] w-full mx-auto">
       {/* Header */}
       <div className="mb-10">
         <h1 className="text-3xl font-bold font-mono tracking-tight text-dark-900">
@@ -252,8 +252,8 @@ export default function AuditLogsPage() {
 
       {/* Table */}
       {isLoading ? (
-        <div className="bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden">
-          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100">
+        <div className="bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden overflow-x-auto">
+          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100 min-w-[1000px]">
             <div className="h-4 w-20 bg-gray-200 rounded animate-pulse" />
             <div className="h-4 w-12 bg-gray-200 rounded animate-pulse" />
             <div className="h-4 w-10 bg-gray-200 rounded animate-pulse justify-self-end" />
@@ -264,7 +264,7 @@ export default function AuditLogsPage() {
             <div className="h-4 w-24 bg-gray-200 rounded animate-pulse" />
             <div />
           </div>
-          <div className="divide-y divide-dark-900/10">
+          <div className="divide-y divide-dark-900/10 min-w-[1000px]">
             {[...Array(5)].map((_, i) => (
               <div key={i} className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 items-center">
                 <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
@@ -291,9 +291,9 @@ export default function AuditLogsPage() {
           </p>
         </div>
       ) : (
-        <div className={`bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+        <div className={`bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden overflow-x-auto transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {/* Table Header */}
-          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100">
+          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100 min-w-[1000px]">
             <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">
               Session ID
             </div>
@@ -322,7 +322,7 @@ export default function AuditLogsPage() {
           </div>
 
           {/* Rows */}
-          <div className="divide-y divide-dark-900/10">
+          <div className="divide-y divide-dark-900/10 min-w-[1000px]">
             {logs.map((log: any) => (
               <div
                 key={log.id}
