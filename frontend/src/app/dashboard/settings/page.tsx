@@ -620,7 +620,7 @@ export default function SettingsPage() {
 
   if (!project) {
     return (
-      <div className="max-w-4xl mx-auto py-10 px-6">
+      <div className="max-w-4xl mx-auto py-10 px-6 w-full">
         <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Project Settings</h1>
         <p className="mt-4 text-dark-600">No project selected.</p>
       </div>
@@ -628,7 +628,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto py-10 px-6 space-y-10">
+    <div className="max-w-[1400px] mx-auto py-10 px-6 md:px-10 w-full space-y-10">
       <div>
         <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Project Settings</h1>
         <p className="text-sm text-dark-600 mt-1">Manage integrations and configuration for {project.name}</p>

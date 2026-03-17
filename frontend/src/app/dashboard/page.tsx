@@ -286,7 +286,7 @@ export default function DashboardPage() {
   const formatTypeLabel = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
-    <div className="p-6 max-w-6xl">
+    <div className="p-6 md:p-10 max-w-[1400px] mx-auto w-full">
       {toast && (
         <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm shadow-lg">
           {toast}
@@ -761,14 +761,14 @@ export default function DashboardPage() {
 
       {/* Issue groups list */}
       {isLoading ? (
-        <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
-          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-vanilla-100/50">
+        <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
+          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-vanilla-100/50 min-w-[800px]">
             <div className="h-4 w-24 bg-gray-200 rounded-lg animate-pulse" />
             <div className="h-4 w-16 bg-gray-200 rounded-lg animate-pulse" />
             <div className="h-4 w-20 bg-gray-200 rounded-lg animate-pulse justify-self-end" />
             <div className="h-4 w-16 bg-gray-200 rounded-lg animate-pulse justify-self-end" />
           </div>
-          <div className="divide-y divide-dark-900/10">
+          <div className="divide-y divide-dark-900/10 min-w-[800px]">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 items-center">
                 <div className="flex items-start gap-3">
@@ -802,15 +802,15 @@ export default function DashboardPage() {
           </p>
         </div>
       ) : (
-        <div className={`bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
+        <div className={`bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {/* Table Header */}
-          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA]">
+          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA] min-w-[800px]">
             <div className="text-xs font-medium text-dark-600">Issue</div>
             <div className="text-xs font-medium text-dark-600">Tags</div>
             <div className="text-xs font-medium text-dark-600 text-right">Last Seen</div>
             <div className="text-xs font-medium text-dark-600 text-right w-[100px]">Actions</div>
           </div>
-          <div className="divide-y divide-dark-900/20">
+          <div className="divide-y divide-dark-900/20 min-w-[800px]">
             {groupBy === "none" || !groupedList ? (
               groupsList.map((group: any) => (
                 <IssueGroupCard

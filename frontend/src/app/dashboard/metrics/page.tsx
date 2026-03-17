@@ -234,7 +234,7 @@ export default function MetricsPage() {
   const loading = overviewLoading || detectorsLoading;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto">
+    <div className="p-6 md:p-10 max-w-[1400px] mx-auto w-full">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
