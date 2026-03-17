@@ -165,11 +165,11 @@ function EvidenceSection({
     >
       {hasUrl && !chain.length && (
         <div className="text-xs">
-          <div className="flex items-center gap-1.5 text-gray-500 mb-1">
+          <div className="flex items-center gap-1.5 text-dark-600/70 mb-1">
             <Globe className="h-3 w-3" />
             <span className="font-medium">URL</span>
           </div>
-          <p className="bg-gray-50 text-gray-800 p-2 rounded break-all font-mono">
+          <p className="bg-vanilla-100 text-gray-800 p-2 rounded-lg break-all font-mono">
             {evidence.url}
           </p>
         </div>
@@ -177,7 +177,7 @@ function EvidenceSection({
 
       {hasNetwork && (
         <div className="text-xs">
-          <div className="flex items-center gap-1.5 text-gray-500 mb-2">
+          <div className="flex items-center gap-1.5 text-dark-600/70 mb-2">
             <Wifi className="h-3 w-3" />
             <span className="font-medium">Network Request</span>
           </div>
@@ -187,17 +187,17 @@ function EvidenceSection({
               {chain.map((item, idx) => (
                 <div
                   key={idx}
-                  className="bg-gray-50 rounded p-2 flex items-start justify-between gap-3"
+                  className="bg-vanilla-100 rounded-lg p-2 flex items-start justify-between gap-3"
                 >
                   <div className="flex items-start gap-2 min-w-0">
-                    <span className="text-gray-400 font-mono shrink-0 mt-0.5">
+                    <span className="text-dark-600/50 font-mono shrink-0 mt-0.5">
                       {idx + 1}.
                     </span>
                     <span className="font-mono text-gray-800 break-all text-[11px] leading-relaxed">
                       {item.url}
                     </span>
                   </div>
-                  <span className="font-mono font-medium text-gray-600 shrink-0 mt-0.5">
+                  <span className="font-mono font-medium text-dark-600 shrink-0 mt-0.5">
                     {formatFieldValue("duration_ms", item.duration_ms)}
                   </span>
                 </div>
@@ -206,10 +206,10 @@ function EvidenceSection({
           )}
 
           {scalarFields.length > 0 && (
-            <div className="bg-gray-50 rounded p-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+            <div className="bg-vanilla-100 rounded-lg p-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
               {scalarFields.map(([key, val]) => (
                 <div key={key} className="flex justify-between items-center py-0.5">
-                  <span className="text-gray-500">
+                  <span className="text-dark-600/70">
                     {NETWORK_FIELD_LABELS[key] || key}
                   </span>
                   <span className="font-medium text-gray-800 font-mono text-right">
@@ -224,11 +224,11 @@ function EvidenceSection({
 
       {hasText && (
         <div className="text-xs">
-          <div className="flex items-center gap-1.5 text-gray-500 mb-1">
+          <div className="flex items-center gap-1.5 text-dark-600/70 mb-1">
             <Code className="h-3 w-3" />
             <span className="font-medium">DOM Content</span>
           </div>
-          <pre className="bg-amber-50 text-amber-900 p-2 rounded overflow-x-auto whitespace-pre-wrap break-all font-mono">
+          <pre className="bg-amber-50 text-amber-900 p-2 rounded-lg overflow-x-auto whitespace-pre-wrap break-all font-mono">
             {evidence.text_content}
           </pre>
         </div>
@@ -270,7 +270,7 @@ export function TechnicalDetails({
         <div className="flex items-center gap-2 flex-wrap">
           <SourceBadge source={source} />
           {details.signal ? (
-            <span className="text-xs text-gray-400 font-mono">
+            <span className="text-xs text-dark-600/50 font-mono">
               {String(details.signal)}
             </span>
           ) : null}

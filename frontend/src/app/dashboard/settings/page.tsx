@@ -67,33 +67,33 @@ function PostHogIntegrationOAuth({ project }: { project: any }) {
           <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">PostHog Connection</h3>
         </div>
-        <div className="bg-green-100 border border-dark-900 rounded p-4 flex flex-col gap-3 shadow-sm">
+        <div className="bg-green-100 border border-dark-900/10 rounded-xl p-4 flex flex-col gap-3 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm text-dark-900 font-medium">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
-              Connected via OAuth to project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-dark-900">{existing.config.posthog_project_id || project.posthog_project_id}</strong>
+              Connected via OAuth to project <strong className="font-mono bg-white px-1.5 py-0.5 rounded-lg border border-dark-900">{existing.config.posthog_project_id || project.posthog_project_id}</strong>
             </div>
             <button
               onClick={() => remove.mutate()}
               disabled={remove.isPending}
-              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded transition-colors"
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
             >
               Disconnect
             </button>
           </div>
           <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-dark-900/20">
             <div>
-              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
+              <span className="text-dark-600/70 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
               <span className="font-mono text-dark-900 font-medium">{existing.config.posthog_host || project.posthog_host}</span>
             </div>
             <div>
-              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
+              <span className="text-dark-600/70 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
               <span className="font-mono text-dark-900 font-medium">OAuth (auto-refresh)</span>
             </div>
           </div>
         </div>
         {toast && (
-          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded-lg border border-green-200">
             {toast}
           </span>
         )}
@@ -108,27 +108,27 @@ function PostHogIntegrationOAuth({ project }: { project: any }) {
           <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">PostHog Connection</h3>
         </div>
-        <div className="bg-green-100 border border-dark-900 rounded p-4 flex flex-col gap-3 shadow-sm">
+        <div className="bg-green-100 border border-dark-900/10 rounded-xl p-4 flex flex-col gap-3 shadow-sm">
           <div className="flex items-center gap-2 text-sm text-dark-900 font-medium">
             <CheckCircle2 className="h-5 w-5 text-green-600" />
-            Connected to PostHog project <strong className="font-mono bg-white px-1.5 py-0.5 rounded border border-dark-900">{project.posthog_project_id}</strong>
+            Connected to PostHog project <strong className="font-mono bg-white px-1.5 py-0.5 rounded-lg border border-dark-900">{project.posthog_project_id}</strong>
           </div>
           <div className="grid grid-cols-2 gap-4 text-sm mt-1 pt-3 border-t border-dark-900/20">
             <div>
-              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
+              <span className="text-dark-600/70 font-mono text-xs uppercase tracking-wider block mb-1">Host</span>
               <span className="font-mono text-dark-900 font-medium">{project.posthog_host}</span>
             </div>
             <div>
-              <span className="text-gray-500 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
+              <span className="text-dark-600/70 font-mono text-xs uppercase tracking-wider block mb-1">Auth</span>
               <span className="font-mono text-dark-900 font-medium">Personal API Key</span>
             </div>
           </div>
           <div className="pt-3 border-t border-dark-900/20">
-            <p className="text-xs text-gray-500 mb-2">Upgrade to OAuth for automatic token refresh:</p>
+            <p className="text-xs text-dark-600/70 mb-2">Upgrade to OAuth for automatic token refresh:</p>
             <button
               onClick={handleConnect}
               disabled={redirecting}
-              className="px-4 py-2 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
+              className="px-4 py-2 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
             >
               {redirecting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -140,7 +140,7 @@ function PostHogIntegrationOAuth({ project }: { project: any }) {
           </div>
         </div>
         {toast && (
-          <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+          <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded-lg border border-red-200">
             {toast}
           </span>
         )}
@@ -155,16 +155,16 @@ function PostHogIntegrationOAuth({ project }: { project: any }) {
           <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">PostHog Connection</h3>
         </div>
-        <p className="text-sm text-gray-500 mt-1">
+        <p className="text-sm text-dark-600/70 mt-1">
           Connect your PostHog account to analyze session replays.
         </p>
       </div>
-      <div className="bg-white border border-dark-900 rounded p-5 shadow-sm space-y-4">
+      <div className="bg-white border border-dark-900/10 rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-3">
           <button
             onClick={handleConnect}
             disabled={redirecting}
-            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
+            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
           >
             {redirecting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -174,12 +174,12 @@ function PostHogIntegrationOAuth({ project }: { project: any }) {
             Connect with PostHog
           </button>
           {toast && (
-            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded-lg border border-red-200">
               {toast}
             </span>
           )}
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-dark-600/50">
           You will be redirected to PostHog to authorize access to session recordings.
         </p>
       </div>
@@ -247,7 +247,7 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
           <img src="/linear-icon.png" alt="Linear" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Linear</h3>
         </div>
-        <div className="bg-white border border-dark-900 rounded p-4 flex flex-col gap-4 shadow-sm">
+        <div className="bg-white border border-dark-900/10 rounded-xl p-4 flex flex-col gap-4 shadow-sm">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm text-dark-900 font-medium">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
@@ -256,7 +256,7 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
             <button
               onClick={() => remove.mutate()}
               disabled={remove.isPending}
-              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded transition-colors"
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
             >
               Disconnect
             </button>
@@ -270,7 +270,7 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
               <select
                 value={config.team_id || ""}
                 onChange={(e) => selectTeam.mutate(e.target.value)}
-                className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
+                className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
               >
                 <option value="">Select a team</option>
                 {teams.map((team) => (
@@ -284,7 +284,7 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
 
           {teams.length === 1 && selectedTeam && (
             <div className="pt-3 border-t border-dark-900/10">
-              <span className="text-xs font-mono text-gray-500 uppercase tracking-wider">Team</span>
+              <span className="text-xs font-mono text-dark-600/70 uppercase tracking-wider">Team</span>
               <p className="text-sm font-medium text-dark-900 mt-0.5">
                 {selectedTeam.name} ({selectedTeam.key})
               </p>
@@ -292,7 +292,7 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
           )}
         </div>
         {toast && (
-          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded-lg border border-green-200">
             {toast}
           </span>
         )}
@@ -307,16 +307,16 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
           <img src="/linear-icon.png" alt="Linear" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Linear</h3>
         </div>
-        <p className="text-sm text-gray-500 mt-1">
+        <p className="text-sm text-dark-600/70 mt-1">
           Create issues in Linear directly from detected UX problems.
         </p>
       </div>
-      <div className="bg-white border border-dark-900 rounded p-5 shadow-sm space-y-4">
+      <div className="bg-white border border-dark-900/10 rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-3">
           <button
             onClick={handleConnect}
             disabled={redirecting}
-            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
+            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
           >
             {redirecting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -326,12 +326,12 @@ function LinearIntegrationOAuth({ projectId }: { projectId: string }) {
             Integrate with Linear
           </button>
           {toast && (
-            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded-lg border border-red-200">
               {toast}
             </span>
           )}
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-dark-600/50">
           You will be redirected to Linear to authorize access.
         </p>
       </div>
@@ -412,7 +412,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
           <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Slack</h3>
         </div>
-        <div className="bg-white border border-dark-900 rounded p-4 flex flex-col gap-5 shadow-sm">
+        <div className="bg-white border border-dark-900/10 rounded-xl p-4 flex flex-col gap-5 shadow-sm">
           <div className="flex items-center justify-between border-b border-dark-900/10 pb-4">
             <div className="flex items-center gap-2 text-sm text-dark-900 font-medium">
               <CheckCircle2 className="h-5 w-5 text-green-600" />
@@ -421,7 +421,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
             <button
               onClick={() => remove.mutate()}
               disabled={remove.isPending}
-              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded transition-colors"
+              className="px-3 py-1.5 text-xs font-mono font-medium border border-red-400 text-red-500 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
             >
               Disconnect
             </button>
@@ -441,7 +441,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
                     channel_name: ch?.name || "",
                   });
                 }}
-                className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
+                className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
               >
                 <option value="">Select a channel</option>
                 {channels.map((ch) => (
@@ -459,14 +459,14 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
                 #{config.channel_name}
               </p>
             ) : (
-              <p className="text-sm text-gray-400">No channels available</p>
+              <p className="text-sm text-dark-600/50">No channels available</p>
             )}
           </div>
 
           <div className="flex items-center justify-between pt-2 border-t border-dark-900/10">
             <div>
               <p className="text-sm font-medium text-dark-900">Auto-notify on analysis</p>
-              <p className="text-xs text-gray-500 mt-0.5">
+              <p className="text-xs text-dark-600/70 mt-0.5">
                 Automatically send Slack alerts when new issues are found
               </p>
             </div>
@@ -475,12 +475,12 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
               role="switch"
               aria-checked={isAutoNotify}
               onClick={() => updateConfig.mutate({ auto_notify: !isAutoNotify })}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-dark-900 transition-colors ${
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-dark-900/10/10 transition-colors ${
                 isAutoNotify ? "bg-sky-500" : "bg-vanilla-200"
               }`}
             >
               <span
-                className={`pointer-events-none inline-block h-4 w-4 mt-[2px] ml-[2px] rounded-full border border-dark-900 bg-white shadow-sm transition-transform ${
+                className={`pointer-events-none inline-block h-4 w-4 mt-[2px] ml-[2px] rounded-full border border-dark-900/10 bg-white shadow-sm transition-transform ${
                   isAutoNotify ? "translate-x-[18px]" : "translate-x-0"
                 }`}
               />
@@ -500,7 +500,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
                       key={sev}
                       type="button"
                       onClick={() => toggleSeverity(sev)}
-                      className={`px-3 py-1 text-[10px] font-mono font-medium rounded-full border border-dark-900 uppercase tracking-wider transition-colors ${
+                      className={`px-3 py-1 text-[10px] font-mono font-medium rounded-full border border-dark-900/10 uppercase tracking-wider transition-colors ${
                         active ? "bg-sky-500 text-white shadow-sm" : "bg-white text-dark-900 hover:bg-vanilla-200"
                       }`}
                     >
@@ -513,7 +513,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
           )}
         </div>
         {toast && (
-          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded border border-green-200">
+          <span className="text-sm font-medium text-green-600 bg-green-50 px-2 py-1 rounded-lg border border-green-200">
             {toast}
           </span>
         )}
@@ -528,16 +528,16 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
           <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
           <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Slack</h3>
         </div>
-        <p className="text-sm text-gray-500 mt-1">
+        <p className="text-sm text-dark-600/70 mt-1">
           Send issue notifications to a Slack channel.
         </p>
       </div>
-      <div className="bg-white border border-dark-900 rounded p-5 shadow-sm space-y-4">
+      <div className="bg-white border border-dark-900/10 rounded-xl p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-3">
           <button
             onClick={handleConnect}
             disabled={redirecting}
-            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
+            className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
           >
             {redirecting ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -547,12 +547,12 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
             Add to Slack
           </button>
           {toast && (
-            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded border border-red-200">
+            <span className="text-sm font-medium text-red-600 bg-red-50 px-2 py-1 rounded-lg border border-red-200">
               {toast}
             </span>
           )}
         </div>
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-dark-600/50">
           You will be redirected to Slack to authorize access.
         </p>
       </div>
@@ -591,7 +591,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
         <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Create New Project</h3>
       </div>
       {error && (
-        <div className="bg-red-50 border border-red-400 rounded p-3 text-sm text-red-500 flex items-center gap-2 font-medium">
+        <div className="bg-red-50 border border-red-400 rounded-lg p-3 text-sm text-red-500 flex items-center gap-2 font-medium">
           <AlertCircle className="h-4 w-4" />
           {error}
         </div>
@@ -605,7 +605,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="My App"
-            className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-gray-400"
+            className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-dark-600/50"
           />
         </div>
         <div>
@@ -615,7 +615,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
           <select
             value={host}
             onChange={(e) => setHost(e.target.value)}
-            className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
+            className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
           >
             <option value="https://us.posthog.com">US Cloud (us.posthog.com)</option>
             <option value="https://eu.posthog.com">EU Cloud (eu.posthog.com)</option>
@@ -630,7 +630,7 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             placeholder="phx_..."
-            className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-gray-400"
+            className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-dark-600/50"
           />
         </div>
         <div>
@@ -641,14 +641,14 @@ function NewProjectForm({ onCreated }: { onCreated: () => void }) {
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             placeholder="12345"
-            className="w-full px-3 py-2 border border-dark-900 rounded bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-gray-400"
+            className="w-full px-3 py-2 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all placeholder:text-dark-600/50"
           />
         </div>
       </div>
       <button
         onClick={() => create.mutate()}
         disabled={create.isPending || !name || !apiKey || !projectId}
-        className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
+        className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 flex items-center gap-2 border border-transparent shadow-sm transition-all"
       >
         {create.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
         Create Project
@@ -664,11 +664,11 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-2xl mx-auto py-8 px-6 space-y-8">
-      <div className="flex items-center justify-between border-b border-dark-900 pb-6 mb-2">
+      <div className="flex items-center justify-between border-b border-dark-900/10 pb-6 mb-2">
         <h1 className="text-2xl font-bold font-mono text-dark-900 tracking-tight">Settings</h1>
         <button
           onClick={() => setShowNew(!showNew)}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-dark-900 rounded bg-white text-dark-900 hover:bg-vanilla-200 transition-colors shadow-sm"
+          className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium border border-dark-900/10 rounded-xl bg-white text-dark-900 hover:bg-vanilla-200 transition-colors shadow-sm"
         >
           <Plus className="h-4 w-4" />
           New Project
@@ -676,7 +676,7 @@ export default function SettingsPage() {
       </div>
 
       {showNew && (
-        <div className="border border-dark-900 rounded p-6 bg-white shadow-sm">
+        <div className="border border-dark-900/10 rounded-xl p-6 bg-white shadow-sm">
           <NewProjectForm
             onCreated={() => {
               setShowNew(false);
@@ -689,15 +689,15 @@ export default function SettingsPage() {
 
       {project && (
         <div className="space-y-6">
-          <div className="border border-dark-900 rounded p-6 bg-white shadow-sm">
+          <div className="border border-dark-900/10 rounded-xl p-6 bg-white shadow-sm">
             <PostHogIntegrationOAuth project={project} />
           </div>
 
-          <div className="border border-dark-900 rounded p-6 bg-white shadow-sm">
+          <div className="border border-dark-900/10 rounded-xl p-6 bg-white shadow-sm">
             <LinearIntegrationOAuth projectId={project.id} />
           </div>
 
-          <div className="border border-dark-900 rounded p-6 bg-white shadow-sm">
+          <div className="border border-dark-900/10 rounded-xl p-6 bg-white shadow-sm">
             <SlackIntegrationOAuth projectId={project.id} />
           </div>
         </div>

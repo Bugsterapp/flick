@@ -79,7 +79,7 @@ export function IssueGroupCard({
     >
       {/* 1. Icon & Details */}
       <div className="flex items-start gap-3 min-w-0">
-        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded border border-dark-900 bg-white shadow-sm">
+        <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] border border-dark-900/10 bg-white shadow-sm">
           {getTypeIcon(group.type)}
         </div>
         <div className="min-w-0">
@@ -87,7 +87,7 @@ export function IssueGroupCard({
             {group.title}
           </h3>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs text-gray-500 font-mono truncate max-w-[300px]">
+            <span className="text-xs text-dark-600/70 font-mono truncate max-w-[300px]">
               {group.affected_element || group.description || "No description"}
             </span>
           </div>
@@ -99,24 +99,24 @@ export function IssueGroupCard({
         <TypeBadge type={group.type} />
         <SeverityBadge severity={group.severity} />
         {group.session_count > 1 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dark-900 bg-blue-50 text-dark-900 text-[10px] font-mono font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-mono font-bold">
             <Layers className="w-3 h-3" />
             {group.session_count}
           </span>
         )}
         {group.affected_users && group.affected_users.length > 1 && (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-dark-900 bg-purple-50 text-dark-900 text-[10px] font-mono font-medium">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border border-purple-200 bg-purple-50 text-purple-700 text-[10px] font-mono font-bold">
             <Users className="w-3 h-3" />
             {group.affected_users.length}
           </span>
         )}
         {group.occurrence_count > 1 && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-gray-300 bg-gray-50 text-gray-600 text-[10px] font-mono font-medium">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-dark-900/10 bg-vanilla-100 text-dark-600 text-[10px] font-mono font-bold">
             {group.occurrence_count}x
           </span>
         )}
         {group.status === "resolved" && (
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-dark-900 bg-green-200 text-dark-900 text-[10px] font-mono font-medium uppercase tracking-wider">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-[6px] border border-green-200 bg-green-50 text-green-700 text-[10px] font-mono font-bold uppercase tracking-wider">
             Resolved
           </span>
         )}
@@ -126,14 +126,14 @@ export function IssueGroupCard({
           </span>
         )}
         {group.feedback === "not_relevant" && (
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-gray-300 bg-gray-100 text-gray-600 text-[10px] font-mono font-medium uppercase tracking-wider">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-dark-900/10 bg-gray-100 text-dark-600 text-[10px] font-mono font-medium uppercase tracking-wider">
             Not Relevant
           </span>
         )}
       </div>
 
       {/* 3. Last Seen */}
-      <div className="text-xs text-gray-500 font-mono text-right truncate">
+      <div className="text-xs text-dark-600/70 font-mono text-right truncate">
         {formatDate(group.last_seen)}
       </div>
 
@@ -149,7 +149,7 @@ export function IssueGroupCard({
             }}
             disabled={isSendingToSlack}
             title="Send to Slack"
-            className="p-1.5 rounded hover:bg-white border border-transparent hover:border-dark-900 text-dark-900 transition-all disabled:opacity-50"
+            className="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-dark-900/10 text-dark-900 transition-all disabled:opacity-50"
           >
             {isSendingToSlack ? <Loader2 className="w-4 h-4 animate-spin" /> : <MessageSquare className="w-4 h-4" />}
           </button>
@@ -164,7 +164,7 @@ export function IssueGroupCard({
             }}
             disabled={isSendingToLinear || isSentToLinear}
             title="Send to Linear"
-            className={`p-1.5 rounded border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-100 border-green-300 text-green-700' : 'hover:bg-white border-transparent hover:border-dark-900 text-dark-900'}`}
+            className={`p-1.5 rounded-lg border transition-all disabled:opacity-50 ${isSentToLinear ? 'bg-green-100 border-green-300 text-green-700' : 'hover:bg-white border-transparent hover:border-dark-900/10 text-dark-900'}`}
           >
             {isSendingToLinear ? <Loader2 className="w-4 h-4 animate-spin" /> : isSentToLinear ? <CheckCircle2 className="w-4 h-4" /> : <Send className="w-4 h-4" />}
           </button>
@@ -179,7 +179,7 @@ export function IssueGroupCard({
             }}
             disabled={isDeleting}
             title="Delete Issue Group"
-            className="p-1.5 rounded hover:bg-white border border-transparent hover:border-dark-900 text-red-500 transition-all disabled:opacity-50"
+            className="p-1.5 rounded-lg hover:bg-white border border-transparent hover:border-dark-900/10 text-red-500 transition-all disabled:opacity-50"
           >
             {isDeleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
           </button>
