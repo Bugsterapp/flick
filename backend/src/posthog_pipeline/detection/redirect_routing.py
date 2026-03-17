@@ -8,7 +8,7 @@ from src.posthog_pipeline.extraction.models import NavigationEvent
 _RAPID_RELOAD_MIN_MS = 200
 _RAPID_RELOAD_MAX_MS = 2_000
 _REDIRECT_CHAIN_WINDOW_MS = 5_000
-_REDIRECT_CHAIN_MIN_LENGTH = 4
+_REDIRECT_CHAIN_MIN_LENGTH = 6
 
 
 def detect_redirect_issues(navigation: list[NavigationEvent]) -> list[Finding]:
@@ -110,19 +110,43 @@ def _url_parent(url: str) -> str:
 def _is_spa_routing_pattern(urls: list[str]) -> bool:
     """Return True if the chain looks like intentional SPA tab/routing navigation.
 
-    Covers two patterns:
+    Covers these patterns:
     - Pure nesting: /a -> /a/b -> /a/b/c (each URL is a prefix of the next)
     - Sibling + nesting: /a/tests -> /a/settings -> /a/settings/info
       (transitions are either between siblings sharing the same parent or nesting)
+    - Deep common prefix: all URLs share >= 3 path segments (dashboard navigation)
     """
     if len(urls) < 2:
         return True
+
+    if _common_prefix_depth(urls) >= 3:
+        return True
+
     for i in range(len(urls) - 1):
         is_nesting = urls[i + 1].startswith(urls[i] + "/") or urls[i + 1].startswith(urls[i])
         is_sibling = _url_parent(urls[i]) == _url_parent(urls[i + 1])
         if not is_nesting and not is_sibling:
             return False
     return True
+
+
+def _paths_only(urls: list[str]) -> list[str]:
+    """Extract just the path component from each URL (no query/fragment)."""
+    return [urlparse(u).path.rstrip("/") or "/" for u in urls]
+
+
+def _common_prefix_depth(urls: list[str]) -> int:
+    """Count how many path segments all URLs share from the root."""
+    paths = [urlparse(u).path.rstrip("/").split("/") for u in urls]
+    if not paths:
+        return 0
+    depth = 0
+    for parts in zip(*paths):
+        if len(set(parts)) == 1:
+            depth += 1
+        else:
+            break
+    return depth
 
 
 def _check_redirect_chains(
@@ -141,8 +165,13 @@ def _check_redirect_chains(
         if chain_length < _REDIRECT_CHAIN_MIN_LENGTH:
             continue
 
-        urls_in_chain = [_normalise_url(navigation[j].url) for j in range(chain_start, i + 1)]
+        raw_urls = [navigation[j].url for j in range(chain_start, i + 1)]
+        urls_in_chain = [_normalise_url(u) for u in raw_urls]
         if len(set(urls_in_chain)) < 2:
+            continue
+
+        paths = _paths_only(raw_urls)
+        if len(set(paths)) == 1:
             continue
 
         if _is_spa_routing_pattern(urls_in_chain):
