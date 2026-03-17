@@ -8,7 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from src.posthog_pipeline.detection.clustering import SignalCluster
 from src.posthog_pipeline.detection.models import Finding
+from src.posthog_pipeline.extraction.models import NavigationEvent
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 logger = logging.getLogger(__name__)
@@ -98,10 +100,7 @@ async def capture_frames(
     capture_radius_ms: int = _CAPTURE_RADIUS_MS,
     capture_step_ms: int = _CAPTURE_STEP_MS,
 ) -> list[CapturedFrame]:
-    tier_findings = [
-        (i, f) for i, f in enumerate(findings)
-        if f.confidence_tier is not None and f.confidence_tier >= 2
-    ]
+    tier_findings = [(i, f) for i, f in enumerate(findings)]
     if not tier_findings:
         return []
 
@@ -195,6 +194,157 @@ async def capture_frames(
             await browser.close()
 
     return frames
+
+
+_CLUSTER_PADDING_MS = 3000
+_CLUSTER_STEP_MS = 2000
+_MAX_CLUSTER_FRAMES = 8
+
+
+async def capture_cluster_frames(
+    blob_events: list[ParsedBlobEvent],
+    clusters: list[SignalCluster],
+    viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
+) -> dict[int, list[CapturedFrame]]:
+    """Capture screenshots for each cluster's time window.
+
+    Returns a dict mapping cluster index to its list of captured frames.
+    Each cluster gets screenshots spanning [min_ts - 3s, max_ts + 3s]
+    at 2-second intervals.
+    """
+    if not clusters:
+        return {}
+
+    raw_events = _prepare_events(blob_events)
+    if not raw_events:
+        return {}
+
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        logger.error("playwright is not installed")
+        return {}
+
+    result: dict[int, list[CapturedFrame]] = {}
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        try:
+            page = await browser.new_page(
+                viewport={"width": viewport[0], "height": viewport[1]},
+            )
+            first_ts = await _init_replayer(page, raw_events)
+            if first_ts is None:
+                return {}
+
+            last_ts = raw_events[-1].get("timestamp", first_ts)
+
+            all_tasks: list[tuple[int, int, str, float]] = []
+
+            for cluster_idx, cluster in enumerate(clusters):
+                window_start = max(first_ts, cluster.min_ts - _CLUSTER_PADDING_MS)
+                window_end = min(last_ts, cluster.max_ts + _CLUSTER_PADDING_MS)
+
+                capture_timestamps: list[int] = []
+                ts = window_start
+                while ts <= window_end:
+                    capture_timestamps.append(ts)
+                    ts += _CLUSTER_STEP_MS
+
+                if not capture_timestamps or capture_timestamps[-1] < window_end:
+                    capture_timestamps.append(window_end)
+
+                if len(capture_timestamps) > _MAX_CLUSTER_FRAMES:
+                    step = len(capture_timestamps) / _MAX_CLUSTER_FRAMES
+                    capture_timestamps = [
+                        capture_timestamps[int(i * step)]
+                        for i in range(_MAX_CLUSTER_FRAMES)
+                    ]
+
+                for cap_ts in capture_timestamps:
+                    relative_sec = (cap_ts - cluster.min_ts) / 1000
+                    label = f"C{cluster_idx}_{relative_sec:+.0f}s"
+                    all_tasks.append((cap_ts, cluster_idx, label, relative_sec))
+
+            all_tasks.sort(key=lambda t: t[0])
+
+            deduped_tasks: list[_CaptureTask] = []
+            for target_ts, cluster_idx, label, relative_sec in all_tasks:
+                if (
+                    deduped_tasks
+                    and abs(target_ts - deduped_tasks[-1].target_ts) < _DEDUP_THRESHOLD_MS
+                ):
+                    deduped_tasks[-1].assignments.append((cluster_idx, label, relative_sec))
+                else:
+                    deduped_tasks.append(
+                        _CaptureTask(
+                            target_ts=target_ts,
+                            assignments=[(cluster_idx, label, relative_sec)],
+                        )
+                    )
+
+            logger.info(
+                "Cluster capture: %d clusters produced %d unique render tasks",
+                len(clusters), len(deduped_tasks),
+            )
+
+            for task in deduped_tasks:
+                offset = max(0, task.target_ts - first_ts)
+
+                eval_result = await page.evaluate(f"""(() => {{
+                    try {{ window.__replayer.pause({offset}); return true; }}
+                    catch (e) {{ return e.message; }}
+                }})()""")
+
+                if eval_result is not True:
+                    logger.warning(
+                        "Replayer.pause failed at ts=%d (offset=%d): %s",
+                        task.target_ts, offset, eval_result,
+                    )
+                    continue
+
+                await page.evaluate("""() => {
+                    const iframe = document.querySelector('#player iframe');
+                    if (iframe) {
+                        iframe.style.width = '100vw';
+                        iframe.style.height = '100vh';
+                        iframe.style.position = 'fixed';
+                        iframe.style.top = '0';
+                        iframe.style.left = '0';
+                        iframe.style.zIndex = '9999';
+                    }
+                }""")
+                await page.wait_for_timeout(_PAUSE_SETTLE_MS)
+
+                try:
+                    iframe_el = await page.query_selector("#player iframe")
+                    if iframe_el:
+                        screenshot = await iframe_el.screenshot(type="png")
+                    else:
+                        screenshot = await page.screenshot(type="png")
+                except Exception:
+                    logger.exception(
+                        "Failed to screenshot at ts=%d (offset=%d)",
+                        task.target_ts, offset,
+                    )
+                    continue
+
+                for cluster_idx, label, relative_sec in task.assignments:
+                    frame = CapturedFrame(
+                        signal_index=cluster_idx,
+                        offset_label=label,
+                        timestamp=task.target_ts,
+                        relative_sec=relative_sec,
+                        screenshot_bytes=screenshot,
+                    )
+                    result.setdefault(cluster_idx, []).append(frame)
+        finally:
+            await browser.close()
+
+    for frames in result.values():
+        frames.sort(key=lambda f: f.timestamp)
+
+    return result
 
 
 def _build_capture_plan(
@@ -326,3 +476,95 @@ async def _init_replayer(page: Any, events: list[dict]) -> int | None:
         logger.warning("No events to replay")
 
     return first_ts
+
+
+_MAX_NAV_FRAMES = 8
+
+
+async def capture_navigation_frames(
+    blob_events: list[ParsedBlobEvent],
+    navigation_events: list[NavigationEvent],
+    viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
+) -> list[CapturedFrame]:
+    """Capture screenshots at navigation timestamps for the zero-signals fallback.
+
+    Takes up to ``_MAX_NAV_FRAMES`` screenshots spread across the
+    session's page navigations so the LLM has visual context even when
+    no heuristic signals were found.
+    """
+    if not navigation_events:
+        return []
+
+    raw_events = _prepare_events(blob_events)
+    if not raw_events:
+        return []
+
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        logger.error("playwright is not installed")
+        return []
+
+    nav_timestamps = sorted(set(n.timestamp for n in navigation_events))
+    if len(nav_timestamps) > _MAX_NAV_FRAMES:
+        step = len(nav_timestamps) / _MAX_NAV_FRAMES
+        nav_timestamps = [nav_timestamps[int(i * step)] for i in range(_MAX_NAV_FRAMES)]
+
+    frames: list[CapturedFrame] = []
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True)
+        try:
+            page = await browser.new_page(
+                viewport={"width": viewport[0], "height": viewport[1]},
+            )
+            first_ts = await _init_replayer(page, raw_events)
+            if first_ts is None:
+                return []
+
+            for idx, nav_ts in enumerate(nav_timestamps):
+                offset = max(0, nav_ts - first_ts)
+
+                result = await page.evaluate(f"""(() => {{
+                    try {{ window.__replayer.pause({offset}); return true; }}
+                    catch (e) {{ return e.message; }}
+                }})()""")
+
+                if result is not True:
+                    continue
+
+                await page.evaluate("""() => {
+                    const iframe = document.querySelector('#player iframe');
+                    if (iframe) {
+                        iframe.style.width = '100vw';
+                        iframe.style.height = '100vh';
+                        iframe.style.position = 'fixed';
+                        iframe.style.top = '0';
+                        iframe.style.left = '0';
+                        iframe.style.zIndex = '9999';
+                    }
+                }""")
+                await page.wait_for_timeout(_PAUSE_SETTLE_MS)
+
+                try:
+                    iframe_el = await page.query_selector("#player iframe")
+                    if iframe_el:
+                        screenshot = await iframe_el.screenshot(type="png")
+                    else:
+                        screenshot = await page.screenshot(type="png")
+                except Exception:
+                    logger.exception("Failed nav screenshot at ts=%d", nav_ts)
+                    continue
+
+                relative_sec = (nav_ts - first_ts) / 1000
+                frames.append(CapturedFrame(
+                    signal_index=idx,
+                    offset_label=f"Nav{idx + 1}",
+                    timestamp=nav_ts,
+                    relative_sec=relative_sec,
+                    screenshot_bytes=screenshot,
+                ))
+        finally:
+            await browser.close()
+
+    return frames
