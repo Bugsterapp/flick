@@ -269,17 +269,17 @@ export function TechnicalDetails({
       {source && (
         <div className="flex items-center gap-2 flex-wrap">
           <SourceBadge source={source} />
-          {details.signal && (
+          {details.signal ? (
             <span className="text-xs text-gray-400 font-mono">
               {String(details.signal)}
             </span>
-          )}
-          {details.replay_timestamp && (
+          ) : null}
+          {details.replay_timestamp ? (
             <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
               <Timer className="h-3 w-3" />
               {String(details.replay_timestamp)}
             </span>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -317,7 +317,7 @@ export function TechnicalDetails({
         ))}
       </Section>
 
-      {details.performance && Object.keys(details.performance as Record<string, unknown>).length > 0 && (
+      {details.performance && Object.keys(details.performance as Record<string, unknown>).length > 0 ? (
         <Section
           title="Performance Metrics"
           icon={<span className="text-xs">⚡</span>}
@@ -332,7 +332,7 @@ export function TechnicalDetails({
             ))}
           </div>
         </Section>
-      )}
+      ) : null}
     </div>
   );
 }
