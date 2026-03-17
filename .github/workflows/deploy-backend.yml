@@ -1,0 +1,77 @@
+name: Deploy Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "infra/cloudbuild.yaml"
+      - ".github/workflows/deploy-backend.yml"
+
+env:
+  PROJECT_ID: flick-490302
+  REGION: us-central1
+  SERVICE_NAME: flick-backend
+  REPO: us-central1-docker.pkg.dev/flick-490302/flick-backend/api
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Authenticate Docker to Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build and push Docker image
+        run: |
+          IMAGE="${{ env.REPO }}:${{ github.sha }}"
+          IMAGE_LATEST="${{ env.REPO }}:latest"
+
+          docker build \
+            --platform linux/amd64 \
+            -t "$IMAGE" \
+            -t "$IMAGE_LATEST" \
+            ./backend
+
+          docker push "$IMAGE"
+          docker push "$IMAGE_LATEST"
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.SERVICE_NAME }} \
+            --project=${{ env.PROJECT_ID }} \
+            --region=${{ env.REGION }} \
+            --image=${{ env.REPO }}:${{ github.sha }} \
+            --quiet
+
+      - name: Verify deployment
+        run: |
+          URL=$(gcloud run services describe ${{ env.SERVICE_NAME }} \
+            --project=${{ env.PROJECT_ID }} \
+            --region=${{ env.REGION }} \
+            --format="value(status.url)")
+
+          echo "Deployed to: $URL"
+
+          HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/health")
+          if [ "$HTTP_STATUS" = "200" ]; then
+            echo "Health check passed (200 OK)"
+          else
+            echo "Health check FAILED (HTTP $HTTP_STATUS)"
+            exit 1
+          fi
