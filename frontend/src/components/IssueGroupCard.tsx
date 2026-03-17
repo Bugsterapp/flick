@@ -35,6 +35,8 @@ interface IssueGroup {
   affected_users?: string[];
   affected_element?: string;
   linear_issue_id?: string;
+  feedback?: string;
+  feedback_note?: string;
 }
 
 function getTypeIcon(type: string) {
@@ -116,6 +118,16 @@ export function IssueGroupCard({
         {group.status === "resolved" && (
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-bugster-dark bg-green-200 text-bugster-dark text-[10px] font-mono font-medium uppercase tracking-wider">
             Resolved
+          </span>
+        )}
+        {group.feedback === "false_positive" && (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-orange-300 bg-orange-100 text-orange-800 text-[10px] font-mono font-medium uppercase tracking-wider">
+            False Positive
+          </span>
+        )}
+        {group.feedback === "not_relevant" && (
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-gray-300 bg-gray-100 text-gray-600 text-[10px] font-mono font-medium uppercase tracking-wider">
+            Not Relevant
           </span>
         )}
       </div>
