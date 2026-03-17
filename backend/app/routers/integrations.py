@@ -23,6 +23,7 @@ from app.models.integration_credential import IntegrationCredential
 from app.auth import AuthUser, get_current_user
 from app.services.linear_client import LinearClient, LinearClientError
 from app.services.slack_client import SlackClient, SlackApiError
+from app.routers.issue_groups import _extract_feedback_rule
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
@@ -866,6 +867,8 @@ async def send_to_linear(
 
     if group:
         group.linear_issue_id = linear_issue_id
+        await db.flush()
+        await _extract_feedback_rule(db, group, "sent_to_linear")
     else:
         issue.linear_issue_id = linear_issue_id
         issue.status = "sent"
