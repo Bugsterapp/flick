@@ -597,7 +597,7 @@ export default function MemoryPage() {
 
   if (!project) {
     return (
-      <div className="max-w-5xl mx-auto py-8 px-6 w-full">
+      <div className="max-w-[1400px] mx-auto py-8 px-6 md:px-10 w-full">
         <p className="text-dark-600/50">Select a project to configure memory.</p>
       </div>
     );
