@@ -5,7 +5,6 @@ on:
     branches: [main]
     paths:
       - "backend/**"
-      - "infra/cloudbuild.yaml"
       - ".github/workflows/deploy-backend.yml"
 
 env:
@@ -67,6 +66,9 @@ jobs:
             --format="value(status.url)")
 
           echo "Deployed to: $URL"
+          echo "cloud_run_url=$URL" >> "$GITHUB_OUTPUT"
+
+          sleep 10
 
           HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/health")
           if [ "$HTTP_STATUS" = "200" ]; then
