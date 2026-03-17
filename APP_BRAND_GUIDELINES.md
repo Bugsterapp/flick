@@ -36,6 +36,7 @@ We use two primary fonts mapped in Tailwind:
 The application favors functional density and smooth performance over flashy elements.
 
 ### Layout & Spacing
+- **Wrappers & Centering**: Root pages in the dashboard should use `mx-auto w-full` along with a standardized max-width of `max-w-[1400px]` to allow the UI to utilize large screens while preventing it from stretching infinitely on ultrawide monitors. Avoid clamping max widths too small (`max-w-5xl`, `max-w-4xl`) on data-dense pages.
 - **Border Radii**: Use `rounded-xl` or `rounded-lg` for most cards and containers. Use fully rounded (`rounded-full`) for small badges.
 - **Shadows**: Keep shadows minimal and soft. Use `shadow-sm` on white cards resting on vanilla backgrounds.
 - **Structure**: Favor CSS Grids (`grid-cols-[...]`) to create highly scannable, table-like rows rather than standard flexbox lists. 
