@@ -9,7 +9,7 @@ import { SourceBadge } from "@/components/SourceBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
 import { TechnicalDetails } from "@/components/TechnicalDetails";
-import { formatDate, formatDuration } from "@/lib/utils";
+import { formatDate, formatDuration, formatReplayTimestamp } from "@/lib/utils";
 import {
   ArrowLeft,
   ExternalLink,
@@ -28,6 +28,10 @@ import {
   Code,
   ChevronLeft,
   ChevronRight,
+  Timer,
+  MessageSquareWarning,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 
@@ -44,7 +48,12 @@ export default function IssueGroupDetailPage() {
   const [selectedOccurrence, setSelectedOccurrence] = useState<any>(null);
   const [iframeLoading, setIframeLoading] = useState(true);
   const [iframeError, setIframeError] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
   const embedFixAttempted = useRef<string | null>(null);
+  const [showFeedbackMenu, setShowFeedbackMenu] = useState(false);
+  const [feedbackNoteInput, setFeedbackNoteInput] = useState("");
+  const [pendingFeedback, setPendingFeedback] = useState<string | null>(null);
+  const feedbackRef = useRef<HTMLDivElement>(null);
 
   const { data: group, isLoading } = useQuery({
     queryKey: ["issue-group", project?.id, id],
@@ -94,6 +103,32 @@ export default function IssueGroupDetailPage() {
     setIframeLoading(true);
     setIframeError(false);
   }, [selectedOccurrence?.id]);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (feedbackRef.current && !feedbackRef.current.contains(e.target as Node)) {
+        setShowFeedbackMenu(false);
+        setPendingFeedback(null);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const submitFeedback = (feedback: string, note: string) => {
+    updateGroup.mutate(
+      { feedback, feedback_note: note || "" },
+      {
+        onSuccess: () => {
+          setShowFeedbackMenu(false);
+          setPendingFeedback(null);
+          setFeedbackNoteInput("");
+          setToast({ message: feedback ? `Marked as ${feedback.replace("_", " ")}` : "Feedback cleared" });
+          setTimeout(() => setToast(null), 3000);
+        },
+      },
+    );
+  };
 
   const isLinearConfigured = integrations.some((integration: any) => integration.type === "linear");
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
@@ -159,6 +194,10 @@ export default function IssueGroupDetailPage() {
   const replayUrl = selectedOccurrence?.replay_url || group.sample_replay_url;
   const replayEmbedToken = selectedOccurrence?.replay_embed_token;
   const occMeta = selectedOccurrence?.session_metadata || {};
+  const replayTimestampMs: number | undefined = selectedOccurrence?.technical_details?.replay_timestamp_ms;
+  const replaySeekUrl = replayUrl && replayTimestampMs != null
+    ? `${replayUrl}?t=${Math.floor(replayTimestampMs / 1000)}`
+    : replayUrl;
 
   return (
     <div className="h-screen flex flex-col">
@@ -250,6 +289,95 @@ export default function IssueGroupDetailPage() {
               Resolve
             </button>
           )}
+
+          {/* Feedback dropdown */}
+          <div className="relative" ref={feedbackRef}>
+            <button
+              onClick={() => { setShowFeedbackMenu(!showFeedbackMenu); setPendingFeedback(null); setFeedbackNoteInput(""); }}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border border-bugster-dark rounded transition-colors shadow-sm ${
+                group.feedback === "false_positive"
+                  ? "bg-orange-100 text-orange-800 hover:bg-orange-200"
+                  : group.feedback === "not_relevant"
+                  ? "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                  : "bg-white text-bugster-dark hover:bg-bugster-yellow/20"
+              }`}
+            >
+              <MessageSquareWarning className="h-4 w-4" />
+              {group.feedback === "false_positive"
+                ? "False Positive"
+                : group.feedback === "not_relevant"
+                ? "Not Relevant"
+                : "Feedback"}
+              <ChevronDown className="h-3 w-3" />
+            </button>
+
+            {showFeedbackMenu && (
+              <div className="absolute right-0 top-full mt-1 w-72 bg-white border border-bugster-dark rounded-lg shadow-lg z-50">
+                {!pendingFeedback ? (
+                  <div className="py-1">
+                    <button
+                      onClick={() => { setPendingFeedback("false_positive"); setFeedbackNoteInput(group.feedback === "false_positive" ? (group.feedback_note || "") : ""); }}
+                      className={`w-full text-left px-4 py-2.5 text-sm hover:bg-orange-50 transition-colors flex items-center gap-2 ${group.feedback === "false_positive" ? "bg-orange-50 font-medium" : ""}`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-orange-400" />
+                      False Positive
+                      <span className="text-xs text-gray-400 ml-auto">Not a real bug</span>
+                    </button>
+                    <button
+                      onClick={() => { setPendingFeedback("not_relevant"); setFeedbackNoteInput(group.feedback === "not_relevant" ? (group.feedback_note || "") : ""); }}
+                      className={`w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors flex items-center gap-2 ${group.feedback === "not_relevant" ? "bg-gray-50 font-medium" : ""}`}
+                    >
+                      <span className="w-2 h-2 rounded-full bg-gray-400" />
+                      Not Relevant
+                      <span className="text-xs text-gray-400 ml-auto">Minor / not important</span>
+                    </button>
+                    {group.feedback && (
+                      <>
+                        <div className="border-t border-gray-100 my-1" />
+                        <button
+                          onClick={() => submitFeedback("", "")}
+                          className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Clear Feedback
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-3">
+                    <p className="text-xs font-medium text-gray-500 uppercase tracking-wider mb-2">
+                      {pendingFeedback === "false_positive" ? "False Positive" : "Not Relevant"} — Add a note (optional)
+                    </p>
+                    <textarea
+                      value={feedbackNoteInput}
+                      onChange={(e) => setFeedbackNoteInput(e.target.value)}
+                      placeholder="Why is this not a real issue? This helps improve detection..."
+                      className="w-full text-sm border border-gray-300 rounded px-3 py-2 resize-none focus:outline-none focus:ring-1 focus:ring-bugster-dark focus:border-bugster-dark"
+                      rows={3}
+                      autoFocus
+                    />
+                    <div className="flex justify-end gap-2 mt-2">
+                      <button
+                        onClick={() => setPendingFeedback(null)}
+                        className="px-3 py-1.5 text-xs border rounded hover:bg-gray-50 transition-colors"
+                      >
+                        Back
+                      </button>
+                      <button
+                        onClick={() => submitFeedback(pendingFeedback, feedbackNoteInput)}
+                        disabled={updateGroup.isPending}
+                        className="px-3 py-1.5 text-xs bg-bugster-dark text-white rounded hover:bg-bugster-dark/90 transition-colors disabled:opacity-50"
+                      >
+                        {updateGroup.isPending ? "Saving..." : "Save"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             onClick={() => sendLinear.mutate()}
             disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
@@ -303,7 +431,8 @@ export default function IssueGroupDetailPage() {
                   </div>
                 )}
                 <iframe
-                  src={replayUrl}
+                  key={iframeKey}
+                  src={replaySeekUrl}
                   className="w-full h-full"
                   allow="fullscreen"
                   style={{ border: "none" }}
@@ -494,29 +623,51 @@ export default function IssueGroupDetailPage() {
                     Session Info
                   </h3>
                   {selectedOccurrence ? (
-                    <div className="grid grid-cols-2 gap-4 text-sm bg-gray-50 border border-gray-200 rounded p-4">
-                      {occMeta.duration && (
-                        <div className="flex items-center gap-2 text-bugster-dark font-medium">
-                          <Clock className="h-4 w-4 text-gray-400" />
-                          {formatDuration(occMeta.duration)}
-                        </div>
-                      )}
-                      {occMeta.person && (
-                        <div className="flex items-center gap-2 text-bugster-dark font-medium">
-                          <User className="h-4 w-4 text-gray-400" />
-                          <span className="truncate">{occMeta.person}</span>
-                        </div>
-                      )}
-                      {occMeta.click_count != null && (
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <span className="font-mono bg-white border px-1.5 rounded text-xs">{occMeta.click_count}</span>
-                          clicks
-                        </div>
-                      )}
-                      {occMeta.keypress_count != null && (
-                        <div className="flex items-center gap-2 text-gray-600">
-                          <span className="font-mono bg-white border px-1.5 rounded text-xs">{occMeta.keypress_count}</span>
-                          keys
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-4 text-sm bg-gray-50 border border-gray-200 rounded p-4">
+                        {occMeta.duration && (
+                          <div className="flex items-center gap-2 text-bugster-dark font-medium">
+                            <Clock className="h-4 w-4 text-gray-400" />
+                            {formatDuration(occMeta.duration)}
+                          </div>
+                        )}
+                        {occMeta.person && (
+                          <div className="flex items-center gap-2 text-bugster-dark font-medium">
+                            <User className="h-4 w-4 text-gray-400" />
+                            <span className="truncate">{occMeta.person}</span>
+                          </div>
+                        )}
+                        {occMeta.click_count != null && (
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <span className="font-mono bg-white border px-1.5 rounded text-xs">{occMeta.click_count}</span>
+                            clicks
+                          </div>
+                        )}
+                        {occMeta.keypress_count != null && (
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <span className="font-mono bg-white border px-1.5 rounded text-xs">{occMeta.keypress_count}</span>
+                            keys
+                          </div>
+                        )}
+                      </div>
+                      {replayTimestampMs != null && (
+                        <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded p-3">
+                          <div className="flex items-center gap-2 text-sm text-amber-800 font-medium">
+                            <Timer className="h-4 w-4 text-amber-500" />
+                            Bug found at {selectedOccurrence?.technical_details?.replay_timestamp || formatReplayTimestamp(replayTimestampMs)}
+                          </div>
+                          {replayUrl && replayEmbedToken && (
+                            <button
+                              onClick={() => {
+                                setIframeLoading(true);
+                                setIframeError(false);
+                                setIframeKey((k) => k + 1);
+                              }}
+                              className="text-xs font-medium text-amber-700 hover:text-amber-900 underline underline-offset-2"
+                            >
+                              Jump to moment
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -574,7 +725,15 @@ export default function IssueGroupDetailPage() {
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1.5">
-                          <SeverityBadge severity={occ.severity} />
+                          <div className="flex items-center gap-2">
+                            <SeverityBadge severity={occ.severity} />
+                            {occ.technical_details?.replay_timestamp && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-mono font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full">
+                                <Timer className="h-3 w-3" />
+                                {occ.technical_details.replay_timestamp}
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs font-mono text-gray-500">
                             {formatDate(occ.created_at)}
                           </span>
