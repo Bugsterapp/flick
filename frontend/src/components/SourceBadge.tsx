@@ -21,7 +21,7 @@ export function SourceBadge({ source }: { source: string | null | undefined }) {
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium tracking-wide uppercase ${
+      className={`inline-flex items-center px-2 py-0.5 rounded-lg text-[10px] font-medium tracking-wide uppercase ${
         isLLM
           ? "bg-purple-100 text-purple-700"
           : "bg-cyan-100 text-cyan-700"

@@ -9,7 +9,8 @@ import { Check } from "lucide-react";
 export function Pricing() {
   const [sessions, setSessions] = useState(50000);
   const costPerSession = 0.02;
-  const MIN_SESSIONS = 1000;
+  const MIN_SESSIONS = 5000;
+  const MAX_SESSIONS = 100000;
   
   const calculateCost = (totalSessions: number) => {
     if (totalSessions <= 5000) return 100;
@@ -49,7 +50,7 @@ export function Pricing() {
               {/* Custom tooltip above slider */}
               <div 
                 className="absolute top-0 -translate-x-1/2 -translate-y-[120%] flex flex-col items-center"
-                style={{ left: `${Math.max(0, Math.min(100, ((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100))}%` }}
+                style={{ left: `${Math.max(0, Math.min(100, (sessions / MAX_SESSIONS) * 100))}%` }}
               >
                 <div className="bg-dark-900 text-vanilla-100 border-[1.5px] border-[#050505] font-mono font-bold text-[13px] px-3 py-1 rounded-[8px] whitespace-nowrap">
                   {formatNumber(sessions)}
@@ -59,14 +60,14 @@ export function Pricing() {
               {/* Range Input */}
               <input
                 type="range"
-                min={MIN_SESSIONS}
-                max="150000"
+                min="0"
+                max={MAX_SESSIONS}
                 step="1000"
                 value={sessions}
-                onChange={(e) => setSessions(Number(e.target.value))}
+                onChange={(e) => setSessions(Math.max(MIN_SESSIONS, Number(e.target.value)))}
                 className="w-full h-3 bg-dark-900/10 rounded-full appearance-none cursor-pointer focus:outline-none accent-sky-500"
                 style={{
-                  background: `linear-gradient(to right, #058BFF 0%, #058BFF ${((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100}%, rgba(56, 56, 56, 0.1) ${((sessions - MIN_SESSIONS) / (150000 - MIN_SESSIONS)) * 100}%, rgba(56, 56, 56, 0.1) 100%)`
+                  background: `linear-gradient(to right, #058BFF 0%, #058BFF ${(sessions / MAX_SESSIONS) * 100}%, rgba(56, 56, 56, 0.1) ${(sessions / MAX_SESSIONS) * 100}%, rgba(56, 56, 56, 0.1) 100%)`
                 }}
               />
               <style jsx>{`
@@ -92,8 +93,8 @@ export function Pricing() {
               `}</style>
 
               <div className="flex justify-between mt-5 text-xs font-mono text-dark-600">
-                <span>1k</span>
-                <span>150k</span>
+                <span>0</span>
+                <span>100k</span>
               </div>
             </div>
           </div>
@@ -144,6 +145,10 @@ export function Pricing() {
                 No credit card required
               </div>
             </div>
+          </div>
+
+          <div className="mt-8 text-center text-sm font-medium text-dark-600">
+            Need more than 100k sessions? <a href="mailto:facundo@bugster.dev" className="text-dark-900 underline underline-offset-4 hover:text-sky-500 transition-colors">Contact us</a>
           </div>
         </div>
       </FadeIn>
