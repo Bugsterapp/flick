@@ -8,6 +8,7 @@ import { projects as projectsApi } from "@/lib/api";
 import {
   Activity,
   BarChart3,
+  Brain,
   LayoutDashboard,
   ScrollText,
   Settings,
@@ -122,11 +123,12 @@ export default function DashboardLayout({
 
   const nav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
+    { href: "/dashboard/memory", label: "Memory", icon: Brain },
     { href: "/dashboard/audit-logs", label: "Audit Logs (Internal)", icon: ScrollText },
     { href: "/dashboard/metrics", label: "Metrics (Internal)", icon: BarChart3 },
     { href: "/dashboard/settings", label: "Settings", icon: Settings },
   ];
-  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings");
+  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory");
 
   return (
     <div className="min-h-screen flex bg-bugster-bg">
@@ -212,7 +214,8 @@ export default function DashboardLayout({
             const active = pathname === item.href
               || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
               || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
-              || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"));
+              || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"))
+              || (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory"));
             return (
               <Link
                 key={item.href}
