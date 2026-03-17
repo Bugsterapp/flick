@@ -56,6 +56,8 @@ from src.posthog_pipeline.detection.silent_failure import detect_silent_failures
 from src.posthog_pipeline.detection.inactivity_gap import detect_inactivity_gaps
 from src.posthog_pipeline.detection.form_state_corruption import detect_form_state_corruption
 from src.posthog_pipeline.detection.posthog_event_signals import extract_posthog_event_signals
+from src.posthog_pipeline.detection.error_page_text import detect_error_page_text
+from src.posthog_pipeline.detection.uncaught_exception import detect_uncaught_exceptions
 
 _TIER_LABELS = {1: "Tier 1 (DOM-only)", 2: "Tier 2 (needs vision)", 3: "Tier 3 (low confidence)"}
 
@@ -331,6 +333,14 @@ def checkpoint_detection(
     all_findings.extend(checkpoint_detector(
         "form_state_corruption", detect_form_state_corruption,
         streams.interactions, streams.navigation,
+    ))
+    all_findings.extend(checkpoint_detector(
+        "error_page_text", detect_error_page_text,
+        streams.dom_snapshots, streams.navigation,
+    ))
+    all_findings.extend(checkpoint_detector(
+        "uncaught_exception", detect_uncaught_exceptions,
+        streams.errors,
     ))
 
     print(f"\n  --- PostHog event signals ---")
