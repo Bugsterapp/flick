@@ -337,23 +337,9 @@ export default function DashboardPage() {
       {analysisOpen && (
         <div className="mb-6 bg-white border border-dark-900/10 rounded-xl p-4 shadow-sm">
           <div className="flex items-center flex-wrap gap-3">
-            <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
-              {(["heuristic_first", "llm_only", "vision_pipeline"] as const).map((mode, i) => (
-                <button
-                  key={mode}
-                  onClick={() => setDetectionMode(mode)}
-                  className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    i > 0 ? "border-l border-dark-900/10" : ""
-                  } ${
-                    detectionMode === mode
-                      ? "bg-dark-900 text-white"
-                      : "bg-white text-dark-900 hover:bg-vanilla-100"
-                  }`}
-                >
-                  {mode === "heuristic_first" ? "Heuristic" : mode === "llm_only" ? "LLM" : "Vision"}
-                </button>
-              ))}
-            </div>
+            <span className="px-3 py-1.5 text-xs font-semibold text-dark-600/70 bg-vanilla-100 rounded-lg border border-dark-900/10" title="Unified pipeline: heuristic signals + LLM verification with screenshots">
+              Unified Pipeline
+            </span>
             <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
               <button
                 onClick={() => setAnalysisMode("latest")}
