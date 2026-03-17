@@ -56,6 +56,7 @@ export default function DashboardPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
@@ -79,6 +80,7 @@ export default function DashboardPage() {
   if (typeFilter) params.type = typeFilter;
   if (statusFilter) params.status = statusFilter;
   if (sourceFilter) params.source = sourceFilter;
+  if (feedbackFilter) params.feedback = feedbackFilter;
   if (userFilter) params.user = userFilter;
 
   const { data: groupsResult, isLoading } = useQuery({
@@ -531,6 +533,19 @@ export default function DashboardPage() {
           </select>
           <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
+        <div className="relative">
+          <select
+            value={feedbackFilter}
+            onChange={(e) => { setFeedbackFilter(e.target.value); setPage(0); }}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All feedback</option>
+            <option value="false_positive">False Positive</option>
+            <option value="not_relevant">Not Relevant</option>
+            <option value="none">No Feedback</option>
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
         <div className="relative" ref={userDropdownRef}>
           {userFilter ? (
             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-bugster-blue bg-blue-50 rounded text-sm text-bugster-dark font-medium shadow-sm">
@@ -600,6 +615,7 @@ export default function DashboardPage() {
             setTypeFilter("");
             setStatusFilter("");
             setSourceFilter("");
+            setFeedbackFilter("");
             setUserFilter("");
             setUserSearch("");
             setGroupBy("none");
@@ -622,7 +638,7 @@ export default function DashboardPage() {
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
           <h3 className="font-medium text-bugster-dark">No issues found</h3>
           <p className="text-sm text-gray-500 mt-1">
-            {severityFilter || typeFilter || statusFilter || sourceFilter || userFilter
+            {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter
               ? "Try adjusting your filters"
               : "Run an analysis to detect UX issues from your session replays"}
           </p>
