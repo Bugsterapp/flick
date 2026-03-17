@@ -37,7 +37,7 @@ class ProcessSessionRequest(BaseModel):
     project_id: str
     run_id: str
     session_id: str
-    detection_mode: str = "heuristic_first"
+    detection_mode: str = "unified"
 
 
 class DiscoverAndEnqueueRequest(BaseModel):
@@ -46,7 +46,7 @@ class DiscoverAndEnqueueRequest(BaseModel):
     session_count: int = 25
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
-    detection_mode: str = "heuristic_first"
+    detection_mode: str = "unified"
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +138,7 @@ async def discover_new_sessions():
             run_id=str(run.id),
             session_count=settings.MAX_SESSIONS_PER_ANALYSIS,
             force_reprocess=False,
-            detection_mode="heuristic_first",
+            detection_mode="unified",
         )
         enqueued_runs += 1
 
