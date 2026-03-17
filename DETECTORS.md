@@ -157,3 +157,9 @@ Status: Implemented. Tracking pixel filter added to avoid false positives from a
 - **PostHog model:** Fixed `SessionRecordingMetadata.ongoing` to accept `null` from API.
 
 **Precision:** 7 findings, 6 false positives (~14% precision). All 6 false positives addressed in v0.2.
+
+
+cd backend && .venv/bin/python scripts/debug_vision_pipeline.py 019cc434-81a0-7a7e-85a4-9575451179f8 \
+  --api-key "phx_7ihhxvMdDsltgXp8DWlYIZYxXO4u0EvFpZDtpFAOtMH4B3x" \
+  --host "https://us.posthog.com" \
+  --project-id "170048"
