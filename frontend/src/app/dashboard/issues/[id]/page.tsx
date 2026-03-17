@@ -185,7 +185,7 @@ export default function IssueGroupDetailPage() {
 
   if (isLoading || !group) {
     return (
-      <div className="h-screen flex flex-col bg-vanilla-200">
+      <div className="h-screen flex flex-col bg-[#FAFAFA]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10 bg-white shrink-0">
           <div className="flex items-center gap-4">
             <div className="w-8 h-8 rounded-md bg-gray-100 animate-pulse" />
@@ -264,7 +264,7 @@ export default function IssueGroupDetailPage() {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setShowDeleteConfirm(false)}
-                className="px-3 py-1.5 text-sm border rounded-lg hover:bg-vanilla-100"
+                className="px-3 py-1.5 text-sm border rounded-lg hover:bg-gray-100"
               >
                 Cancel
               </button>
@@ -287,7 +287,7 @@ export default function IssueGroupDetailPage() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.push("/dashboard")}
-            className="p-1.5 border border-dark-900/10 rounded-md hover:bg-vanilla-200 transition-colors text-dark-600 hover:text-dark-900"
+            className="p-1.5 border border-dark-900/10 rounded-md hover:bg-gray-100 transition-colors text-dark-600 hover:text-dark-900"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -304,7 +304,7 @@ export default function IssueGroupDetailPage() {
                 </span>
               )}
               {group.occurrence_count > 1 && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-dark-900/10 bg-vanilla-100 text-dark-600 text-[10px] font-mono font-bold">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-dark-900/10 bg-[#FAFAFA] text-dark-600 text-[10px] font-mono font-bold">
                   {group.occurrence_count}x
                 </span>
               )}
@@ -332,8 +332,8 @@ export default function IssueGroupDetailPage() {
                 group.feedback === "false_positive"
                   ? "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
                   : group.feedback === "not_relevant"
-                  ? "bg-vanilla-100 border-dark-900/10 text-dark-600 hover:bg-gray-100"
-                  : "bg-white border-dark-900/10 text-dark-600 hover:text-dark-900 hover:bg-vanilla-100"
+                  ? "bg-gray-100 border-dark-900/10 text-dark-600 hover:bg-gray-200"
+                  : "bg-white border-dark-900/10 text-dark-600 hover:text-dark-900 hover:bg-gray-100"
               }`}
             >
               <MessageSquareWarning className="h-4 w-4" />
@@ -359,7 +359,7 @@ export default function IssueGroupDetailPage() {
                     </button>
                     <button
                       onClick={() => { setPendingFeedback("not_relevant"); setFeedbackNoteInput(group.feedback === "not_relevant" ? (group.feedback_note || "") : ""); }}
-                      className={`w-full text-left px-4 py-2.5 text-sm hover:bg-vanilla-100 transition-colors flex items-center gap-2 ${group.feedback === "not_relevant" ? "bg-vanilla-100 font-medium" : ""}`}
+                      className={`w-full text-left px-4 py-2.5 text-sm hover:bg-gray-100 transition-colors flex items-center gap-2 ${group.feedback === "not_relevant" ? "bg-gray-100 font-medium" : ""}`}
                     >
                       <span className="w-2 h-2 rounded-full bg-gray-400" />
                       Not Relevant
@@ -394,7 +394,7 @@ export default function IssueGroupDetailPage() {
                     <div className="flex justify-end gap-2 mt-2">
                       <button
                         onClick={() => setPendingFeedback(null)}
-                        className="px-3 py-1.5 text-xs border rounded-lg hover:bg-vanilla-100 transition-colors"
+                        className="px-3 py-1.5 text-xs border rounded-lg hover:bg-gray-100 transition-colors"
                       >
                         Back
                       </button>
@@ -416,7 +416,7 @@ export default function IssueGroupDetailPage() {
             onClick={() => sendLinear.mutate()}
             disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
             title={group.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
-            className="p-2 border border-dark-900/10 rounded-md hover:bg-vanilla-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
+            className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
           >
             {sendLinear.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -428,7 +428,7 @@ export default function IssueGroupDetailPage() {
             onClick={() => sendSlack.mutate()}
             disabled={sendSlack.isPending || !isSlackConfigured}
             title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
-            className="p-2 border border-dark-900/10 rounded-md hover:bg-vanilla-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
+            className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
           >
             {sendSlack.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -453,7 +453,7 @@ export default function IssueGroupDetailPage() {
       </div>
 
       {/* Main content: replay + details */}
-      <div className="flex-1 flex overflow-hidden bg-vanilla-200">
+      <div className="flex-1 flex overflow-hidden bg-[#FAFAFA]">
         {/* Left: Replay */}
         <div className="flex-1 flex flex-col p-6 items-center justify-center overflow-auto">
           <div className="w-full max-w-5xl aspect-[16/10] bg-[#1A1A1A] rounded-lg border border-dark-900/10 shadow-sm overflow-hidden flex flex-col relative">
@@ -517,7 +517,7 @@ export default function IssueGroupDetailPage() {
         <div className="w-[450px] border-l border-dark-900/10 bg-white flex flex-col shrink-0">
           {/* Quick Switcher (only show if > 1 occurrence) */}
           {occurrences.length > 1 && (
-            <div className="flex items-center justify-between px-4 py-2 border-b border-dark-900/10 bg-vanilla-100">
+            <div className="flex items-center justify-between px-4 py-2 border-b border-dark-900/10 bg-[#FAFAFA]">
               <span className="text-xs font-mono font-medium text-dark-900">
                 Occurrence {occurrences.findIndex((o: any) => o.id === selectedOccurrence?.id) + 1} of {occurrences.length}
               </span>
@@ -561,8 +561,8 @@ export default function IssueGroupDetailPage() {
                   onClick={() => setActiveTab(tab.id as Tab)}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-3 text-xs font-mono font-medium uppercase tracking-wider transition-colors border-b-2 ${
                     active
-                      ? "border-dark-900/10 text-dark-900 bg-vanilla-100"
-                      : "border-transparent text-dark-600/70 hover:text-dark-900 hover:bg-vanilla-100"
+                      ? "border-dark-900/10 text-dark-900 bg-[#FAFAFA]"
+                      : "border-transparent text-dark-600/70 hover:text-dark-900 hover:bg-[#FAFAFA]"
                   }`}
                 >
                   <tab.icon className="w-3.5 h-3.5" />
@@ -590,7 +590,7 @@ export default function IssueGroupDetailPage() {
                     <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2">
                       Affected Element
                     </h3>
-                    <code className="text-xs bg-vanilla-100 border border-dark-900/10 text-dark-900 px-3 py-2 rounded-lg block overflow-x-auto">
+                    <code className="text-xs bg-[#FAFAFA] border border-dark-900/10 text-dark-900 px-3 py-2 rounded-lg block overflow-x-auto">
                       {group.affected_element}
                     </code>
                   </div>
@@ -601,28 +601,28 @@ export default function IssueGroupDetailPage() {
                     Aggregate Stats
                   </h3>
                   <div className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="bg-vanilla-100 border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
+                    <div className="bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
                       <Hash className="h-4 w-4 text-dark-600/50" />
                       <div>
                         <p className="text-xs text-dark-600/70">Occurrences</p>
                         <p className="font-mono font-semibold text-dark-900">{group.occurrence_count}</p>
                       </div>
                     </div>
-                    <div className="bg-vanilla-100 border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
+                    <div className="bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
                       <Layers className="h-4 w-4 text-dark-600/50" />
                       <div>
                         <p className="text-xs text-dark-600/70">Sessions</p>
                         <p className="font-mono font-semibold text-dark-900">{group.session_count}</p>
                       </div>
                     </div>
-                    <div className="bg-vanilla-100 border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
+                    <div className="bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-dark-600/50" />
                       <div>
                         <p className="text-xs text-dark-600/70">First Seen</p>
                         <p className="font-mono text-xs text-dark-900">{formatDate(group.first_seen)}</p>
                       </div>
                     </div>
-                    <div className="bg-vanilla-100 border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
+                    <div className="bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-3 flex items-center gap-2">
                       <Clock className="h-4 w-4 text-dark-600/50" />
                       <div>
                         <p className="text-xs text-dark-600/70">Last Seen</p>
@@ -642,7 +642,7 @@ export default function IssueGroupDetailPage() {
                       {group.affected_users.map((user: string, idx: number) => (
                         <span
                           key={idx}
-                          className="inline-flex items-center px-2 py-1 rounded-lg border border-dark-900/10 bg-vanilla-100 text-xs font-mono text-dark-900 truncate max-w-[180px]"
+                          className="inline-flex items-center px-2 py-1 rounded-lg border border-dark-900/10 bg-[#FAFAFA] text-xs font-mono text-dark-900 truncate max-w-[180px]"
                         >
                           {user}
                         </span>
@@ -658,7 +658,7 @@ export default function IssueGroupDetailPage() {
                   </h3>
                   {selectedOccurrence ? (
                     <div className="space-y-3">
-                      <div className="grid grid-cols-2 gap-4 text-sm bg-vanilla-100 border border-dark-900/10 rounded-lg p-4">
+                      <div className="grid grid-cols-2 gap-4 text-sm bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-4">
                         {occMeta.duration && (
                           <div className="flex items-center gap-2 text-dark-900 font-medium">
                             <Clock className="h-4 w-4 text-dark-600/50" />
@@ -754,8 +754,8 @@ export default function IssueGroupDetailPage() {
                         onClick={() => setSelectedOccurrence(isSelected ? null : occ)}
                         className={`w-full text-left rounded-lg border p-3 transition-colors ${
                           isSelected
-                            ? "border-dark-900/10 bg-vanilla-100"
-                            : "border-dark-900/10 bg-vanilla-100 hover:border-dark-900/10 hover:bg-vanilla-100"
+                            ? "border-dark-900/10 bg-[#FAFAFA]"
+                            : "border-dark-900/10 bg-white hover:border-dark-900/10 hover:bg-[#FAFAFA]"
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1.5">

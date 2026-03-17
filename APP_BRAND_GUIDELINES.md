@@ -1,0 +1,64 @@
+# Flick App Brand Guidelines
+
+This document outlines the UI/UX design language specifically for the **Flick Dashboard & Web Application**. AI coding agents and developers should follow these guidelines to maintain a consistent, fast, and dense application experience.
+
+For the marketing/landing page guidelines, see [LANDING_BRAND_GUIDELINES.md](./LANDING_BRAND_GUIDELINES.md).
+
+## 1. Color Palette
+
+The app utilizes a refined, modern palette that reduces eye strain while maintaining clear visual hierarchy. It avoids the legacy "bugster" hex codes.
+
+### Backgrounds & Borders
+- **Main App Background**: `bg-vanilla-100` (`#FAFAFA`) or `bg-vanilla-200` (`#F6F2EE`) for subtle contrast.
+- **Containers/Cards**: `bg-white` for primary content areas, tables, and panels.
+- **Borders**: Soft, consistent borders using `border-dark-900/10` or `border-dark-900/15`. Avoid harsh, solid black borders unless emphasizing a specific active state.
+
+### Text & Accents
+- **Primary Text**: `text-dark-900` (`#1E252C`) for headings and primary content.
+- **Secondary Text**: `text-dark-600` (`#475569`) for metadata, timestamps, and secondary labels.
+- **Primary Brand/Action**: `sky-500` (`#058BFF`) for primary buttons, active links, and prominent accents.
+- **Status Accents**: 
+  - *Destructive/Critical*: `text-red-500` / `bg-red-50`
+  - *Success*: `text-green-600` / `bg-green-50`
+  - *Warning*: `text-orange-500` / `bg-orange-50`
+
+## 2. Typography System
+
+We use two primary fonts mapped in Tailwind:
+
+- **Monospace (`font-mono`)**: `Geist Mono`
+  - **Usage**: Numeric data, IDs (like Session IDs), metric highlights, tags, and small uppercase labels (`uppercase tracking-wider text-xs`).
+- **Sans-serif (`font-sans`)**: `Figtree`
+  - **Usage**: Main body text, descriptions, table cell text, and standard readable content.
+
+## 3. UI Components & Shapes
+
+The application favors functional density and smooth performance over flashy elements.
+
+### Layout & Spacing
+- **Border Radii**: Use `rounded-xl` or `rounded-lg` for most cards and containers. Use fully rounded (`rounded-full`) for small badges.
+- **Shadows**: Keep shadows minimal and soft. Use `shadow-sm` on white cards resting on vanilla backgrounds.
+- **Structure**: Favor CSS Grids (`grid-cols-[...]`) to create highly scannable, table-like rows rather than standard flexbox lists. 
+
+### Performance & Transitions (The "Seemingly Fast" Rule)
+- **Data Fetching**: Use React Query's `placeholderData: keepPreviousData` during pagination or filtering so the UI doesn't abruptly disappear.
+- **Loading States**: 
+  - **Avoid Spinners**: Do not use raw spinners (`<Loader2 />`) for initial full-page or section loads. 
+  - **Use Skeletons**: Create custom skeleton loaders (e.g., matching table row heights and shapes with `animate-pulse` and `bg-gray-100`).
+  - **Subtle Fetching**: When data is updating but layout is retained, apply a subtle transition to the container: `transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`.
+
+### Tags and Badges
+- **Style**: Soft pastel backgrounds with slightly darker text. Often paired with tiny monochrome icons.
+- **Examples**:
+  - Regular badge: `px-2 py-0.5 text-[10px] font-mono font-semibold rounded-lg bg-gray-200 text-dark-600/70 uppercase tracking-wider`
+  - Status badge: `px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg bg-red-50 text-red-600 border border-red-200`
+
+### Buttons & Actions
+- **Primary Actions**: Solid backgrounds (`bg-sky-500 text-white`) with subtle hover states and slight `shadow-sm`.
+- **Secondary Actions**: Transparent backgrounds with borders (`border border-dark-900/10 hover:bg-gray-100`).
+- **Feedback Buttons**: Use muted hover states (e.g., `hover:bg-vanilla-100/50`) rather than drastic color shifts.
+
+## 4. Interaction Principles
+- **No jarring layout shifts**: Maintain element dimensions during async actions.
+- **Density**: Ensure lists and tables fit a reasonable amount of data on screen without feeling cramped. Use `text-sm` or `text-xs` for table contents.
+- **Hover Reveal**: Hide secondary actions (like edit/delete icons) by default, revealing them on parent `group-hover` to reduce visual clutter.
