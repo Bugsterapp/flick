@@ -25,6 +25,20 @@ function SentryUserSync() {
   return null;
 }
 
+function SessionRefreshOnWake() {
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        supabase.auth.refreshSession();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, []);
+  return null;
+}
+
 export default function Providers({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(
     () =>
@@ -38,6 +52,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <SentryUserSync />
+      <SessionRefreshOnWake />
       {children}
     </QueryClientProvider>
   );

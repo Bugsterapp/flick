@@ -2,11 +2,21 @@ import os
 import socket
 
 import sentry_sdk
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings as app_settings
-from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics
+from app.logging_config import setup_logging, set_request_context, clear_request_context
+from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics, internal
+
+# ---------------------------------------------------------------------------
+# Logging — must be configured before anything else logs
+# ---------------------------------------------------------------------------
+setup_logging(
+    gcp_project_id=app_settings.GCP_PROJECT_ID,
+    log_level=os.getenv("LOG_LEVEL", "INFO"),
+)
 
 
 def _is_localhost() -> bool:
@@ -35,6 +45,24 @@ sentry_sdk.init(
 app = FastAPI(title="flick API", version="0.1.0")
 
 
+# ---------------------------------------------------------------------------
+# Middleware: propagate Cloud Run trace context into every log line
+# ---------------------------------------------------------------------------
+
+class TraceContextMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        trace_header = request.headers.get("x-cloud-trace-context")
+        trace_id = trace_header.split("/")[0] if trace_header else None
+        set_request_context(trace_id=trace_id)
+        try:
+            return await call_next(request)
+        finally:
+            clear_request_context()
+
+
+app.add_middleware(TraceContextMiddleware)
+
+
 def get_allowed_origins() -> list[str]:
     raw_origins = os.getenv("CORS_ALLOW_ORIGINS", "")
     if raw_origins.strip():
@@ -60,6 +88,7 @@ app.include_router(issue_groups.router)
 app.include_router(analysis.router)
 app.include_router(integrations.router)
 app.include_router(metrics.router)
+app.include_router(internal.router)
 
 
 @app.get("/api/health")

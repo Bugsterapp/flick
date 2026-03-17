@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
 
+    # GCP / Cloud Tasks (leave empty for local dev to use BackgroundTasks fallback)
+    GCP_PROJECT_ID: str = ""
+    CLOUD_TASKS_QUEUE: str = ""
+    CLOUD_RUN_SERVICE_URL: str = ""
+    CLOUD_TASKS_MAX_CONCURRENT: int = 5
+
     class Config:
         env_file = ".env"
 

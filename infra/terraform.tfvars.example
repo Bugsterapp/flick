@@ -1,0 +1,8 @@
+project_id   = "your-gcp-project-id"
+region       = "us-central1"
+environment  = "production"
+frontend_url = "https://your-app.vercel.app"
+llm_provider = "gemini"
+
+# Set after first `terraform apply` using the cloud_run_url output
+cloud_run_service_url = ""
