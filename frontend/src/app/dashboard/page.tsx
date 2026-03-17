@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
@@ -15,6 +15,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
+  User,
+  X,
 } from "lucide-react";
 
 const PAGE_SIZE = 25;
@@ -54,12 +56,18 @@ export default function DashboardPage() {
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
   const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only" | "vision_pipeline">("heuristic_first");
   const [sessionIdInput, setSessionIdInput] = useState("");
   const [toast, setToast] = useState("");
+  const [userFilter, setUserFilter] = useState("");
+  const [userSearch, setUserSearch] = useState("");
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const userInputRef = useRef<HTMLInputElement>(null);
+  const userDropdownRef = useRef<HTMLDivElement>(null);
   const [groupBy, setGroupBy] = useState<"none" | "type" | "user">("none");
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
@@ -72,6 +80,8 @@ export default function DashboardPage() {
   if (typeFilter) params.type = typeFilter;
   if (statusFilter) params.status = statusFilter;
   if (sourceFilter) params.source = sourceFilter;
+  if (feedbackFilter) params.feedback = feedbackFilter;
+  if (userFilter) params.user = userFilter;
 
   const { data: groupsResult, isLoading } = useQuery({
     queryKey: ["issue-groups", project?.id, params],
@@ -87,6 +97,19 @@ export default function DashboardPage() {
     queryFn: () => groupsApi.stats(project.id),
     enabled: !!project?.id,
   });
+
+  const { data: affectedUsers = [] } = useQuery({
+    queryKey: ["affected-users", project?.id],
+    queryFn: () => groupsApi.affectedUsers(project.id),
+    enabled: !!project?.id,
+    staleTime: 60_000,
+  });
+
+  const filteredUsers = useMemo(() => {
+    if (!userSearch) return affectedUsers;
+    const q = userSearch.toLowerCase();
+    return affectedUsers.filter((u: string) => u.toLowerCase().includes(q));
+  }, [affectedUsers, userSearch]);
 
   const { data: runs = [] } = useQuery({
     queryKey: ["analysis-runs", project?.id],
@@ -510,6 +533,66 @@ export default function DashboardPage() {
           </select>
           <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
+        <div className="relative">
+          <select
+            value={feedbackFilter}
+            onChange={(e) => { setFeedbackFilter(e.target.value); setPage(0); }}
+            className="appearance-none px-3 pr-8 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm"
+          >
+            <option value="">All feedback</option>
+            <option value="false_positive">False Positive</option>
+            <option value="not_relevant">Not Relevant</option>
+            <option value="none">No Feedback</option>
+          </select>
+          <ChevronDown className="h-4 w-4 text-bugster-dark absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        </div>
+        <div className="relative" ref={userDropdownRef}>
+          {userFilter ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-bugster-blue bg-blue-50 rounded text-sm text-bugster-dark font-medium shadow-sm">
+              <User className="h-3.5 w-3.5 text-bugster-blue" />
+              <span className="max-w-[140px] truncate">{userFilter}</span>
+              <button
+                onClick={() => { setUserFilter(""); setUserSearch(""); setPage(0); }}
+                className="ml-0.5 text-gray-400 hover:text-bugster-dark transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <User className="h-3.5 w-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                ref={userInputRef}
+                type="text"
+                value={userSearch}
+                onChange={(e) => { setUserSearch(e.target.value); setUserDropdownOpen(true); }}
+                onFocus={() => setUserDropdownOpen(true)}
+                onBlur={() => setTimeout(() => setUserDropdownOpen(false), 150)}
+                placeholder="Filter by user..."
+                className="appearance-none pl-8 pr-3 py-1.5 border border-bugster-dark rounded bg-[#FFF] text-sm text-bugster-dark outline-none focus:ring-2 focus:ring-bugster-blue font-medium shadow-sm w-44 placeholder:text-gray-400"
+              />
+            </div>
+          )}
+          {userDropdownOpen && !userFilter && filteredUsers.length > 0 && (
+            <div className="absolute top-full left-0 mt-1 w-56 max-h-48 overflow-y-auto bg-white border border-bugster-dark rounded shadow-lg z-50">
+              {filteredUsers.map((u: string) => (
+                <button
+                  key={u}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setUserFilter(u);
+                    setUserSearch("");
+                    setUserDropdownOpen(false);
+                    setPage(0);
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm text-bugster-dark hover:bg-gray-50 transition-colors truncate"
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="w-px h-6 bg-bugster-dark/20 mx-1"></div>
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-gray-500 uppercase tracking-wider">Group By:</span>
@@ -532,6 +615,9 @@ export default function DashboardPage() {
             setTypeFilter("");
             setStatusFilter("");
             setSourceFilter("");
+            setFeedbackFilter("");
+            setUserFilter("");
+            setUserSearch("");
             setGroupBy("none");
             setPage(0);
           }}
@@ -552,7 +638,7 @@ export default function DashboardPage() {
           <AlertTriangle className="h-8 w-8 text-gray-300 mx-auto mb-3" />
           <h3 className="font-medium text-bugster-dark">No issues found</h3>
           <p className="text-sm text-gray-500 mt-1">
-            {severityFilter || typeFilter || statusFilter || sourceFilter
+            {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter
               ? "Try adjusting your filters"
               : "Run an analysis to detect UX issues from your session replays"}
           </p>

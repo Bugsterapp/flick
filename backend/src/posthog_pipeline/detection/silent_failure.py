@@ -29,7 +29,7 @@ def detect_silent_failures(
     seen_urls: set[str] = set()
 
     for req in network:
-        if req.status is None or req.status < 400:
+        if req.status is None or req.status < 500:
             continue
 
         url_key = req.url[:200]

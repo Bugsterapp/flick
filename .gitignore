@@ -102,3 +102,4 @@ override.tf.json
 .claude/skills/terraform-style-guide
 .gitignore
 .claude/skills/terraform-test
+backend/frames/*

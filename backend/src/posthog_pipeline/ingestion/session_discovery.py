@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -7,6 +8,8 @@ from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
+
+logger = logging.getLogger(__name__)
 
 
 class DiscoveryTriggerMode(StrEnum):
@@ -43,7 +46,21 @@ async def discover_sessions(
     offset = 0
     page_limit = min(100, max(25, session_limit))
     max_pages = 10
-    for _ in range(max_pages):
+
+    logger.info(
+        "discover_sessions: mode=%s, limit=%d, date_from=%s, date_to=%s, "
+        "selected_ids=%s, min_age_hours=%d",
+        context.trigger_mode, session_limit, context.date_from, context.date_to,
+        list(selected_ids) if selected_ids else None,
+        context.min_completed_age_hours,
+    )
+
+    total_seen = 0
+    skipped_ongoing = 0
+    skipped_too_new = 0
+    skipped_not_selected = 0
+
+    for page_num in range(max_pages):
         page = await client.list_recordings(
             limit=page_limit,
             offset=offset,
@@ -51,22 +68,59 @@ async def discover_sessions(
             date_to=context.date_to,
         )
         if not page.results:
+            logger.debug("discover_sessions: page %d returned 0 results, stopping", page_num)
             break
 
+        logger.debug(
+            "discover_sessions: page %d returned %d recordings (offset=%d)",
+            page_num, len(page.results), offset,
+        )
+
         for recording in page.results:
+            total_seen += 1
             if not _is_completed_recording(recording):
+                skipped_ongoing += 1
+                if selected_ids and recording.id in selected_ids:
+                    logger.warning(
+                        "discover_sessions: selected session %s SKIPPED — "
+                        "ongoing=%s, end_time=%s (not completed)",
+                        recording.id, recording.ongoing, recording.end_time,
+                    )
                 continue
             if not _is_old_enough(recording, context.min_completed_age_hours):
+                skipped_too_new += 1
+                if selected_ids and recording.id in selected_ids:
+                    logger.warning(
+                        "discover_sessions: selected session %s SKIPPED — "
+                        "end_time=%s, min_age=%dh (too new)",
+                        recording.id, recording.end_time,
+                        context.min_completed_age_hours,
+                    )
                 continue
             if selected_ids and recording.id not in selected_ids:
+                skipped_not_selected += 1
                 continue
             collected.append(recording)
 
         offset += page_limit
-        # Some PostHog deployments return next=None even when offset pagination works.
-        # Continue while we still receive full pages.
         if len(page.results) < page_limit:
             break
+
+    logger.info(
+        "discover_sessions: scanned %d recordings across %d pages — "
+        "collected=%d, skipped_ongoing=%d, skipped_too_new=%d, skipped_not_selected=%d",
+        total_seen, min(page_num + 1 if 'page_num' in dir() else 1, max_pages),
+        len(collected), skipped_ongoing, skipped_too_new, skipped_not_selected,
+    )
+
+    if selected_ids and not collected:
+        logger.warning(
+            "discover_sessions: NONE of the selected sessions (%s) were found "
+            "in %d scanned recordings. They may be outside the date range (%s) "
+            "or beyond the pagination limit (%d pages x %d per page).",
+            list(selected_ids), total_seen, context.date_from,
+            max_pages, page_limit,
+        )
 
     sorted_sessions = sorted(collected, key=_session_sort_key, reverse=True)
     return sorted_sessions[:session_limit]

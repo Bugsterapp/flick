@@ -10,6 +10,7 @@ import {
   Search,
   Globe,
   Code,
+  Timer,
 } from "lucide-react";
 
 interface Evidence {
@@ -266,11 +267,17 @@ export function TechnicalDetails({
   return (
     <div className="space-y-3">
       {source && (
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <SourceBadge source={source} />
           {details.signal && (
             <span className="text-xs text-gray-400 font-mono">
               {String(details.signal)}
+            </span>
+          )}
+          {details.replay_timestamp && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              <Timer className="h-3 w-3" />
+              {String(details.replay_timestamp)}
             </span>
           )}
         </div>

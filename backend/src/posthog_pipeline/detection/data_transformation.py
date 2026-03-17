@@ -20,6 +20,15 @@ _PERCENT_CONTEXT_RE = re.compile(r"%|percent|rate|ratio|probability|chance", re.
 _EPOCH_MS_RE = re.compile(r"\b1[5-9]\d{11}\b")
 _EPOCH_S_RE = re.compile(r"\b1[5-9]\d{8}\b")
 
+_ID_CONTEXT_RE = re.compile(
+    r"\b(id|key|project|session|token|ref|commit|hash|uuid|slug)\b",
+    re.IGNORECASE,
+)
+_TECHNICAL_CONTEXT_RE = re.compile(
+    r"\b(id|key|token|hash|code|version|runs|tests|count|total|session)\b",
+    re.IGNORECASE,
+)
+
 
 def detect_data_transformation(dom_snapshots: list[DOMSnapshot]) -> list[Finding]:
     findings: list[Finding] = []
@@ -43,9 +52,14 @@ def _check_unformatted_price(
     findings: list[Finding],
     seen: set[tuple[str, int]],
 ) -> None:
-    if not _BARE_PRICE_RE.search(node.text):
+    match = _BARE_PRICE_RE.search(node.text)
+    if not match:
+        return
+    if float(match.group(0)) == 0.0:
         return
     if _CURRENCY_CONTEXT_RE.search(node.text):
+        return
+    if _TECHNICAL_CONTEXT_RE.search(node.text):
         return
     key = ("unformatted_price", node.node_id)
     if key in seen:
@@ -68,6 +82,7 @@ def _check_unformatted_price(
                 ),
             ),
             confidence=0.5,
+            confidence_tier=2,
         )
     )
 
@@ -118,6 +133,8 @@ def _check_raw_epoch(
     has_epoch = _EPOCH_MS_RE.search(node.text) or _EPOCH_S_RE.search(node.text)
     if not has_epoch:
         return
+    if _ID_CONTEXT_RE.search(node.text):
+        return
     key = ("raw_epoch_timestamp", node.node_id)
     if key in seen:
         return
@@ -139,6 +156,7 @@ def _check_raw_epoch(
                 ),
             ),
             confidence=0.7,
+            confidence_tier=2,
         )
     )
 

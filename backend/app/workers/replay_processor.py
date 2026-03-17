@@ -46,6 +46,14 @@ from src.posthog_pipeline.ingestion.session_discovery import (
     SessionDiscoveryContext,
 )
 from app.models.detector_metric import DetectorRunMetric
+from app.models.project_context import ProjectContext
+from app.models.feedback_rule import FeedbackRule
+from src.posthog_pipeline.filtering.feedback_filter import (
+    FeedbackRuleDTO,
+    apply_feedback_rules,
+    compute_severity_boost,
+)
+from src.posthog_pipeline.verification.prompt_templates import render_product_context
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +68,47 @@ class SessionResult:
     detection_source: Optional[str] = None  # "heuristic" | "llm" | "none" | "skipped"
     replay_url: Optional[str] = None
     detector_stats: list[DetectorStats] = field(default_factory=list)
+
+
+@dataclass
+class ProjectMemory:
+    """Loaded product context and feedback rules for a project."""
+    product_context_text: Optional[str] = None
+    feedback_rules: list[FeedbackRuleDTO] = field(default_factory=list)
+
+
+async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
+    """Load product context and active feedback rules from the DB."""
+    memory = ProjectMemory()
+
+    ctx_result = await db.execute(
+        select(ProjectContext).where(ProjectContext.project_id == project_id)
+    )
+    ctx = ctx_result.scalar_one_or_none()
+    if ctx and ctx.product_description:
+        memory.product_context_text = render_product_context(
+            ctx.product_description,
+        )
+
+    rules_result = await db.execute(
+        select(FeedbackRule).where(
+            FeedbackRule.project_id == project_id,
+            FeedbackRule.active.is_(True),
+        )
+    )
+    for r in rules_result.scalars().all():
+        memory.feedback_rules.append(FeedbackRuleDTO(
+            id=str(r.id),
+            rule_type=r.rule_type,
+            signal=r.signal,
+            url_pattern=r.url_pattern,
+            element_pattern=r.element_pattern,
+            source_feedback=r.source_feedback,
+            feedback_note=r.feedback_note,
+            match_count=r.match_count,
+        ))
+
+    return memory
 
 
 async def _load_project_clients(project_id: str, db):
@@ -110,6 +159,7 @@ async def process_single_session(
         try:
             project, posthog, retrieval_client = await _load_project_clients(project_id, db)
             analyzer = SessionAnalyzer()
+            memory = await _load_project_memory(project.id, db)
 
             result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
             run = result_obj.scalar_one_or_none()
@@ -144,6 +194,7 @@ async def process_single_session(
                 session_total=run.sessions_total,
                 project_id=project.id,
                 detection_mode=detection_mode,
+                memory=memory,
             )
 
             await _persist_session_result(db, session_result, recording_meta, project.id, run)
@@ -317,6 +368,7 @@ async def process_replays(
         try:
             project, posthog, retrieval_client = await _load_project_clients(project_id, db)
             analyzer = SessionAnalyzer()
+            memory = await _load_project_memory(project.id, db)
 
             result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
             run = result.scalar_one_or_none()
@@ -349,6 +401,20 @@ async def process_replays(
                 )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
+            logger.info(
+                "process_replays: discover_sessions returned %d recordings "
+                "(session_ids=%s, force_reprocess=%s)",
+                len(recordings),
+                session_ids,
+                force_reprocess,
+            )
+            for rec in recordings[:5]:
+                logger.debug(
+                    "  discovered: id=%s ongoing=%s duration=%s start=%s end=%s url=%s",
+                    rec.id, rec.ongoing, rec.recording_duration,
+                    rec.start_time, rec.end_time, rec.start_url,
+                )
+
             # Dedup: skip sessions already processed successfully
             skipped_duplicates: list[SessionRecordingMetadata] = []
             if not force_reprocess and recordings:
@@ -364,8 +430,9 @@ async def process_replays(
                 already_processed = set(existing_result.scalars().all())
                 if already_processed:
                     logger.info(
-                        f"Skipping {len(already_processed)} already-processed sessions "
-                        f"(force_reprocess=False)"
+                        "Dedup: %d of %d sessions already processed: %s",
+                        len(already_processed), len(recordings),
+                        list(already_processed)[:5],
                     )
                     new_recordings = []
                     for rec in recordings:
@@ -398,6 +465,11 @@ async def process_replays(
 
             total_issues_found = 0
             if not recordings:
+                logger.warning(
+                    "process_replays: no eligible sessions after discovery + dedup "
+                    "(run_id=%s, project_id=%s)",
+                    run_id, project_id,
+                )
                 update_run_progress(
                     run_id=run_id,
                     phase="phase0_discovery",
@@ -422,6 +494,7 @@ async def process_replays(
                         session_total=len(recordings),
                         project_id=project.id,
                         detection_mode=detection_mode,
+                        memory=memory,
                     )
                     for idx, rec in enumerate(batch)
                 ]
@@ -687,6 +760,7 @@ async def _process_single_recording(
     session_total: int,
     project_id: uuid.UUID,
     detection_mode: str = "heuristic_first",
+    memory: Optional[ProjectMemory] = None,
 ) -> SessionResult:
     """Process a single recording and return a structured SessionResult."""
     session_id = recording.id
@@ -786,6 +860,7 @@ async def _process_single_recording(
                 streams=streams,
                 blob_events=ingestion_result.blob_events,
                 query_events=events,
+                memory=memory,
             )
             if heuristic_findings:
                 detection_source = "vision"
@@ -809,6 +884,15 @@ async def _process_single_recording(
                 deduped_by_detector[f.detector] += 1
             for stats in detector_stats:
                 stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
+
+            # Apply feedback rules to suppress/deprioritize known patterns
+            if memory and memory.feedback_rules:
+                filter_result = apply_feedback_rules(heuristic_findings, memory.feedback_rules)
+                heuristic_findings = filter_result.findings
+                logger.info(
+                    "Session %s: feedback filter removed %d, deprioritized %d findings",
+                    session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
+                )
 
             logger.info(
                 "Session %s: heuristic detectors produced %d findings (%d after dedup)",
@@ -848,6 +932,7 @@ async def _process_single_recording(
         }
 
         source_prefix = "vision" if detection_mode == "vision_pipeline" else "heuristic"
+        boost_rules = memory.feedback_rules if memory else []
         issue_dicts = _findings_to_issue_dicts(
             heuristic_findings,
             project_id=project_id,
@@ -857,6 +942,7 @@ async def _process_single_recording(
             blob_events_count=ingestion_result.blob_events_count,
             session_metadata=session_meta,
             source_prefix=source_prefix,
+            feedback_rules=boost_rules,
         )
 
         # Generate user journeys for heuristic issues via a lightweight LLM call.
@@ -933,6 +1019,7 @@ async def _run_vision_pipeline(
     streams: SessionStreams,
     blob_events: list[ParsedBlobEvent],
     query_events: list[dict] | None,
+    memory: Optional[ProjectMemory] = None,
 ) -> tuple[list[Finding], list[DetectorStats]]:
     """Run the tiered vision pipeline: detect -> filter -> capture -> verify -> merge."""
 
@@ -953,6 +1040,15 @@ async def _run_vision_pipeline(
         "Session %s: signal extraction produced %d findings (%d after dedup)",
         session_id, len(detection_result.findings), len(all_findings),
     )
+
+    # Apply feedback rules before frame capture to save LLM cost
+    if memory and memory.feedback_rules:
+        filter_result = apply_feedback_rules(all_findings, memory.feedback_rules)
+        all_findings = filter_result.findings
+        logger.info(
+            "Session %s: vision pipeline feedback filter removed %d, deprioritized %d",
+            session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
+        )
 
     tier1_findings = [f for f in all_findings if (f.confidence_tier or 1) <= 1]
     tier23_findings = [f for f in all_findings if f.confidence_tier is not None and f.confidence_tier >= 2]
@@ -998,7 +1094,11 @@ async def _run_vision_pipeline(
         from src.posthog_pipeline.verification.vision_verifier import verify_findings
 
         llm_client = create_llm_client()
-        results = await verify_findings(all_findings, frames, llm_client)
+        results = await verify_findings(
+            all_findings, frames, llm_client,
+            product_context=memory.product_context_text if memory else None,
+            feedback_rules=memory.feedback_rules if memory else None,
+        )
 
         for vr in results:
             if vr.signal_index < len(all_findings):
@@ -1052,6 +1152,18 @@ def _dedup_findings(findings: list[Finding]) -> list[Finding]:
     return deduped
 
 
+def _session_start_epoch_ms(session_metadata: dict) -> Optional[int]:
+    """Parse session start_time into epoch milliseconds, or None on failure."""
+    raw = session_metadata.get("start_time")
+    if not raw:
+        return None
+    try:
+        st = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        return int(st.timestamp() * 1000)
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def _findings_to_issue_dicts(
     findings: list[Finding],
     *,
@@ -1062,32 +1174,52 @@ def _findings_to_issue_dicts(
     blob_events_count: int,
     session_metadata: dict,
     source_prefix: str = "heuristic",
+    feedback_rules: list[FeedbackRuleDTO] | None = None,
 ) -> list[dict]:
     """Convert Finding objects into Issue-compatible dicts."""
+    session_start_ms = _session_start_epoch_ms(session_metadata)
+
     results: list[dict] = []
     for f in findings:
         evidence = f.evidence.model_dump(mode="json")
         affected = evidence.get("text_content") or evidence.get("url")
         title = f.description[:500]
         occurrence_count = getattr(f, "_occurrence_count", 1)
+
+        severity = f.severity
+        if feedback_rules:
+            severity = compute_severity_boost(f.signal, severity, feedback_rules)
+
+        tech = {
+            "signal": f.signal,
+            "category": f.category,
+            "confidence": f.confidence,
+            "confidence_tier": f.confidence_tier,
+            "verification_status": f.verification_status,
+            "verification_explanation": f.verification_explanation,
+            "evidence": evidence,
+            "blob_events_count": blob_events_count,
+            "occurrence_count": occurrence_count,
+            "source": source_prefix,
+        }
+
+        if session_start_ms is not None and f.timestamp > 0:
+            offset_ms = max(0, f.timestamp - session_start_ms)
+            tech["replay_timestamp_ms"] = offset_ms
+            total_secs = offset_ms // 1000
+            mins, secs = divmod(total_secs, 60)
+            tech["replay_timestamp"] = f"{mins}m {secs}s"
+
         results.append({
             "project_id": project_id,
             "session_id": session_id,
             "type": f.detector,
-            "severity": f.severity,
+            "severity": severity,
             "title": title,
             "description": f.description,
             "affected_element": affected,
             "user_journey": [],
-            "technical_details": {
-                "signal": f.signal,
-                "category": f.category,
-                "confidence": f.confidence,
-                "evidence": evidence,
-                "blob_events_count": blob_events_count,
-                "occurrence_count": occurrence_count,
-                "source": source_prefix,
-            },
+            "technical_details": tech,
             "replay_url": embed_url,
             "replay_embed_token": embed_token,
             "session_metadata": session_metadata,

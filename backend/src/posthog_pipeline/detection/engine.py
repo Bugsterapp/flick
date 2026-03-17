@@ -11,6 +11,7 @@ from src.posthog_pipeline.detection.content_overflow import detect_content_overf
 from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
 from src.posthog_pipeline.detection.dom_flicker import detect_dom_flicker
 from src.posthog_pipeline.detection.error_dom_mutation import detect_error_dom_mutations
+from src.posthog_pipeline.detection.error_page_text import detect_error_page_text
 from src.posthog_pipeline.detection.form_state_corruption import detect_form_state_corruption
 from src.posthog_pipeline.detection.inactivity_gap import detect_inactivity_gaps
 from src.posthog_pipeline.detection.models import Finding
@@ -20,6 +21,7 @@ from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issu
 from src.posthog_pipeline.detection.scroll_position import detect_scroll_issues
 from src.posthog_pipeline.detection.silent_failure import detect_silent_failures
 from src.posthog_pipeline.detection.skeleton_persistence import detect_skeleton_persistence
+from src.posthog_pipeline.detection.uncaught_exception import detect_uncaught_exceptions
 from src.posthog_pipeline.detection.waterfall_delay import detect_waterfall_delays
 from src.posthog_pipeline.extraction.models import SessionStreams
 
@@ -64,6 +66,8 @@ def run_all_detectors(
         (detect_silent_failures, [streams.network, streams.mutation_log, streams.node_registry]),
         (detect_inactivity_gaps, [streams.interactions]),
         (detect_form_state_corruption, [streams.interactions, streams.navigation]),
+        (detect_error_page_text, [streams.dom_snapshots, streams.navigation]),
+        (detect_uncaught_exceptions, [streams.errors]),
     ]
 
     if query_events:

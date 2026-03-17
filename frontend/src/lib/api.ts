@@ -260,6 +260,16 @@ export const issueGroups = {
     if (params?.source) {
       query = query.eq("source", params.source);
     }
+    if (params?.user) {
+      query = query.filter("affected_users", "cs", JSON.stringify([params.user]));
+    }
+    if (params?.feedback) {
+      if (params.feedback === "none") {
+        query = query.is("feedback", null);
+      } else {
+        query = query.eq("feedback", params.feedback);
+      }
+    }
 
     const { data, error, count } = await query;
     if (error) {
@@ -331,6 +341,15 @@ export const issueGroups = {
     requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`, {
       method: "DELETE",
     }),
+
+  affectedUsers: async (projectId: string): Promise<string[]> => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("get_affected_users", {
+      p_project_id: projectId,
+    });
+    if (error) mapSupabaseError(error);
+    return (data || []).map((r: any) => r.user_label);
+  },
 };
 
 export const analysis = {
@@ -437,6 +456,48 @@ export const integrations = {
       `/api/projects/${projectId}/integrations/posthog/oauth/callback`,
       { method: "POST", body: JSON.stringify({ code, code_verifier: codeVerifier }) },
     ),
+};
+
+export const projectContext = {
+  get: (projectId: string) =>
+    requestBackend<{
+      project_id: string;
+      product_description: string | null;
+      updated_at: string;
+      created_at: string;
+    }>(`/api/projects/${projectId}/context/`),
+
+  update: (projectId: string, data: { product_description?: string }) =>
+    requestBackend<any>(`/api/projects/${projectId}/context/`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  listRules: (projectId: string) =>
+    requestBackend<{
+      id: string;
+      rule_type: string;
+      signal: string;
+      url_pattern: string | null;
+      element_pattern: string | null;
+      source_feedback: string;
+      source_group_id: string | null;
+      feedback_note: string | null;
+      match_count: number;
+      active: boolean;
+      created_at: string;
+    }[]>(`/api/projects/${projectId}/context/feedback-rules`),
+
+  updateRule: (projectId: string, ruleId: string, data: { active?: boolean }) =>
+    requestBackend<any>(`/api/projects/${projectId}/context/feedback-rules/${ruleId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  deleteRule: (projectId: string, ruleId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/context/feedback-rules/${ruleId}`, {
+      method: "DELETE",
+    }),
 };
 
 export const metrics = {
