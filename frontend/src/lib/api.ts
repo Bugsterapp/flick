@@ -365,7 +365,7 @@ export const analysis = {
         session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
-        detection_mode: detectionMode ?? "heuristic_first",
+        detection_mode: "unified",
       }),
     }),
 
