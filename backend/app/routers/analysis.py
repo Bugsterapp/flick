@@ -12,8 +12,8 @@ from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
 from app.auth import AuthUser, get_current_user
-from app.services.analysis_progress import get_run_progress, initialize_run_progress
-from app.workers.replay_processor import process_replays
+from app.services.analysis_progress import get_run_progress, get_run_progress_from_db, initialize_run_progress
+from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_discover_and_process, enqueue_process_session
 
 STALE_RUN_THRESHOLD = timedelta(minutes=10)
 
@@ -69,7 +69,6 @@ async def start_analysis(
     else:
         requested_count = min(req.session_count, settings.MAX_SESSIONS_PER_ANALYSIS)
 
-    # Check if there's already a running analysis
     result = await db.execute(
         select(AnalysisRun).where(
             AnalysisRun.project_id == project.id,
@@ -103,16 +102,26 @@ async def start_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
-    # Launch background task
-    background_tasks.add_task(
-        process_replays,
-        project_id=str(project.id),
-        run_id=str(run.id),
-        session_count=requested_count,
-        force_reprocess=req.force_reprocess,
-        session_ids=session_ids,
-        detection_mode=req.detection_mode,
-    )
+    if is_cloud_tasks_enabled():
+        enqueue_discover_and_process(
+            project_id=str(project.id),
+            run_id=str(run.id),
+            session_count=requested_count,
+            force_reprocess=req.force_reprocess,
+            session_ids=session_ids,
+            detection_mode=req.detection_mode,
+        )
+    else:
+        from app.workers.replay_processor import process_replays
+        background_tasks.add_task(
+            process_replays,
+            project_id=str(project.id),
+            run_id=str(run.id),
+            session_count=requested_count,
+            force_reprocess=req.force_reprocess,
+            session_ids=session_ids,
+            detection_mode=req.detection_mode,
+        )
 
     return _to_run_response(run)
 
