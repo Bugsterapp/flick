@@ -7,6 +7,8 @@ from app.models.integration_credential import IntegrationCredential
 from app.models.analysis_run import AnalysisRun
 from app.models.session_processing_log import SessionProcessingLog
 from app.models.detector_metric import DetectorRunMetric
+from app.models.project_context import ProjectContext
+from app.models.feedback_rule import FeedbackRule
 
 __all__ = [
     "Project",
@@ -18,4 +20,6 @@ __all__ = [
     "AnalysisRun",
     "SessionProcessingLog",
     "DetectorRunMetric",
+    "ProjectContext",
+    "FeedbackRule",
 ]
