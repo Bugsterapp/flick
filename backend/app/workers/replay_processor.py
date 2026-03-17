@@ -62,6 +62,245 @@ class SessionResult:
     detector_stats: list[DetectorStats] = field(default_factory=list)
 
 
+async def _load_project_clients(project_id: str, db):
+    """Load project, credentials, and build API clients. Shared by all entry points."""
+    result = await db.execute(select(Project).where(Project.id == uuid.UUID(project_id)))
+    project = result.scalar_one_or_none()
+    if not project:
+        raise ValueError(f"Project {project_id} not found")
+
+    credentials_result = await db.execute(
+        select(ProjectCredential).where(ProjectCredential.project_id == project.id)
+    )
+    credentials = credentials_result.scalar_one_or_none()
+    if not credentials:
+        raise ValueError(f"Project credentials missing for {project_id}")
+
+    oauth_token = await get_valid_posthog_token(project.id, db)
+    api_key = oauth_token or credentials.posthog_api_key
+
+    posthog = PostHogClient(
+        api_key=api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+    retrieval_client = PipelinePostHogClient(
+        api_key=api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+        timeout_seconds=60.0,
+    )
+    return project, posthog, retrieval_client
+
+
+# ---------------------------------------------------------------------------
+# Cloud Tasks entry point: process a single session
+# ---------------------------------------------------------------------------
+
+async def process_single_session(
+    project_id: str,
+    run_id: str,
+    session_id: str,
+    detection_mode: str = "heuristic_first",
+) -> None:
+    """Process one session end-to-end. Called by the /internal/process-session endpoint."""
+    from app.services.analysis_progress import try_complete_run
+
+    async with async_session() as db:
+        try:
+            project, posthog, retrieval_client = await _load_project_clients(project_id, db)
+            analyzer = SessionAnalyzer()
+
+            result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
+            run = result_obj.scalar_one_or_none()
+            if not run:
+                logger.error("Analysis run %s not found", run_id)
+                return
+
+            recording_meta = await retrieval_client.get_recording(session_id)
+            if not recording_meta:
+                logger.error("Recording %s not found in PostHog", session_id)
+                log = SessionProcessingLog(
+                    project_id=project.id,
+                    run_id=run.id,
+                    session_id=session_id,
+                    status="failed",
+                    issues_found=0,
+                    error_message="Recording not found in PostHog",
+                    detection_source=None,
+                )
+                db.add(log)
+                await db.commit()
+                await try_complete_run(run_id)
+                return
+
+            session_result = await _process_single_recording(
+                run_id=run_id,
+                posthog_sharing_client=posthog,
+                retrieval_client=retrieval_client,
+                analyzer=analyzer,
+                recording=recording_meta,
+                session_index=0,
+                session_total=run.sessions_total,
+                project_id=project.id,
+                detection_mode=detection_mode,
+            )
+
+            await _persist_session_result(db, session_result, recording_meta, project.id, run)
+            await db.commit()
+
+        except Exception as e:
+            logger.exception("Failed to process session %s", session_id)
+            try:
+                log = SessionProcessingLog(
+                    project_id=uuid.UUID(project_id),
+                    run_id=uuid.UUID(run_id),
+                    session_id=session_id,
+                    status="failed",
+                    issues_found=0,
+                    error_message=str(e),
+                    detection_source=None,
+                )
+                db.add(log)
+                await db.commit()
+            except Exception:
+                pass
+
+        # Always try to mark the run as complete if we were the last session
+        try:
+            await try_complete_run(run_id)
+        except Exception:
+            logger.exception("Error checking run completion for %s", run_id)
+
+
+# ---------------------------------------------------------------------------
+# Cloud Tasks entry point: discover sessions and enqueue individual tasks
+# ---------------------------------------------------------------------------
+
+async def discover_and_enqueue(
+    project_id: str,
+    run_id: str,
+    session_count: int = 25,
+    force_reprocess: bool = False,
+    session_ids: Optional[list[str]] = None,
+    detection_mode: str = "heuristic_first",
+) -> None:
+    """Discover sessions for a run and enqueue Cloud Tasks for each one."""
+    from app.services.cloud_tasks import enqueue_process_session
+
+    async with async_session() as db:
+        try:
+            project, _posthog, retrieval_client = await _load_project_clients(project_id, db)
+
+            result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
+            run = result.scalar_one_or_none()
+            if not run:
+                logger.error("Analysis run %s not found", run_id)
+                return
+
+            if session_ids:
+                logger.info("Discovering %d explicitly selected sessions...", len(session_ids))
+                discovery_context = SessionDiscoveryContext(
+                    trigger_mode=DiscoveryTriggerMode.ON_DEMAND_SELECTION,
+                    session_limit=len(session_ids),
+                    selected_session_ids=session_ids,
+                    date_from="-30d",
+                    min_completed_age_hours=0,
+                )
+            else:
+                logger.info("Discovering up to %d completed recordings...", session_count)
+                discovery_context = build_manual_ui_context(
+                    session_limit=session_count,
+                    date_from="-7d",
+                )
+            recordings = await discover_sessions(retrieval_client, discovery_context)
+
+            # Dedup: skip sessions already processed successfully
+            skipped_duplicates: list[SessionRecordingMetadata] = []
+            if not force_reprocess and recordings:
+                recording_ids = [r.id for r in recordings]
+                existing_result = await db.execute(
+                    select(SessionProcessingLog.session_id)
+                    .where(
+                        SessionProcessingLog.project_id == project.id,
+                        SessionProcessingLog.session_id.in_(recording_ids),
+                        SessionProcessingLog.status == "success",
+                    )
+                )
+                already_processed = set(existing_result.scalars().all())
+                if already_processed:
+                    logger.info(
+                        "Skipping %d already-processed sessions (force_reprocess=False)",
+                        len(already_processed),
+                    )
+                    new_recordings = []
+                    for rec in recordings:
+                        if rec.id in already_processed:
+                            skipped_duplicates.append(rec)
+                        else:
+                            new_recordings.append(rec)
+                    recordings = new_recordings
+
+            run.sessions_total = len(recordings) + len(skipped_duplicates)
+            await db.commit()
+
+            for rec in skipped_duplicates:
+                log = SessionProcessingLog(
+                    project_id=project.id,
+                    run_id=run.id,
+                    session_id=rec.id,
+                    status="skipped_duplicate",
+                    issues_found=0,
+                    session_start_time=_parse_ts(rec.start_time),
+                    session_end_time=_parse_ts(rec.end_time),
+                    session_duration=rec.recording_duration,
+                    session_url=rec.start_url,
+                    detection_source="skipped",
+                )
+                db.add(log)
+            if skipped_duplicates:
+                await db.commit()
+
+            if not recordings:
+                logger.info("No eligible sessions found for run %s", run_id)
+                run.status = "completed"
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+                return
+
+            enqueued = 0
+            for rec in recordings:
+                enqueue_process_session(
+                    project_id=project_id,
+                    run_id=run_id,
+                    session_id=rec.id,
+                    detection_mode=detection_mode,
+                )
+                enqueued += 1
+
+            logger.info(
+                "Run %s: discovered %d sessions, skipped %d duplicates, enqueued %d tasks",
+                run_id, len(recordings), len(skipped_duplicates), enqueued,
+            )
+
+        except Exception as e:
+            logger.exception("discover_and_enqueue failed for run %s", run_id)
+            fail_run_progress(run_id, error_message=repr(e))
+            try:
+                result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
+                run = result.scalar_one_or_none()
+                if run:
+                    run.status = "failed"
+                    run.completed_at = datetime.now(timezone.utc)
+                    await db.commit()
+            except Exception:
+                pass
+
+
+# ---------------------------------------------------------------------------
+# Local dev entry point (BackgroundTasks fallback, original batch processing)
+# ---------------------------------------------------------------------------
+
 async def process_replays(
     project_id: str,
     run_id: str,
@@ -70,43 +309,20 @@ async def process_replays(
     session_ids: Optional[list[str]] = None,
     detection_mode: str = "heuristic_first",
 ):
-    """Background task: fetch recordings from PostHog, analyze them, save issues."""
+    """Background task: fetch recordings from PostHog, analyze them, save issues.
+
+    Used in local dev when Cloud Tasks is not configured.
+    """
     async with async_session() as db:
         try:
-            result = await db.execute(select(Project).where(Project.id == uuid.UUID(project_id)))
-            project = result.scalar_one_or_none()
-            if not project:
-                logger.error(f"Project {project_id} not found")
-                return
-            credentials_result = await db.execute(
-                select(ProjectCredential).where(ProjectCredential.project_id == project.id)
-            )
-            credentials = credentials_result.scalar_one_or_none()
-            if not credentials:
-                logger.error(f"Project credentials missing for {project_id}")
-                return
+            project, posthog, retrieval_client = await _load_project_clients(project_id, db)
+            analyzer = SessionAnalyzer()
 
             result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
             run = result.scalar_one_or_none()
             if not run:
                 logger.error(f"Analysis run {run_id} not found")
                 return
-
-            oauth_token = await get_valid_posthog_token(project.id, db)
-            api_key = oauth_token or credentials.posthog_api_key
-
-            posthog = PostHogClient(
-                api_key=api_key,
-                host=project.posthog_host,
-                project_id=project.posthog_project_id,
-            )
-            retrieval_client = PipelinePostHogClient(
-                api_key=api_key,
-                host=project.posthog_host,
-                project_id=project.posthog_project_id,
-                timeout_seconds=60.0,
-            )
-            analyzer = SessionAnalyzer()
 
             # Phase 0: discovery
             update_run_progress(
@@ -231,46 +447,8 @@ async def process_replays(
                         )
                         db.add(log)
                     elif isinstance(result, SessionResult):
-                        if result.status != "failed":
-                            for issue_dict in result.issues:
-                                issue = Issue(**issue_dict)
-                                db.add(issue)
-                                await db.flush()
-                                await _upsert_issue_group(
-                                    db, issue, issue_dict, rec,
-                                )
-                            total_issues_found += len(result.issues)
-
-                        log = SessionProcessingLog(
-                            project_id=project.id,
-                            run_id=run.id,
-                            session_id=result.session_id,
-                            status=result.status,
-                            issues_found=len(result.issues),
-                            error_message=result.error,
-                            session_start_time=_parse_ts(rec.start_time),
-                            session_end_time=_parse_ts(rec.end_time),
-                            session_duration=rec.recording_duration,
-                            session_url=rec.start_url,
-                            replay_url=result.replay_url,
-                            processing_duration_ms=result.duration_ms,
-                            detection_source=result.detection_source,
-                        )
-                        db.add(log)
-
-                        for ds in result.detector_stats:
-                            db.add(DetectorRunMetric(
-                                run_id=run.id,
-                                project_id=project.id,
-                                session_id=result.session_id,
-                                detector_name=ds.detector_name,
-                                findings_raw_count=ds.findings_count,
-                                findings_deduped_count=ds.findings_deduped_count,
-                                signals=ds.signals,
-                                severity_counts=ds.severity_counts,
-                                execution_time_ms=ds.execution_time_ms,
-                                error=ds.error,
-                            ))
+                        await _persist_session_result(db, result, rec, project.id, run)
+                        total_issues_found += len(result.issues)
 
                 run.sessions_processed = min(i + batch_size, len(recordings)) + len(skipped_duplicates)
                 run.issues_found = total_issues_found
@@ -326,6 +504,50 @@ async def process_replays(
                     await db.commit()
             except Exception:
                 pass
+
+
+async def _persist_session_result(
+    db, session_result: SessionResult, recording: SessionRecordingMetadata,
+    project_id: uuid.UUID, run: AnalysisRun,
+) -> None:
+    """Write a SessionResult to the database (issues, logs, metrics)."""
+    if session_result.status != "failed":
+        for issue_dict in session_result.issues:
+            issue = Issue(**issue_dict)
+            db.add(issue)
+            await db.flush()
+            await _upsert_issue_group(db, issue, issue_dict, recording)
+
+    log = SessionProcessingLog(
+        project_id=project_id,
+        run_id=run.id,
+        session_id=session_result.session_id,
+        status=session_result.status,
+        issues_found=len(session_result.issues),
+        error_message=session_result.error,
+        session_start_time=_parse_ts(recording.start_time),
+        session_end_time=_parse_ts(recording.end_time),
+        session_duration=recording.recording_duration,
+        session_url=recording.start_url,
+        replay_url=session_result.replay_url,
+        processing_duration_ms=session_result.duration_ms,
+        detection_source=session_result.detection_source,
+    )
+    db.add(log)
+
+    for ds in session_result.detector_stats:
+        db.add(DetectorRunMetric(
+            run_id=run.id,
+            project_id=project_id,
+            session_id=session_result.session_id,
+            detector_name=ds.detector_name,
+            findings_raw_count=ds.findings_count,
+            findings_deduped_count=ds.findings_deduped_count,
+            signals=ds.signals,
+            severity_counts=ds.severity_counts,
+            execution_time_ms=ds.execution_time_ms,
+            error=ds.error,
+        ))
 
 
 async def _send_slack_notifications(
