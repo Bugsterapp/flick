@@ -122,6 +122,7 @@ async def list_issue_groups(
     type: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     source: Optional[str] = Query(None),
+    affected_user: Optional[str] = Query(None, alias="affected_user"),
     limit: int = Query(50, le=200),
     offset: int = Query(0),
     user: AuthUser = Depends(get_current_user),
@@ -139,6 +140,8 @@ async def list_issue_groups(
         query = query.where(IssueGroup.status == status)
     if source:
         query = query.where(IssueGroup.source == source)
+    if affected_user:
+        query = query.where(IssueGroup.affected_users.contains([affected_user]))
 
     query = query.order_by(desc(IssueGroup.last_seen)).limit(limit).offset(offset)
     result = await db.execute(query)
