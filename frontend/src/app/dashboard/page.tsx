@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueGroupCard } from "@/components/IssueGroupCard";
 import { formatSourceLabel } from "@/components/SourceBadge";
+import { FilterChip } from "@/components/FilterChip";
 import {
   AlertTriangle,
   Play,
@@ -17,6 +18,7 @@ import {
   Search,
   User,
   X,
+  Settings2,
 } from "lucide-react";
 
 const PAGE_SIZE = 25;
@@ -71,6 +73,20 @@ export default function DashboardPage() {
   const [groupBy, setGroupBy] = useState<"none" | "type" | "user">("none");
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(0);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const filterPanelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!filterPanelOpen) return;
+    function handleClick(e: MouseEvent) {
+      if (filterPanelRef.current && !filterPanelRef.current.contains(e.target as Node)) {
+        setFilterPanelOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [filterPanelOpen]);
 
   const params: Record<string, string> = {
     limit: String(PAGE_SIZE),
@@ -252,6 +268,22 @@ export default function DashboardPage() {
     setCollapsedSections(newCollapsed);
   };
 
+  const activeFilterCount = [severityFilter, typeFilter, statusFilter, sourceFilter, feedbackFilter, userFilter].filter(Boolean).length;
+
+  const clearAllFilters = () => {
+    setSeverityFilter("");
+    setTypeFilter("");
+    setStatusFilter("");
+    setSourceFilter("");
+    setFeedbackFilter("");
+    setUserFilter("");
+    setUserSearch("");
+    setGroupBy("none");
+    setPage(0);
+  };
+
+  const formatTypeLabel = (t: string) => t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
   return (
     <div className="p-6 max-w-6xl">
       {toast && (
@@ -261,7 +293,7 @@ export default function DashboardPage() {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-semibold font-mono tracking-tight text-dark-900">Issues</h1>
           <p className="text-base text-dark-600 mt-1">
@@ -269,103 +301,22 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        {/* Analysis trigger */}
-        <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5 cursor-pointer select-none" title="Re-analyze sessions even if they were already processed">
-            <input
-              type="checkbox"
-              checked={forceReprocess}
-              onChange={(e) => setForceReprocess(e.target.checked)}
-              className="accent-sky-500 h-3.5 w-3.5"
-            />
-            <span className="text-xs font-medium text-dark-600/70">Force re-analysis</span>
-          </label>
-          <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
-            <button
-              onClick={() => setDetectionMode("heuristic_first")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors ${
-                detectionMode === "heuristic_first"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-900 hover:bg-vanilla-100"
-              }`}
-              title="Run heuristic detectors first, fall back to LLM if nothing found"
-            >
-              Heuristic
-            </button>
-            <button
-              onClick={() => setDetectionMode("llm_only")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900/10 ${
-                detectionMode === "llm_only"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-900 hover:bg-vanilla-100"
-              }`}
-              title="Skip heuristics, analyze with LLM directly"
-            >
-              LLM
-            </button>
-            <button
-              onClick={() => setDetectionMode("vision_pipeline")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900/10 ${
-                detectionMode === "vision_pipeline"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-900 hover:bg-vanilla-100"
-              }`}
-              title="Detect signals, capture screenshots, verify with vision LLM"
-            >
-              Vision
-            </button>
-          </div>
-          <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
-            <button
-              onClick={() => setAnalysisMode("latest")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors ${
-                analysisMode === "latest"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-900 hover:bg-vanilla-100"
-              }`}
-            >
-              Latest
-            </button>
-            <button
-              onClick={() => setAnalysisMode("session_id")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-dark-900/10 ${
-                analysisMode === "session_id"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-900 hover:bg-vanilla-100"
-              }`}
-            >
-              <Search className="h-3 w-3 inline-block mr-1 -mt-0.5" />
-              Session ID
-            </button>
-          </div>
-          {analysisMode === "latest" ? (
-            <div className="relative">
-              <select
-                value={sessionCount}
-                onChange={(e) => setSessionCount(Number(e.target.value))}
-                className="appearance-none px-4 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-dark-900 font-medium text-sm outline-none focus:ring-2 focus:ring-sky-500 shadow-sm"
-              >
-                {sessionCountOptions.map((n) => (
-                  <option key={n} value={n}>
-                    Latest {n} sessions
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
-          ) : (
-            <input
-              type="text"
-              value={sessionIdInput}
-              onChange={(e) => setSessionIdInput(e.target.value)}
-              placeholder="Paste session ID..."
-              className="px-3 py-2 border border-dark-900/10 rounded-lg bg-white text-dark-900 font-mono text-sm outline-none focus:ring-2 focus:ring-sky-500 w-64 placeholder:text-dark-600/50"
-            />
-          )}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setAnalysisOpen(!analysisOpen)}
+            className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors ${
+              analysisOpen
+                ? "bg-dark-900 text-white border-dark-900"
+                : "bg-white text-dark-900 border-dark-900/10 hover:bg-vanilla-100"
+            }`}
+          >
+            <Settings2 className="h-4 w-4" />
+            Analysis
+          </button>
           <button
             onClick={() => startAnalysis.mutate()}
             disabled={isRunning || startAnalysis.isPending || !canStart}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 transition-colors border border-transparent"
+            className="inline-flex items-center gap-2 px-5 py-2 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 transition-colors"
           >
             {isRunning ? (
               <>
@@ -381,6 +332,87 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+
+      {/* Analysis controls panel */}
+      {analysisOpen && (
+        <div className="mb-6 bg-white border border-dark-900/10 rounded-xl p-4 shadow-sm">
+          <div className="flex items-center flex-wrap gap-3">
+            <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
+              {(["heuristic_first", "llm_only", "vision_pipeline"] as const).map((mode, i) => (
+                <button
+                  key={mode}
+                  onClick={() => setDetectionMode(mode)}
+                  className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    i > 0 ? "border-l border-dark-900/10" : ""
+                  } ${
+                    detectionMode === mode
+                      ? "bg-dark-900 text-white"
+                      : "bg-white text-dark-900 hover:bg-vanilla-100"
+                  }`}
+                >
+                  {mode === "heuristic_first" ? "Heuristic" : mode === "llm_only" ? "LLM" : "Vision"}
+                </button>
+              ))}
+            </div>
+            <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
+              <button
+                onClick={() => setAnalysisMode("latest")}
+                className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  analysisMode === "latest"
+                    ? "bg-dark-900 text-white"
+                    : "bg-white text-dark-900 hover:bg-vanilla-100"
+                }`}
+              >
+                Latest
+              </button>
+              <button
+                onClick={() => setAnalysisMode("session_id")}
+                className={`px-3 py-1.5 text-xs font-semibold transition-colors border-l border-dark-900/10 ${
+                  analysisMode === "session_id"
+                    ? "bg-dark-900 text-white"
+                    : "bg-white text-dark-900 hover:bg-vanilla-100"
+                }`}
+              >
+                <Search className="h-3 w-3 inline-block mr-1 -mt-0.5" />
+                Session ID
+              </button>
+            </div>
+            {analysisMode === "latest" ? (
+              <div className="relative">
+                <select
+                  value={sessionCount}
+                  onChange={(e) => setSessionCount(Number(e.target.value))}
+                  className="appearance-none px-3 pr-7 py-1.5 border border-dark-900/10 rounded-lg bg-white text-dark-900 font-medium text-sm outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  {sessionCountOptions.map((n) => (
+                    <option key={n} value={n}>
+                      Latest {n}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={sessionIdInput}
+                onChange={(e) => setSessionIdInput(e.target.value)}
+                placeholder="Paste session ID..."
+                className="px-3 py-1.5 border border-dark-900/10 rounded-lg bg-white text-dark-900 font-mono text-sm outline-none focus:ring-2 focus:ring-sky-500 w-64 placeholder:text-dark-600/50"
+              />
+            )}
+            <label className="flex items-center gap-1.5 cursor-pointer select-none ml-auto">
+              <input
+                type="checkbox"
+                checked={forceReprocess}
+                onChange={(e) => setForceReprocess(e.target.checked)}
+                className="accent-sky-500 h-3.5 w-3.5"
+              />
+              <span className="text-xs font-medium text-dark-600/70">Force re-analysis</span>
+            </label>
+          </div>
+        </div>
+      )}
 
       {/* Stats */}
       {latestRun?.status === "failed" && (
@@ -469,162 +501,261 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Filters */}
-      <div className="flex items-center gap-3 mb-6">
-        <Filter className="h-4 w-4 text-dark-600/50" />
-        <div className="relative">
-          <select
-            value={severityFilter}
-            onChange={(e) => { setSeverityFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
+      {/* Filter toolbar */}
+      <div className="relative mb-6" ref={filterPanelRef}>
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Filter trigger button */}
+          <button
+            onClick={() => setFilterPanelOpen(!filterPanelOpen)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+              filterPanelOpen
+                ? "bg-dark-900 text-white border-dark-900"
+                : "bg-white text-dark-900 border-dark-900/10 hover:bg-vanilla-100"
+            }`}
           >
-            <option value="">All severities</option>
-            {SEVERITY_ORDER.map((s) => (
-              <option key={s} value={s}>
-                {s.charAt(0).toUpperCase() + s.slice(1)}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        <div className="relative">
-          <select
-            value={typeFilter}
-            onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
-          >
-            <option value="">All types</option>
-            {ISSUE_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        <div className="relative">
-          <select
-            value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
-          >
-            <option value="">All statuses</option>
-            <option value="open">Open</option>
-            <option value="sent">Sent</option>
-            <option value="resolved">Resolved</option>
-          </select>
-          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        <div className="relative">
-          <select
-            value={sourceFilter}
-            onChange={(e) => { setSourceFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
-          >
-            <option value="">All sources</option>
-            {stats?.by_source &&
-              Object.keys(stats.by_source)
-                .sort()
-                .map((s) => (
-                  <option key={s} value={s}>
-                    {formatSourceLabel(s)} ({stats.by_source[s]})
-                  </option>
-                ))}
-          </select>
-          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        <div className="relative">
-          <select
-            value={feedbackFilter}
-            onChange={(e) => { setFeedbackFilter(e.target.value); setPage(0); }}
-            className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
-          >
-            <option value="">All feedback</option>
-            <option value="false_positive">False Positive</option>
-            <option value="not_relevant">Not Relevant</option>
-            <option value="none">No Feedback</option>
-          </select>
-          <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
-        <div className="relative" ref={userDropdownRef}>
-          {userFilter ? (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-sky-500 bg-blue-50 rounded-lg text-sm text-dark-900 font-medium shadow-sm">
-              <User className="h-3.5 w-3.5 text-sky-500" />
-              <span className="max-w-[140px] truncate">{userFilter}</span>
-              <button
-                onClick={() => { setUserFilter(""); setUserSearch(""); setPage(0); }}
-                className="ml-0.5 text-dark-600/50 hover:text-dark-900 transition-colors"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <div className="relative">
-              <User className="h-3.5 w-3.5 text-dark-600/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                ref={userInputRef}
-                type="text"
-                value={userSearch}
-                onChange={(e) => { setUserSearch(e.target.value); setUserDropdownOpen(true); }}
-                onFocus={() => setUserDropdownOpen(true)}
-                onBlur={() => setTimeout(() => setUserDropdownOpen(false), 150)}
-                placeholder="Filter by user..."
-                className="appearance-none pl-8 pr-3 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm w-44 placeholder:text-dark-600/50"
-              />
-            </div>
+            <Filter className="h-3.5 w-3.5" />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className={`ml-0.5 inline-flex items-center justify-center h-4 min-w-[16px] px-1 rounded-full text-[10px] font-bold ${
+                filterPanelOpen ? "bg-white text-dark-900" : "bg-sky-500 text-white"
+              }`}>
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Active filter chips */}
+          {severityFilter && (
+            <FilterChip
+              label="Severity"
+              value={severityFilter.charAt(0).toUpperCase() + severityFilter.slice(1)}
+              colorKey={severityFilter}
+              onRemove={() => { setSeverityFilter(""); setPage(0); }}
+            />
           )}
-          {userDropdownOpen && !userFilter && filteredUsers.length > 0 && (
-            <div className="absolute top-full left-0 mt-1 w-56 max-h-48 overflow-y-auto bg-white border border-dark-900/10 rounded-xl shadow-lg z-50">
-              {filteredUsers.map((u: string) => (
-                <button
-                  key={u}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    setUserFilter(u);
-                    setUserSearch("");
-                    setUserDropdownOpen(false);
-                    setPage(0);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-vanilla-100 transition-colors truncate"
-                >
-                  {u}
-                </button>
-              ))}
-            </div>
+          {typeFilter && (
+            <FilterChip
+              label="Type"
+              value={formatTypeLabel(typeFilter)}
+              onRemove={() => { setTypeFilter(""); setPage(0); }}
+            />
           )}
-        </div>
-        <div className="w-px h-6 bg-dark-900/20 mx-1"></div>
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-dark-600/70 uppercase tracking-wider">Group By:</span>
-          <div className="relative">
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value as any)}
-              className="appearance-none px-3 pr-8 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium shadow-sm"
+          {statusFilter && (
+            <FilterChip
+              label="Status"
+              value={statusFilter.charAt(0).toUpperCase() + statusFilter.slice(1)}
+              onRemove={() => { setStatusFilter(""); setPage(0); }}
+            />
+          )}
+          {sourceFilter && (
+            <FilterChip
+              label="Source"
+              value={formatSourceLabel(sourceFilter)}
+              onRemove={() => { setSourceFilter(""); setPage(0); }}
+            />
+          )}
+          {feedbackFilter && (
+            <FilterChip
+              label="Feedback"
+              value={feedbackFilter === "false_positive" ? "False Positive" : feedbackFilter === "not_relevant" ? "Not Relevant" : "No Feedback"}
+              onRemove={() => { setFeedbackFilter(""); setPage(0); }}
+            />
+          )}
+          {userFilter && (
+            <FilterChip
+              label="User"
+              value={userFilter}
+              onRemove={() => { setUserFilter(""); setUserSearch(""); setPage(0); }}
+            />
+          )}
+
+          {activeFilterCount > 1 && (
+            <button
+              onClick={clearAllFilters}
+              className="text-xs font-medium text-dark-600/60 hover:text-dark-900 transition-colors ml-1"
             >
-              <option value="none">None</option>
-              <option value="type">Issue Type</option>
-              <option value="user">User / Persona</option>
-            </select>
-            <ChevronDown className="h-4 w-4 text-dark-900 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              Clear all
+            </button>
+          )}
+
+          {/* Spacer pushes group-by to the right */}
+          <div className="flex-1" />
+
+          {/* Group by */}
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-dark-600/50 uppercase tracking-wider">Group</span>
+            <div className="relative">
+              <select
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value as any)}
+                className="appearance-none px-3 pr-7 py-1.5 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+              >
+                <option value="none">None</option>
+                <option value="type">Issue Type</option>
+                <option value="user">User / Persona</option>
+              </select>
+              <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
           </div>
         </div>
-        <button
-          onClick={() => {
-            setSeverityFilter("");
-            setTypeFilter("");
-            setStatusFilter("");
-            setSourceFilter("");
-            setFeedbackFilter("");
-            setUserFilter("");
-            setUserSearch("");
-            setGroupBy("none");
-            setPage(0);
-          }}
-          className="text-sm font-medium text-dark-600/70 hover:text-dark-900 transition-colors"
-        >
-          Clear
-        </button>
+
+        {/* Filter dropdown panel */}
+        {filterPanelOpen && (
+          <div className="absolute left-0 right-0 top-full mt-2 z-40 bg-white border border-dark-900/10 rounded-xl shadow-lg p-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-4">
+              {/* Severity */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Severity</label>
+                <div className="relative">
+                  <select
+                    value={severityFilter}
+                    onChange={(e) => { setSeverityFilter(e.target.value); setPage(0); }}
+                    className="w-full appearance-none px-3 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                  >
+                    <option value="">All severities</option>
+                    {SEVERITY_ORDER.map((s) => (
+                      <option key={s} value={s}>
+                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Type */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Type</label>
+                <div className="relative">
+                  <select
+                    value={typeFilter}
+                    onChange={(e) => { setTypeFilter(e.target.value); setPage(0); }}
+                    className="w-full appearance-none px-3 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                  >
+                    <option value="">All types</option>
+                    {ISSUE_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {formatTypeLabel(t)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Status */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Status</label>
+                <div className="relative">
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
+                    className="w-full appearance-none px-3 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                  >
+                    <option value="">All statuses</option>
+                    <option value="open">Open</option>
+                    <option value="sent">Sent</option>
+                    <option value="resolved">Resolved</option>
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Source */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Source</label>
+                <div className="relative">
+                  <select
+                    value={sourceFilter}
+                    onChange={(e) => { setSourceFilter(e.target.value); setPage(0); }}
+                    className="w-full appearance-none px-3 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                  >
+                    <option value="">All sources</option>
+                    {stats?.by_source &&
+                      Object.keys(stats.by_source)
+                        .sort()
+                        .map((s) => (
+                          <option key={s} value={s}>
+                            {formatSourceLabel(s)} ({stats.by_source[s]})
+                          </option>
+                        ))}
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* Feedback */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Feedback</label>
+                <div className="relative">
+                  <select
+                    value={feedbackFilter}
+                    onChange={(e) => { setFeedbackFilter(e.target.value); setPage(0); }}
+                    className="w-full appearance-none px-3 pr-8 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium"
+                  >
+                    <option value="">All feedback</option>
+                    <option value="false_positive">False Positive</option>
+                    <option value="not_relevant">Not Relevant</option>
+                    <option value="none">No Feedback</option>
+                  </select>
+                  <ChevronDown className="h-3.5 w-3.5 text-dark-600 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                </div>
+              </div>
+
+              {/* User */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">User</label>
+                <div className="relative" ref={userDropdownRef}>
+                  {userFilter ? (
+                    <div className="flex items-center gap-1.5 px-3 py-2 border border-sky-500 bg-sky-50 rounded-lg text-sm text-dark-900 font-medium">
+                      <User className="h-3.5 w-3.5 text-sky-500 shrink-0" />
+                      <span className="truncate">{userFilter}</span>
+                      <button
+                        onClick={() => { setUserFilter(""); setUserSearch(""); setPage(0); }}
+                        className="ml-auto text-dark-600/50 hover:text-dark-900 transition-colors shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <User className="h-3.5 w-3.5 text-dark-600/40 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={userInputRef}
+                        type="text"
+                        value={userSearch}
+                        onChange={(e) => { setUserSearch(e.target.value); setUserDropdownOpen(true); }}
+                        onFocus={() => setUserDropdownOpen(true)}
+                        onBlur={() => setTimeout(() => setUserDropdownOpen(false), 150)}
+                        placeholder="Search users..."
+                        className="w-full pl-8 pr-3 py-2 border border-dark-900/10 rounded-lg bg-white text-sm text-dark-900 outline-none focus:ring-2 focus:ring-sky-500 font-medium placeholder:text-dark-600/40"
+                      />
+                    </div>
+                  )}
+                  {userDropdownOpen && !userFilter && filteredUsers.length > 0 && (
+                    <div className="absolute top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-dark-900/10 rounded-xl shadow-lg z-50">
+                      {filteredUsers.map((u: string) => (
+                        <button
+                          key={u}
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setUserFilter(u);
+                            setUserSearch("");
+                            setUserDropdownOpen(false);
+                            setPage(0);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-vanilla-100 transition-colors truncate"
+                        >
+                          {u}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Issue groups list */}

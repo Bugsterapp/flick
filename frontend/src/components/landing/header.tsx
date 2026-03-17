@@ -1,8 +1,19 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Button } from "./ui/button";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function Header() {
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth.getSession().then(({ data }) => {
+      setIsLoggedIn(!!data.session);
+    });
+  }, []);
+
   return (
     <header className="absolute top-0 left-0 right-0 z-50 pt-6">
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 lg:px-10">
@@ -19,14 +30,22 @@ export function Header() {
           <a href="#faq" className="hover:text-dark-900 transition-colors">FAQ</a>
         </nav>
 
-        {/* Right CTA / Mobile Menu */}
+        {/* Right CTA */}
         <div className="flex items-center justify-end shrink-0 gap-4">
-          <Button href="/auth/login" size="large" variant="outline" className="hidden md:inline-flex">
-            Log in
-          </Button>
-          <Button href="/auth/signup" size="large" variant="accent" className="hidden md:inline-flex">
-            Try for free
-          </Button>
+          {isLoggedIn ? (
+            <Button href="/dashboard" size="large" variant="accent" className="hidden md:inline-flex">
+              Dashboard
+            </Button>
+          ) : (
+            <>
+              <Button href="/auth/login" size="large" variant="outline" className="hidden md:inline-flex">
+                Log in
+              </Button>
+              <Button href="/auth/signup" size="large" variant="accent" className="hidden md:inline-flex">
+                Try for free
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </header>

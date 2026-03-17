@@ -57,6 +57,7 @@ export default function DashboardLayout({
     setProjectList(cached);
     setCurrentProject(found);
     setLoading(!found);
+    if (found) setReady(true);
   }, []);
 
   useEffect(() => {
