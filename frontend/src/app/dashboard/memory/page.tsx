@@ -2,7 +2,7 @@
 
 import { useProject } from "@/lib/project-context";
 import { projectContext } from "@/lib/api";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import {
   Brain,
@@ -123,9 +123,21 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center gap-2 text-dark-600/50 py-12">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm font-mono">Loading context...</span>
+      <div className="space-y-8 animate-pulse">
+        <div>
+          <div className="h-5 w-32 bg-gray-200 rounded mb-2"></div>
+          <div className="h-4 w-64 bg-gray-100 rounded mb-4"></div>
+          <div className="mb-4 space-y-2">
+            <div className="h-[50px] w-full bg-gray-50 rounded-lg border border-dark-900/10"></div>
+          </div>
+          <div className="space-y-2">
+            <div className="h-[46px] w-full bg-gray-50 border border-dark-900/10 rounded-lg"></div>
+            <div className="h-[46px] w-full bg-gray-50 border border-dark-900/10 rounded-lg"></div>
+          </div>
+        </div>
+        <div className="pt-2 border-t border-dark-900/10">
+          <div className="h-[38px] w-36 bg-gray-200 rounded-lg"></div>
+        </div>
       </div>
     );
   }
@@ -334,10 +346,11 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<RuleTab>("all");
 
-  const { data: rules, isLoading } = useQuery({
+  const { data: rules, isLoading, isFetching } = useQuery({
     queryKey: ["feedback-rules", projectId],
     queryFn: () => projectContext.listRules(projectId),
     enabled: !!projectId,
+    placeholderData: keepPreviousData,
   });
 
   const toggleRule = useMutation({
@@ -357,9 +370,22 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center gap-2 text-dark-600/50 py-12">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        <span className="text-sm font-mono">Loading rules...</span>
+      <div className="space-y-5 animate-pulse">
+        <div className="grid grid-cols-3 gap-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="border border-dark-900/10 rounded-lg px-4 py-3 bg-gray-50 shadow-sm h-[74px]"></div>
+          ))}
+        </div>
+        <div className="flex items-center gap-1 border-b border-dark-900/20">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="h-9 w-24 bg-gray-100 rounded-t-lg mx-2"></div>
+          ))}
+        </div>
+        <div className="space-y-3">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className="border border-dark-900/10 rounded-lg bg-gray-50 h-[100px]"></div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -397,7 +423,7 @@ function FeedbackRulesList({ projectId }: { projectId: string }) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
       {/* Metric cards */}
       <div className="grid grid-cols-3 gap-3">
         <div className="border border-dark-900/10 rounded-lg px-4 py-3 bg-red-50 shadow-sm">

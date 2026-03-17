@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueGroupCard } from "@/components/IssueGroupCard";
@@ -99,10 +99,11 @@ export default function DashboardPage() {
   if (feedbackFilter) params.feedback = feedbackFilter;
   if (userFilter) params.user = userFilter;
 
-  const { data: groupsResult, isLoading } = useQuery({
+  const { data: groupsResult, isLoading, isFetching } = useQuery({
     queryKey: ["issue-groups", project?.id, params],
     queryFn: () => groupsApi.list(project.id, params),
     enabled: !!project?.id,
+    placeholderData: keepPreviousData,
   });
   const groupsList = groupsResult?.data ?? [];
   const totalCount = groupsResult?.count ?? 0;
@@ -801,7 +802,7 @@ export default function DashboardPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
+        <div className={`bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {/* Table Header */}
           <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA]">
             <div className="text-xs font-medium text-dark-600">Issue</div>
