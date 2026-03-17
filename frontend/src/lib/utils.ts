@@ -28,3 +28,10 @@ export function formatDuration(seconds: number) {
   const s = Math.floor(seconds % 60);
   return `${m}m ${s}s`;
 }
+
+export function formatReplayTimestamp(ms: number) {
+  const totalSecs = Math.floor(ms / 1000);
+  const m = Math.floor(totalSecs / 60);
+  const s = totalSecs % 60;
+  return `${m}m ${s}s`;
+}
