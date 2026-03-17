@@ -6,7 +6,6 @@ import Link from "next/link";
 import { isAuthenticated, signOut } from "@/lib/auth";
 import { projects as projectsApi } from "@/lib/api";
 import {
-  Activity,
   BarChart3,
   Brain,
   LayoutDashboard,
@@ -15,10 +14,11 @@ import {
   LogOut,
   ChevronDown,
   Plus,
-  PanelLeftClose,
-  PanelLeftOpen,
+  BookOpen,
+  User as UserIcon,
 } from "lucide-react";
 import { ProjectContext } from "@/lib/project-context";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const CACHE_KEY_PROJECTS = "cachedProjects";
 const CACHE_KEY_SELECTED = "currentProjectId";
@@ -48,7 +48,7 @@ export default function DashboardLayout({
   const [currentProject, setCurrentProject] = useState<any>(null);
   const [showProjectMenu, setShowProjectMenu] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [hydrated, setHydrated] = useState(false);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   useEffect(() => {
     const cached = readCachedProjects();
@@ -57,9 +57,16 @@ export default function DashboardLayout({
     setProjectList(cached);
     setCurrentProject(found);
     setLoading(!found);
-    setHydrated(true);
   }, []);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      if (user?.email) {
+        setUserEmail(user.email);
+      }
+    });
+  }, []);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -121,77 +128,51 @@ export default function DashboardLayout({
     router.push("/auth/login");
   }
 
-  const nav = [
+  const mainNav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
     { href: "/dashboard/memory", label: "Memory", icon: Brain },
-    { href: "/dashboard/audit-logs", label: "Audit Logs (Internal)", icon: ScrollText },
-    { href: "/dashboard/metrics", label: "Metrics (Internal)", icon: BarChart3 },
-    { href: "/dashboard/settings", label: "Settings", icon: Settings },
+    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText },
+    { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3 },
   ];
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory");
 
   return (
-    <div className="min-h-screen flex bg-bugster-bg">
+    <div className="min-h-screen bg-vanilla-200 flex flex-col md:flex-row overflow-hidden text-dark-900">
       {/* Sidebar */}
-      <aside className={`${isSidebarOpen ? 'w-60' : 'w-16'} bg-[#FFF] border-r border-bugster-dark flex flex-col transition-all duration-300`}>
-        <div className="p-4 border-b border-bugster-dark flex items-center justify-between">
-          <Link href="/dashboard" className={`flex items-center gap-2 font-mono font-bold text-xl text-bugster-dark tracking-tight ${!isSidebarOpen && 'hidden'}`}>
-            <Activity className="h-6 w-6 text-bugster-blue shrink-0" />
-            flick
+      <aside className="w-full md:w-[260px] border-b md:border-b-0 md:border-r border-dark-900/10 bg-vanilla-100 flex flex-col z-20 relative shrink-0">
+        <div className="p-6 h-[88px] flex items-center">
+          <Link href="/" className="flex items-center gap-2 group">
+            <img src="/flick-logo.svg" alt="Flick Logo" className="h-10 w-auto transition-transform group-hover:scale-105" />
           </Link>
-          {!isSidebarOpen && (
-            <Link href="/dashboard" className="mx-auto flex items-center justify-center">
-              <Activity className="h-6 w-6 text-bugster-blue" />
-            </Link>
-          )}
-          <button
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className={`text-bugster-dark hover:text-bugster-blue transition-colors ${!isSidebarOpen && 'hidden'}`}
-          >
-            <PanelLeftClose className="h-5 w-5" />
-          </button>
         </div>
 
-        {/* Toggle open button when closed */}
-        {!isSidebarOpen && (
-          <div className="p-4 border-b border-bugster-dark flex justify-center">
-            <button
-              onClick={() => setIsSidebarOpen(true)}
-              className="text-bugster-dark hover:text-bugster-blue transition-colors"
-            >
-              <PanelLeftOpen className="h-5 w-5" />
-            </button>
-          </div>
-        )}
-
-        {/* Project selector */}
-        <div className="p-4 border-b border-bugster-dark">
+        {/* Project Selector */}
+        <div className="px-4 py-2">
           <div className="relative">
             <button
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              className={`w-full flex items-center ${isSidebarOpen ? 'justify-between px-3' : 'justify-center px-0'} py-2 text-sm border border-bugster-dark bg-[#FFF] rounded hover:bg-bugster-yellow/20 transition-colors`}
-              title={!isSidebarOpen ? currentProject?.name || "Select project" : undefined}
+              className="w-full mb-2 px-3 py-2 flex items-center justify-between cursor-pointer rounded-lg hover:bg-dark-900/5 transition-colors border border-transparent"
             >
-              {isSidebarOpen ? (
-                <>
-                  <span className="truncate font-medium text-bugster-dark">
+              <div className="flex items-center gap-3">
+                <div className="w-6 h-6 rounded bg-sky-100 text-sky-500 flex items-center justify-center font-mono text-xs font-bold border border-sky-200">
+                  {currentProject?.name?.charAt(0).toUpperCase() || "P"}
+                </div>
+                <div className="flex flex-col text-left">
+                  <span className="font-sans text-sm font-semibold text-dark-900 leading-tight truncate max-w-[140px]">
                     {currentProject?.name || "Select project"}
                   </span>
-                  <ChevronDown className="h-4 w-4 shrink-0 text-bugster-dark" />
-                </>
-              ) : (
-                <span className="font-bold text-bugster-dark">
-                  {currentProject?.name?.charAt(0).toUpperCase() || "P"}
-                </span>
-              )}
+                  <span className="font-sans text-xs text-dark-600 leading-tight">Free Plan</span>
+                </div>
+              </div>
+              <ChevronDown className="w-4 h-4 text-dark-600" />
             </button>
             {showProjectMenu && (
-              <div className={`absolute top-full ${isSidebarOpen ? 'left-0 right-0' : 'left-full ml-2 w-48'} mt-1 bg-[#FFF] border border-bugster-dark rounded shadow-lg z-50 overflow-hidden`}>
+              <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-dark-900/10 rounded-flick shadow-lg z-50 overflow-hidden">
                 {projectList.map((p) => (
                   <button
                     key={p.id}
                     onClick={() => selectProject(p)}
-                    className="w-full text-left px-3 py-2 text-sm text-bugster-dark hover:bg-bugster-yellow/20 border-b border-bugster-dark/10 last:border-0"
+                    className={`w-full text-left px-3 py-2 text-sm font-sans hover:bg-vanilla-200 transition-colors ${currentProject?.id === p.id ? 'bg-vanilla-200 font-semibold text-dark-900' : 'text-dark-600'}`}
                   >
                     {p.name}
                   </button>
@@ -199,7 +180,7 @@ export default function DashboardLayout({
                 <Link
                   href="/dashboard/settings?tab=project"
                   onClick={() => setShowProjectMenu(false)}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-bugster-blue hover:bg-bugster-yellow/20 border-t border-bugster-dark font-medium"
+                  className="flex items-center gap-2 w-full px-3 py-2 text-sm text-sky-500 hover:bg-vanilla-200 border-t border-dark-900/10 font-medium transition-colors"
                 >
                   <Plus className="h-3 w-3" /> New project
                 </Link>
@@ -208,9 +189,9 @@ export default function DashboardLayout({
           </div>
         </div>
 
-        {/* Nav links */}
-        <nav className="flex-1 p-4 space-y-2">
-          {nav.map((item) => {
+        {/* Main Nav */}
+        <nav className="flex-1 px-4 space-y-1">
+          {mainNav.map((item) => {
             const active = pathname === item.href
               || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
               || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
@@ -220,60 +201,88 @@ export default function DashboardLayout({
               <Link
                 key={item.href}
                 href={item.href}
-                title={!isSidebarOpen ? item.label : undefined}
-                className={`flex items-center ${isSidebarOpen ? 'gap-2 px-3' : 'justify-center px-0'} py-2 text-sm rounded transition-all border ${
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg font-sans text-sm font-medium transition-colors ${
                   active
-                    ? "bg-bugster-blue text-white border-bugster-dark shadow-[2px_2px_0px_0px_#1A1A1A] font-semibold"
-                    : "text-bugster-dark border-transparent hover:border-bugster-dark hover:bg-bugster-yellow/20 font-medium"
+                    ? "bg-vanilla-200 text-dark-900"
+                    : "text-dark-600 hover:text-dark-900 hover:bg-vanilla-200/50"
                 }`}
               >
-                <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-bugster-dark'}`} />
-                {isSidebarOpen && item.label}
+                <item.icon className={`w-4 h-4 ${active ? 'text-sky-500' : 'opacity-70'}`} />
+                {item.label}
               </Link>
             );
           })}
         </nav>
 
-        {/* Logout */}
-        <div className="p-4 border-t border-bugster-dark">
-          <button
-            onClick={handleLogout}
-            title={!isSidebarOpen ? "Log out" : undefined}
-            className={`flex items-center ${isSidebarOpen ? 'gap-2 px-3' : 'justify-center px-0'} w-full py-2 text-sm font-medium text-bugster-red border border-transparent hover:border-bugster-red hover:bg-red-50 rounded transition-colors`}
+        {/* Bottom Nav */}
+        <div className="px-4 pb-4 space-y-1">
+          <Link
+            href="/dashboard/settings"
+            className={`flex items-center gap-3 px-3 py-2 rounded-lg font-sans text-sm font-medium transition-colors ${
+              pathname === "/dashboard/settings"
+                ? "bg-vanilla-200 text-dark-900"
+                : "text-dark-600 hover:text-dark-900 hover:bg-vanilla-200/50"
+            }`}
           >
-            <LogOut className="h-4 w-4 shrink-0" />
-            {isSidebarOpen && "Log out"}
-          </button>
+            <Settings className={`w-4 h-4 ${pathname === "/dashboard/settings" ? 'text-sky-500' : 'opacity-70'}`} />
+            Settings
+          </Link>
+        </div>
+
+        {/* User Profile & Logout */}
+        <div className="p-4 border-t border-dark-900/10">
+          <div className="flex items-center justify-between rounded-lg px-2 py-2">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-full bg-vanilla-300 flex items-center justify-center overflow-hidden border border-dark-900/10 font-mono font-bold text-dark-900 text-sm">
+                {userEmail ? userEmail.charAt(0).toUpperCase() : <UserIcon className="w-4 h-4 text-dark-600" />}
+              </div>
+              <div className="flex flex-col">
+                <span className="font-sans text-sm font-semibold text-dark-900 leading-tight truncate w-32">
+                  {userEmail ? userEmail.split('@')[0] : "Account"}
+                </span>
+                {userEmail && (
+                  <span className="font-sans text-xs text-dark-600 leading-tight truncate w-32">{userEmail}</span>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="text-dark-600 hover:text-red-500 transition-colors cursor-pointer"
+              title="Log out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-vanilla-200">
         {currentProject || canRenderWithoutProject ? (
           <ProjectContext.Provider value={currentProject}>
             {children}
           </ProjectContext.Provider>
         ) : loading ? (
-          <div className="flex items-center justify-center h-full text-gray-400">
+          <div className="flex items-center justify-center h-full text-dark-600">
             Loading...
           </div>
         ) : projectList.length === 0 ? (
           <div className="flex items-center justify-center h-full">
             <div className="text-center">
-              <h2 className="text-xl font-semibold mb-2">No projects yet</h2>
-              <p className="text-gray-500 text-sm mb-4">
+              <h2 className="font-mono text-xl font-semibold mb-2 text-dark-900">No projects yet</h2>
+              <p className="text-dark-600 text-sm mb-4 font-sans">
                 Create a project and connect your PostHog account to get started.
               </p>
               <Link
                 href="/dashboard/settings?tab=project"
-                className="inline-flex items-center gap-2 px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-sky-500 text-dark-900 text-sm font-mono font-medium uppercase tracking-wider rounded-flick border border-dark-900 hover:bg-sky-300 transition-colors"
               >
                 <Plus className="h-4 w-4" /> Create project
               </Link>
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-center h-full text-gray-400">
+          <div className="flex items-center justify-center h-full text-dark-600">
             Loading...
           </div>
         )}
