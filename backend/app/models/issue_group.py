@@ -33,6 +33,8 @@ class IssueGroup(Base):
     status: Mapped[str] = mapped_column(String(20), default="open")
     linear_issue_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    feedback: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
+    feedback_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="issue_groups")
