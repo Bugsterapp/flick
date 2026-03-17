@@ -621,7 +621,7 @@ export default function SettingsPage() {
   if (!project) {
     return (
       <div className="max-w-4xl mx-auto py-10 px-6">
-        <h1 className="text-3xl font-bold font-mono text-dark-900 tracking-tight">Project Settings</h1>
+        <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Project Settings</h1>
         <p className="mt-4 text-dark-600">No project selected.</p>
       </div>
     );
@@ -630,12 +630,12 @@ export default function SettingsPage() {
   return (
     <div className="max-w-4xl mx-auto py-10 px-6 space-y-10">
       <div>
-        <h1 className="text-3xl font-bold font-mono text-dark-900 tracking-tight">Project Settings</h1>
-        <p className="text-sm text-dark-600/70 mt-1">Manage integrations and configuration for {project.name}</p>
+        <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Project Settings</h1>
+        <p className="text-sm text-dark-600 mt-1">Manage integrations and configuration for {project.name}</p>
       </div>
 
       <section>
-        <h2 className="text-lg font-bold font-mono text-dark-900 tracking-tight mb-4">General</h2>
+        <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">General</h2>
         <div className="bg-white border border-red-200 rounded-2xl p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -681,7 +681,7 @@ export default function SettingsPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-bold font-mono text-dark-900 tracking-tight mb-4">Integrations</h2>
+        <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Integrations</h2>
         <div className="space-y-4">
           <PostHogIntegrationOAuth project={project} />
           <LinearIntegrationOAuth projectId={project.id} />

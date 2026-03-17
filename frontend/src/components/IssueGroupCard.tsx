@@ -75,7 +75,7 @@ export function IssueGroupCard({
   return (
     <Link
       href={`/dashboard/issues/${group.id}`}
-      className="group grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 items-center hover:bg-vanilla-100 transition-colors"
+      className="group grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 items-center hover:bg-[#FAFAFA] transition-colors"
     >
       {/* 1. Icon & Details */}
       <div className="flex items-start gap-3 min-w-0">
@@ -87,7 +87,7 @@ export function IssueGroupCard({
             {group.title}
           </h3>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-xs text-dark-600/70 font-mono truncate max-w-[300px]">
+            <span className="text-xs text-dark-600/70 font-sans truncate max-w-[300px]">
               {group.affected_element || group.description || "No description"}
             </span>
           </div>
@@ -111,7 +111,7 @@ export function IssueGroupCard({
           </span>
         )}
         {group.occurrence_count > 1 && (
-          <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-dark-900/10 bg-vanilla-100 text-dark-600 text-[10px] font-mono font-bold">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-[6px] border border-dark-900/10 bg-[#FAFAFA] text-dark-600 text-[10px] font-mono font-bold">
             {group.occurrence_count}x
           </span>
         )}

@@ -132,9 +132,9 @@ export default function DashboardLayout({
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
 
   return (
-    <div className="min-h-screen bg-vanilla-200 flex flex-col md:flex-row overflow-hidden text-dark-900">
+    <div className="min-h-screen bg-[#FAFAFA] flex flex-col md:flex-row overflow-hidden text-dark-900">
       {/* Sidebar */}
-      <aside className="w-full md:w-[240px] border-b md:border-b-0 md:border-r border-dark-900/10 bg-white flex flex-col z-20 relative shrink-0">
+      <aside className="w-full md:w-[240px] border-b md:border-b-0 border-dark-900/10 bg-transparent flex flex-col z-20 relative shrink-0">
         {/* Logo */}
         <div className="px-5 h-16 flex items-center">
           <Link href="/" className="flex items-center gap-2 group">
@@ -150,14 +150,13 @@ export default function DashboardLayout({
               className="w-full px-3 py-2.5 flex items-center justify-between cursor-pointer rounded-lg hover:bg-vanilla-100 transition-colors duration-150 ease-out"
             >
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-sky-500/10 text-sky-500 flex items-center justify-center font-mono text-xs font-bold">
+                <div className="w-6 h-6 rounded-md bg-dark-900 text-white flex items-center justify-center font-mono text-[11px] font-medium shadow-sm">
                   {currentProject?.name?.charAt(0).toUpperCase() || "P"}
                 </div>
                 <div className="flex flex-col text-left">
-                  <span className="font-sans text-[13px] font-semibold text-dark-900 leading-tight truncate max-w-[130px]">
+                  <span className="font-sans text-[13px] font-medium text-dark-900 leading-tight truncate max-w-[130px]">
                     {currentProject?.name || "Select project"}
                   </span>
-                  <span className="font-sans text-[11px] text-dark-600/60 leading-tight">Free plan</span>
                 </div>
               </div>
               <ChevronDown className={`w-3.5 h-3.5 text-dark-600/40 transition-transform duration-150 ${showProjectMenu ? 'rotate-180' : ''}`} />
@@ -205,11 +204,11 @@ export default function DashboardLayout({
                 href={item.href}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
                   active
-                    ? "bg-sky-50 text-sky-600"
-                    : "text-dark-600 hover:text-dark-900 hover:bg-vanilla-100"
+                    ? "bg-dark-900/5 text-dark-900"
+                    : "text-dark-600 hover:text-dark-900 hover:bg-dark-900/5"
                 }`}
               >
-                <item.icon className={`w-[18px] h-[18px] ${active ? 'text-sky-500' : 'text-dark-600/50'}`} strokeWidth={active ? 2 : 1.5} />
+                <item.icon className={`w-4 h-4 ${active ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={active ? 2 : 1.5} />
                 {item.label}
               </Link>
             );
@@ -222,11 +221,11 @@ export default function DashboardLayout({
             href="/dashboard/settings"
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
               pathname === "/dashboard/settings"
-                ? "bg-sky-50 text-sky-600"
-                : "text-dark-600 hover:text-dark-900 hover:bg-vanilla-100"
+                ? "bg-dark-900/5 text-dark-900"
+                : "text-dark-600 hover:text-dark-900 hover:bg-dark-900/5"
             }`}
           >
-            <Settings className={`w-[18px] h-[18px] ${pathname === "/dashboard/settings" ? 'text-sky-500' : 'text-dark-600/50'}`} strokeWidth={pathname === "/dashboard/settings" ? 2 : 1.5} />
+            <Settings className={`w-4 h-4 ${pathname === "/dashboard/settings" ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={pathname === "/dashboard/settings" ? 2 : 1.5} />
             Settings
           </Link>
         </div>
@@ -234,17 +233,11 @@ export default function DashboardLayout({
         {/* User */}
         <div className="px-3 pb-3 border-t border-dark-900/5 pt-3">
           <div className="flex items-center justify-between px-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-vanilla-300 flex items-center justify-center overflow-hidden font-mono font-bold text-dark-900 text-xs shrink-0">
-                {userEmail ? userEmail.charAt(0).toUpperCase() : <UserIcon className="w-3.5 h-3.5 text-dark-600" />}
-              </div>
+            <div className="flex items-center gap-2 min-w-0">
               <div className="flex flex-col min-w-0">
                 <span className="font-sans text-[13px] font-medium text-dark-900 leading-tight truncate">
-                  {userEmail ? userEmail.split('@')[0] : "Account"}
+                  {userEmail || "Account"}
                 </span>
-                {userEmail && (
-                  <span className="font-sans text-[11px] text-dark-600/50 leading-tight truncate">{userEmail}</span>
-                )}
               </div>
             </div>
             <button
@@ -259,7 +252,7 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main content */}
-      <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-vanilla-200 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
+      <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
         {currentProject || canRenderWithoutProject ? (
           <ProjectContext.Provider value={currentProject}>
             {children}

@@ -295,8 +295,8 @@ export default function DashboardPage() {
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-semibold font-mono tracking-tight text-dark-900">Issues</h1>
-          <p className="text-base text-dark-600 mt-1">
+          <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Issues</h1>
+          <p className="text-sm text-dark-600 mt-1">
             UX issues detected from session replay analysis
           </p>
         </div>
@@ -428,7 +428,7 @@ export default function DashboardPage() {
           <div className="flex items-center gap-4 mb-4">
             <Loader2 className="h-8 w-8 animate-spin text-sky-500" />
             <div>
-              <h2 className="text-xl font-bold font-mono text-dark-900 tracking-tight">Analyzing Sessions...</h2>
+              <h2 className="text-lg font-semibold font-sans text-dark-900 tracking-tight">Analyzing Sessions...</h2>
               <p className="text-sm text-dark-600 mt-1">
                 This process uses AI to deeply analyze DOM replays. It typically takes 4-7 minutes.
               </p>
@@ -803,11 +803,11 @@ export default function DashboardPage() {
       ) : (
         <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
           {/* Table Header */}
-          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-vanilla-100/50">
-            <div className="text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Issue</div>
-            <div className="text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider">Tags</div>
-            <div className="text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider text-right">Last Seen</div>
-            <div className="text-xs font-mono font-semibold text-dark-600/70 uppercase tracking-wider text-right w-[100px]">Actions</div>
+          <div className="grid grid-cols-[1fr_240px_150px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA]">
+            <div className="text-xs font-medium text-dark-600">Issue</div>
+            <div className="text-xs font-medium text-dark-600">Tags</div>
+            <div className="text-xs font-medium text-dark-600 text-right">Last Seen</div>
+            <div className="text-xs font-medium text-dark-600 text-right w-[100px]">Actions</div>
           </div>
           <div className="divide-y divide-dark-900/20">
             {groupBy === "none" || !groupedList ? (
@@ -834,17 +834,17 @@ export default function DashboardPage() {
                   <div key={sectionName} className="flex flex-col border-b border-dark-900/10 last:border-b-0">
                     <button
                       onClick={() => toggleSection(sectionName)}
-                      className="flex items-center gap-2 px-4 py-2.5 bg-vanilla-100 hover:bg-gray-100 transition-colors text-left border-l-4 border-l-sky-500"
+                      className="flex items-center gap-2 px-4 py-2.5 bg-[#FAFAFA] hover:bg-gray-100 transition-colors text-left border-l-4 border-l-sky-500"
                     >
                       {isCollapsed ? (
                         <ChevronRight className="h-4 w-4 text-dark-900" />
                       ) : (
                         <ChevronDown className="h-4 w-4 text-dark-900" />
                       )}
-                      <span className="text-xs font-mono font-semibold text-dark-900 uppercase tracking-wider">
+                      <span className="text-xs font-medium text-dark-900">
                         {sectionName}
                       </span>
-                      <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full border border-gray-300 bg-white text-dark-600 text-[10px] font-mono font-medium">
+                      <span className="ml-auto inline-flex items-center px-2 py-0.5 rounded-full border border-gray-300 bg-white text-dark-600 text-[10px] font-medium">
                         {items.length} {items.length === 1 ? 'issue' : 'issues'}
                       </span>
                     </button>

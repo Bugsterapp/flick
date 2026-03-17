@@ -33,7 +33,7 @@ export default function NewProjectPage() {
   });
 
   return (
-    <div className="min-h-screen bg-vanilla-200 flex flex-col pt-12 items-center px-4 w-full">
+    <div className="min-h-screen bg-[#FAFAFA] flex flex-col pt-12 items-center px-4 w-full">
       <div className="w-full max-w-[480px]">
         <Link 
           href="/dashboard" 
@@ -45,8 +45,8 @@ export default function NewProjectPage() {
 
         <div className="bg-white border border-dark-900/10 rounded-2xl p-8 shadow-sm">
           <div className="mb-6">
-            <h1 className="text-2xl font-bold font-mono text-dark-900 tracking-tight mb-1">Create New Project</h1>
-            <p className="text-sm text-dark-600/80">Set up your project and connect your PostHog account to start analyzing sessions.</p>
+            <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight mb-1">Create New Project</h1>
+            <p className="text-sm text-dark-600">Set up your project and connect your PostHog account to start analyzing sessions.</p>
           </div>
 
           {error && (

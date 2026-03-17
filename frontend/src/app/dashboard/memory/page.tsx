@@ -134,7 +134,7 @@ function ProductContextEditor({ projectId }: { projectId: string }) {
     <div className="space-y-8">
       {/* Context Blocks Section */}
       <div>
-        <label className="block font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs mb-2">
+        <label className="block font-semibold font-sans text-dark-900 text-sm mb-2">
           Product Knowledge
         </label>
         <p className="text-sm text-dark-600/70 mb-4">
@@ -586,7 +586,7 @@ export default function MemoryPage() {
             <Brain className="h-5 w-5 text-white" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold font-mono text-dark-900 tracking-tight">Memory</h1>
+            <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Memory</h1>
             <p className="text-sm text-dark-600/70 mt-1 max-w-lg">
               Teach the AI about your product and let it learn from your feedback to improve
               bug detection over time.
@@ -602,7 +602,7 @@ export default function MemoryPage() {
             <Brain className="h-4 w-4 text-sky-500" />
           </div>
           <div>
-            <h2 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs">
+            <h2 className="font-semibold font-sans text-dark-900 text-sm">
               Product Context
             </h2>
             <p className="text-[11px] text-dark-600/50 mt-0.5">Injected into every AI analysis</p>
@@ -620,7 +620,7 @@ export default function MemoryPage() {
             <ShieldAlert className="h-4 w-4 text-sky-500" />
           </div>
           <div>
-            <h2 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-xs">
+            <h2 className="font-semibold font-sans text-dark-900 text-sm">
               Learned Rules
             </h2>
             <p className="text-[11px] text-dark-600/50 mt-0.5">Auto-created from your issue feedback</p>
