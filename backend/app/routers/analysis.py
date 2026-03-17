@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Literal, Optional
+from typing import Optional
 
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
@@ -24,7 +24,7 @@ class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
-    detection_mode: Literal["heuristic_first", "llm_only", "vision_pipeline"] = "heuristic_first"
+    detection_mode: str = "unified"
 
 
 class AnalysisRunResponse(BaseModel):
