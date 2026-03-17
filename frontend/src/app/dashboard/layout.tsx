@@ -14,7 +14,6 @@ import {
   LogOut,
   ChevronDown,
   Plus,
-  User as UserIcon,
 } from "lucide-react";
 import { ProjectContext } from "@/lib/project-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -147,7 +146,7 @@ export default function DashboardLayout({
           <div className="relative">
             <button
               onClick={() => setShowProjectMenu(!showProjectMenu)}
-              className="w-full px-3 py-2.5 flex items-center justify-between cursor-pointer rounded-lg hover:bg-vanilla-100 transition-colors duration-150 ease-out"
+              className="w-full px-3 py-2.5 flex items-center justify-between cursor-pointer rounded-lg hover:bg-dark-900/5 transition-colors duration-150 ease-out"
             >
               <div className="flex items-center gap-2.5">
                 <div className="w-6 h-6 rounded-md bg-dark-900 text-white flex items-center justify-center font-mono text-[11px] font-medium shadow-sm">
@@ -169,8 +168,8 @@ export default function DashboardLayout({
                     onClick={() => selectProject(p)}
                     className={`w-full text-left px-3 py-2 text-[13px] font-sans transition-colors duration-100 ${
                       currentProject?.id === p.id
-                        ? "bg-sky-50 text-sky-600 font-medium"
-                        : "text-dark-600 hover:bg-vanilla-100"
+                        ? "bg-dark-900/5 text-dark-900 font-medium"
+                        : "text-dark-600 hover:bg-dark-900/5"
                     }`}
                   >
                     {p.name}
@@ -179,7 +178,7 @@ export default function DashboardLayout({
                 <Link
                   href="/dashboard/new"
                   onClick={() => setShowProjectMenu(false)}
-                  className="flex items-center gap-2 w-full px-3 py-2 text-[13px] text-sky-500 hover:bg-vanilla-100 border-t border-dark-900/5 font-medium transition-colors duration-100"
+                  className="flex items-center gap-2 w-full px-3 py-2 text-[13px] text-sky-500 hover:bg-dark-900/5 border-t border-dark-900/5 font-medium transition-colors duration-100"
                 >
                   <Plus className="h-3.5 w-3.5" /> New project
                 </Link>
