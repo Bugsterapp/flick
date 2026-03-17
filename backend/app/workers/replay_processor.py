@@ -1052,6 +1052,18 @@ def _dedup_findings(findings: list[Finding]) -> list[Finding]:
     return deduped
 
 
+def _session_start_epoch_ms(session_metadata: dict) -> Optional[int]:
+    """Parse session start_time into epoch milliseconds, or None on failure."""
+    raw = session_metadata.get("start_time")
+    if not raw:
+        return None
+    try:
+        st = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        return int(st.timestamp() * 1000)
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 def _findings_to_issue_dicts(
     findings: list[Finding],
     *,
@@ -1064,12 +1076,32 @@ def _findings_to_issue_dicts(
     source_prefix: str = "heuristic",
 ) -> list[dict]:
     """Convert Finding objects into Issue-compatible dicts."""
+    session_start_ms = _session_start_epoch_ms(session_metadata)
+
     results: list[dict] = []
     for f in findings:
         evidence = f.evidence.model_dump(mode="json")
         affected = evidence.get("text_content") or evidence.get("url")
         title = f.description[:500]
         occurrence_count = getattr(f, "_occurrence_count", 1)
+
+        tech = {
+            "signal": f.signal,
+            "category": f.category,
+            "confidence": f.confidence,
+            "evidence": evidence,
+            "blob_events_count": blob_events_count,
+            "occurrence_count": occurrence_count,
+            "source": source_prefix,
+        }
+
+        if session_start_ms is not None and f.timestamp > 0:
+            offset_ms = max(0, f.timestamp - session_start_ms)
+            tech["replay_timestamp_ms"] = offset_ms
+            total_secs = offset_ms // 1000
+            mins, secs = divmod(total_secs, 60)
+            tech["replay_timestamp"] = f"{mins}m {secs}s"
+
         results.append({
             "project_id": project_id,
             "session_id": session_id,
@@ -1079,15 +1111,7 @@ def _findings_to_issue_dicts(
             "description": f.description,
             "affected_element": affected,
             "user_journey": [],
-            "technical_details": {
-                "signal": f.signal,
-                "category": f.category,
-                "confidence": f.confidence,
-                "evidence": evidence,
-                "blob_events_count": blob_events_count,
-                "occurrence_count": occurrence_count,
-                "source": source_prefix,
-            },
+            "technical_details": tech,
             "replay_url": embed_url,
             "replay_embed_token": embed_token,
             "session_metadata": session_metadata,
