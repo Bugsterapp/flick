@@ -474,6 +474,10 @@ async def checkpoint_frame_capture(
     tier23_findings: list[Finding],
     all_findings: list[Finding],
     save_dir: str | None,
+    *,
+    capture_radius_ms: int = 3000,
+    capture_step_ms: int = 1000,
+    finding_index: int | None = None,
 ) -> list:
     print(f"\n{'='*60}")
     print(f"CHECKPOINT 6: Targeted Frame Capture")
@@ -483,25 +487,59 @@ async def checkpoint_frame_capture(
         print("No Tier 2/3 findings to capture frames for. Skipping.")
         return []
 
-    print(f"Capturing frames for {len(tier23_findings)} signals "
-          f"({len(tier23_findings) * 3} screenshots)...")
+    from src.posthog_pipeline.rendering.frame_capture import (
+        capture_frames,
+        _build_capture_plan,
+        _prepare_events,
+    )
 
-    from src.posthog_pipeline.rendering.frame_capture import capture_frames
+    if finding_index is not None:
+        if finding_index >= len(all_findings):
+            print(f"[!] --finding-index {finding_index} out of range (max {len(all_findings) - 1})")
+            return []
+        target_findings = [all_findings[finding_index]]
+        target_findings[0].confidence_tier = max(target_findings[0].confidence_tier or 0, 2)
+        print(f"Filtering to finding index {finding_index} only")
+    else:
+        target_findings = all_findings
+
+    raw_events = _prepare_events(blob_events)
+    if raw_events:
+        first_ts = raw_events[0].get("timestamp", 0)
+        last_ts = raw_events[-1].get("timestamp", first_ts)
+        print(f"\nCapture plan per finding (radius={capture_radius_ms}ms, step={capture_step_ms}ms):")
+        for i, f in enumerate(target_findings):
+            if f.confidence_tier is None or f.confidence_tier < 2:
+                continue
+            plan = _build_capture_plan(
+                f, first_ts, last_ts,
+                radius_ms=capture_radius_ms, step_ms=capture_step_ms,
+            )
+            ts_str = _format_session_offset(f.timestamp)
+            labels = [label for label, _ in plan]
+            print(f"  Finding {i} ({f.signal} @ {ts_str}): {len(plan)} frames")
+            print(f"    Labels: {', '.join(labels)}")
+
+    print(f"\nCapturing frames for {len(tier23_findings)} signals...")
 
     t0 = time.monotonic()
-    frames = await capture_frames(blob_events, all_findings)
+    frames = await capture_frames(
+        blob_events, target_findings,
+        capture_radius_ms=capture_radius_ms,
+        capture_step_ms=capture_step_ms,
+    )
     elapsed = time.monotonic() - t0
 
     print(f"Frame capture completed in {elapsed:.2f}s")
     print(f"Total frames captured: {len(frames)}")
 
-    by_signal: dict[int, int] = defaultdict(int)
+    by_signal: dict[int, list[str]] = defaultdict(list)
     for frame in frames:
-        by_signal[frame.signal_index] += 1
-    for idx, count in sorted(by_signal.items()):
-        if idx < len(all_findings):
-            f = all_findings[idx]
-            print(f"  Signal {idx} ({f.signal}): {count} frames")
+        by_signal[frame.signal_index].append(frame.offset_label)
+    for idx, labels in sorted(by_signal.items()):
+        if idx < len(target_findings):
+            f = target_findings[idx]
+            print(f"  Signal {idx} ({f.signal}): {len(labels)} frames [{', '.join(labels)}]")
 
     if save_dir and frames:
         out = Path(save_dir)
@@ -583,6 +621,18 @@ async def main() -> None:
         "--save-frames", metavar="DIR",
         help="Save captured screenshots to this directory",
     )
+    parser.add_argument(
+        "--capture-radius", type=int, default=3000,
+        help="Capture radius in ms around each finding (default: 3000)",
+    )
+    parser.add_argument(
+        "--capture-step", type=int, default=1000,
+        help="Step between frames in ms (default: 1000)",
+    )
+    parser.add_argument(
+        "--finding-index", type=int, default=None,
+        help="Only capture frames for this specific finding index",
+    )
 
     args = parser.parse_args()
 
@@ -597,9 +647,13 @@ async def main() -> None:
         sys.exit(1)
 
     print(f"Starting VISION pipeline debug for session: {args.session_id}")
-    print(f"  skip-vision: {args.skip_vision}")
+    print(f"  skip-vision:    {args.skip_vision}")
+    print(f"  capture-radius: {args.capture_radius}ms")
+    print(f"  capture-step:   {args.capture_step}ms")
+    if args.finding_index is not None:
+        print(f"  finding-index:  {args.finding_index}")
     if args.save_frames:
-        print(f"  save-frames: {args.save_frames}")
+        print(f"  save-frames:    {args.save_frames}")
 
     # Stage 1: Connect
     client, recording = await checkpoint_connect(api_key, host, project_id, args.session_id)
@@ -639,6 +693,9 @@ async def main() -> None:
     # Stage 6: Frame capture (Tier 2/3 only)
     frames = await checkpoint_frame_capture(
         ingestion_result.blob_events, tier23, deduped, args.save_frames,
+        capture_radius_ms=args.capture_radius,
+        capture_step_ms=args.capture_step,
+        finding_index=args.finding_index,
     )
 
     # Stage 7: Vision LLM verification
