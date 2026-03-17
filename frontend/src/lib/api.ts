@@ -260,6 +260,9 @@ export const issueGroups = {
     if (params?.source) {
       query = query.eq("source", params.source);
     }
+    if (params?.user) {
+      query = query.filter("affected_users", "cs", JSON.stringify([params.user]));
+    }
 
     const { data, error, count } = await query;
     if (error) {
@@ -331,6 +334,15 @@ export const issueGroups = {
     requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`, {
       method: "DELETE",
     }),
+
+  affectedUsers: async (projectId: string): Promise<string[]> => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.rpc("get_affected_users", {
+      p_project_id: projectId,
+    });
+    if (error) mapSupabaseError(error);
+    return (data || []).map((r: any) => r.user_label);
+  },
 };
 
 export const analysis = {
