@@ -4,7 +4,7 @@ import json
 import logging
 import tempfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,12 +15,10 @@ logger = logging.getLogger(__name__)
 
 _RRWEB_JS = Path(__file__).parent / "static" / "rrweb.umd.cjs.js"
 
-_FRAME_OFFSETS = [
-    ("context", -3000),
-    ("before", -1000),
-    ("at", 0),
-    ("after", 2000),
-]
+_CAPTURE_STEP_MS = 1000
+_CAPTURE_RADIUS_MS = 3000
+_LONG_SPAN_THRESHOLD_MS = 5000
+_DEDUP_THRESHOLD_MS = 500
 
 _DEFAULT_VIEWPORT = (1280, 720)
 _PAUSE_SETTLE_MS = 500
@@ -46,15 +44,59 @@ _RRWEB_TYPE_FULL_SNAPSHOT = 2
 @dataclass
 class CapturedFrame:
     signal_index: int
-    offset_label: str
+    offset_label: str      # e.g. "T-3s", "T+0s", "end+2s"
     timestamp: int
+    relative_sec: float    # offset in seconds from finding.timestamp
     screenshot_bytes: bytes
+
+
+@dataclass
+class _CaptureTask:
+    """A single unique timestamp to render, shared across multiple signals."""
+    target_ts: int
+    assignments: list[tuple[int, str, float]] = field(default_factory=list)
+
+
+def _build_global_capture_tasks(
+    tier_findings: list[tuple[int, Finding]],
+    first_ts: int,
+    last_ts: int,
+    radius_ms: int,
+    step_ms: int,
+) -> list[_CaptureTask]:
+    """Collect capture plans from all signals, deduplicate by timestamp."""
+    raw: list[tuple[int, int, str, float]] = []
+
+    for signal_idx, finding in tier_findings:
+        plan = _build_capture_plan(
+            finding, first_ts, last_ts,
+            radius_ms=radius_ms, step_ms=step_ms,
+        )
+        for label, target_ts in plan:
+            relative_sec = (target_ts - finding.timestamp) / 1000
+            raw.append((target_ts, signal_idx, label, relative_sec))
+
+    raw.sort(key=lambda x: x[0])
+
+    tasks: list[_CaptureTask] = []
+    for target_ts, signal_idx, label, relative_sec in raw:
+        if tasks and abs(target_ts - tasks[-1].target_ts) < _DEDUP_THRESHOLD_MS:
+            tasks[-1].assignments.append((signal_idx, label, relative_sec))
+        else:
+            tasks.append(_CaptureTask(
+                target_ts=target_ts,
+                assignments=[(signal_idx, label, relative_sec)],
+            ))
+
+    return tasks
 
 
 async def capture_frames(
     blob_events: list[ParsedBlobEvent],
     findings: list[Finding],
     viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
+    capture_radius_ms: int = _CAPTURE_RADIUS_MS,
+    capture_step_ms: int = _CAPTURE_STEP_MS,
 ) -> list[CapturedFrame]:
     tier_findings = [
         (i, f) for i, f in enumerate(findings)
@@ -83,58 +125,127 @@ async def capture_frames(
             if first_ts is None:
                 return []
 
-            for signal_idx, finding in tier_findings:
-                for label, offset_ms in _FRAME_OFFSETS:
-                    target_ts = finding.timestamp + offset_ms
-                    offset = max(0, target_ts - first_ts)
+            last_ts = raw_events[-1].get("timestamp", first_ts)
 
-                    result = await page.evaluate(f"""(() => {{
-                        try {{ window.__replayer.pause({offset}); return true; }}
-                        catch (e) {{ return e.message; }}
-                    }})()""")
+            tasks = _build_global_capture_tasks(
+                tier_findings, first_ts, last_ts,
+                radius_ms=capture_radius_ms,
+                step_ms=capture_step_ms,
+            )
 
-                    if result is not True:
-                        logger.warning(
-                            "Replayer.pause failed for signal %d at %s (offset=%d): %s",
-                            signal_idx, label, offset, result,
-                        )
-                        continue
+            logger.info(
+                "Capture dedup: %d signals produced %d unique render tasks "
+                "(from %d total assignments)",
+                len(tier_findings), len(tasks),
+                sum(len(t.assignments) for t in tasks),
+            )
 
-                    await page.evaluate("""() => {
-                        const iframe = document.querySelector('#player iframe');
-                        if (iframe) {
-                            iframe.style.width = '100vw';
-                            iframe.style.height = '100vh';
-                            iframe.style.position = 'fixed';
-                            iframe.style.top = '0';
-                            iframe.style.left = '0';
-                            iframe.style.zIndex = '9999';
-                        }
-                    }""")
-                    await page.wait_for_timeout(_PAUSE_SETTLE_MS)
-                    try:
-                        iframe_el = await page.query_selector("#player iframe")
-                        if iframe_el:
-                            screenshot = await iframe_el.screenshot(type="png")
-                        else:
-                            screenshot = await page.screenshot(type="png")
-                        frames.append(
-                            CapturedFrame(
-                                signal_index=signal_idx,
-                                offset_label=label,
-                                timestamp=target_ts,
-                                screenshot_bytes=screenshot,
-                            )
+            for task in tasks:
+                offset = max(0, task.target_ts - first_ts)
+
+                result = await page.evaluate(f"""(() => {{
+                    try {{ window.__replayer.pause({offset}); return true; }}
+                    catch (e) {{ return e.message; }}
+                }})()""")
+
+                if result is not True:
+                    logger.warning(
+                        "Replayer.pause failed at ts=%d (offset=%d): %s",
+                        task.target_ts, offset, result,
+                    )
+                    continue
+
+                await page.evaluate("""() => {
+                    const iframe = document.querySelector('#player iframe');
+                    if (iframe) {
+                        iframe.style.width = '100vw';
+                        iframe.style.height = '100vh';
+                        iframe.style.position = 'fixed';
+                        iframe.style.top = '0';
+                        iframe.style.left = '0';
+                        iframe.style.zIndex = '9999';
+                    }
+                }""")
+                await page.wait_for_timeout(_PAUSE_SETTLE_MS)
+
+                try:
+                    iframe_el = await page.query_selector("#player iframe")
+                    if iframe_el:
+                        screenshot = await iframe_el.screenshot(type="png")
+                    else:
+                        screenshot = await page.screenshot(type="png")
+                except Exception:
+                    logger.exception(
+                        "Failed to screenshot at ts=%d (offset=%d)",
+                        task.target_ts, offset,
+                    )
+                    continue
+
+                for signal_idx, label, relative_sec in task.assignments:
+                    frames.append(
+                        CapturedFrame(
+                            signal_index=signal_idx,
+                            offset_label=label,
+                            timestamp=task.target_ts,
+                            relative_sec=relative_sec,
+                            screenshot_bytes=screenshot,
                         )
-                    except Exception:
-                        logger.exception(
-                            "Failed to screenshot for signal %d at %s (offset=%d)",
-                            signal_idx, label, offset,
-                        )
+                    )
         finally:
             await browser.close()
 
     return frames
+
+
+def _build_capture_plan(
+    finding: Finding,
+    first_ts: int,
+    last_ts: int,
+    *,
+    radius_ms: int = _CAPTURE_RADIUS_MS,
+    step_ms: int = _CAPTURE_STEP_MS,
+) -> list[tuple[str, int]]:
+    """Return (label, absolute_ts) pairs for all frames to capture.
+
+    Generates one frame per ``step_ms`` in the window
+    [T - radius_ms, T + radius_ms] around ``finding.timestamp``.
+
+    For findings whose screenshot_hint spans longer than
+    ``_LONG_SPAN_THRESHOLD_MS``, an identical window is generated around
+    the *end* of the span.
+
+    All timestamps are clamped to ``[first_ts, last_ts]`` (the recording
+    bounds) and then deduplicated so frames within ``_DEDUP_THRESHOLD_MS``
+    of each other are collapsed to one, avoiding wasted captures near the
+    session start or end.
+    """
+    raw: list[tuple[str, int]] = []
+
+    for offset_ms in range(-radius_ms, radius_ms + 1, step_ms):
+        ts = finding.timestamp + offset_ms
+        label = f"T{offset_ms // 1000:+d}s"
+        raw.append((label, ts))
+
+    hint = finding.evidence.screenshot_hint
+    if hint and (hint.to_ts - hint.from_ts) > _LONG_SPAN_THRESHOLD_MS:
+        for offset_ms in range(-radius_ms, radius_ms + 1, step_ms):
+            ts = hint.to_ts + offset_ms
+            label = f"end{offset_ms // 1000:+d}s"
+            raw.append((label, ts))
+
+    clamped = [
+        (label, max(first_ts, min(last_ts, ts)))
+        for label, ts in raw
+    ]
+
+    clamped.sort(key=lambda x: x[1])
+    deduped: list[tuple[str, int]] = []
+    for label, ts in clamped:
+        if deduped and abs(ts - deduped[-1][1]) < _DEDUP_THRESHOLD_MS:
+            continue
+        deduped.append((label, ts))
+
+    return deduped
 
 
 def _prepare_events(blob_events: list[ParsedBlobEvent]) -> list[dict]:
