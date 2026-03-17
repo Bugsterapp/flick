@@ -60,7 +60,7 @@ export default function DashboardPage() {
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
-  const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only" | "vision_pipeline">("heuristic_first");
+  const detectionMode = "unified";
   const [sessionIdInput, setSessionIdInput] = useState("");
   const [toast, setToast] = useState("");
   const [userFilter, setUserFilter] = useState("");
@@ -280,41 +280,9 @@ export default function DashboardPage() {
             />
             <span className="text-xs font-medium text-gray-500">Force re-analysis</span>
           </label>
-          <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
-            <button
-              onClick={() => setDetectionMode("heuristic_first")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors ${
-                detectionMode === "heuristic_first"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
-              }`}
-              title="Run heuristic detectors first, fall back to LLM if nothing found"
-            >
-              Heuristic
-            </button>
-            <button
-              onClick={() => setDetectionMode("llm_only")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
-                detectionMode === "llm_only"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
-              }`}
-              title="Skip heuristics, analyze with LLM directly"
-            >
-              LLM
-            </button>
-            <button
-              onClick={() => setDetectionMode("vision_pipeline")}
-              className={`px-3 py-2 text-xs font-semibold transition-colors border-l border-bugster-dark ${
-                detectionMode === "vision_pipeline"
-                  ? "bg-bugster-dark text-white"
-                  : "bg-white text-bugster-dark hover:bg-gray-50"
-              }`}
-              title="Detect signals, capture screenshots, verify with vision LLM"
-            >
-              Vision
-            </button>
-          </div>
+          <span className="px-3 py-2 text-xs font-semibold text-gray-500 bg-gray-100 rounded border border-gray-200" title="Unified pipeline: heuristic signals + LLM verification with screenshots">
+            Unified Pipeline
+          </span>
           <div className="inline-flex rounded border border-bugster-dark overflow-hidden">
             <button
               onClick={() => setAnalysisMode("latest")}
