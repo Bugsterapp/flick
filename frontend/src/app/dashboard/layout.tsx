@@ -129,7 +129,7 @@ export default function DashboardLayout({
     { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText },
     { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3 },
   ];
-  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory");
+  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
 
   return (
     <div className="min-h-screen bg-vanilla-200 flex flex-col md:flex-row overflow-hidden text-dark-900">
@@ -178,7 +178,7 @@ export default function DashboardLayout({
                   </button>
                 ))}
                 <Link
-                  href="/dashboard/settings?tab=project"
+                  href="/dashboard/new"
                   onClick={() => setShowProjectMenu(false)}
                   className="flex items-center gap-2 w-full px-3 py-2 text-[13px] text-sky-500 hover:bg-vanilla-100 border-t border-dark-900/5 font-medium transition-colors duration-100"
                 >
@@ -280,7 +280,7 @@ export default function DashboardLayout({
                 Create a project and connect your PostHog account to get started.
               </p>
               <Link
-                href="/dashboard/settings?tab=project"
+                href="/dashboard/new"
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-white text-sm font-medium rounded-lg hover:bg-sky-600 transition-colors duration-150"
               >
                 <Plus className="h-4 w-4" /> Create project
