@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 body {
-  @apply bg-vanilla-200 text-dark-900 antialiased;
+  @apply bg-[#FAFAFA] text-dark-900 antialiased;
 }
 
 ::selection {

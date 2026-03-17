@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { auditLogs as auditLogsApi, analysis as analysisApi } from "@/lib/api";
 import {
@@ -127,10 +127,11 @@ export default function AuditLogsPage() {
   if (runFilter) params.run_id = runFilter;
   if (sessionIdFilter) params.session_id = sessionIdFilter;
 
-  const { data: logs = [], isLoading } = useQuery({
+  const { data: logs = [], isLoading, isFetching } = useQuery({
     queryKey: ["audit-logs", project?.id, params],
     queryFn: () => auditLogsApi.list(project.id, params),
     enabled: !!project?.id,
+    placeholderData: keepPreviousData,
   });
 
   const { data: stats } = useQuery({
@@ -251,9 +252,33 @@ export default function AuditLogsPage() {
 
       {/* Table */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-20 text-dark-600">
-          <Loader2 className="h-6 w-6 animate-spin mr-3 text-sky-500" />
-          <span className="font-sans font-medium text-sm">Loading audit logs...</span>
+        <div className="bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden">
+          <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100">
+            <div className="h-4 w-20 bg-gray-200 rounded animate-pulse" />
+            <div className="h-4 w-12 bg-gray-200 rounded animate-pulse" />
+            <div className="h-4 w-10 bg-gray-200 rounded animate-pulse justify-self-end" />
+            <div className="h-4 w-12 bg-gray-200 rounded animate-pulse" />
+            <div className="h-4 w-16 bg-gray-200 rounded animate-pulse" />
+            <div className="h-4 w-16 bg-gray-200 rounded animate-pulse" />
+            <div className="h-4 w-10 bg-gray-200 rounded animate-pulse justify-self-end" />
+            <div className="h-4 w-24 bg-gray-200 rounded animate-pulse" />
+            <div />
+          </div>
+          <div className="divide-y divide-dark-900/10">
+            {[...Array(5)].map((_, i) => (
+              <div key={i} className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 items-center">
+                <div className="h-4 w-28 bg-gray-100 rounded animate-pulse" />
+                <div className="h-5 w-16 bg-gray-100 rounded-full animate-pulse" />
+                <div className="h-4 w-6 bg-gray-100 rounded animate-pulse justify-self-end" />
+                <div className="h-5 w-20 bg-gray-100 rounded animate-pulse" />
+                <div className="h-4 w-20 bg-gray-100 rounded animate-pulse" />
+                <div className="h-4 w-20 bg-gray-100 rounded animate-pulse" />
+                <div className="h-4 w-10 bg-gray-100 rounded animate-pulse justify-self-end" />
+                <div className="h-4 w-32 bg-gray-100 rounded animate-pulse" />
+                <div className="w-8 h-8 rounded-lg bg-gray-100 animate-pulse justify-self-end" />
+              </div>
+            ))}
+          </div>
         </div>
       ) : logs.length === 0 ? (
         <div className="text-center py-20 bg-white border-[1.5px] border-dark-900/10 rounded-[20px] shadow-sm">
@@ -266,7 +291,7 @@ export default function AuditLogsPage() {
           </p>
         </div>
       ) : (
-        <div className="bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden">
+        <div className={`bg-white border-[1px] border-dark-900/10 rounded-[20px] shadow-sm overflow-hidden transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
           {/* Table Header */}
           <div className="grid grid-cols-[160px_90px_70px_90px_120px_120px_80px_1fr_40px] gap-3 px-6 py-4 border-b border-dark-900/10 bg-vanilla-100">
             <div className="text-xs font-mono font-bold text-dark-600 uppercase tracking-wider">

@@ -91,7 +91,7 @@ function Section({
     <div className="border border-dark-900/10 rounded-[12px] overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-3 py-2.5 bg-vanilla-100 hover:bg-vanilla-200 text-sm transition-colors"
+        className="w-full flex items-center justify-between px-3 py-2.5 bg-[#FAFAFA] hover:bg-gray-100 text-sm transition-colors"
       >
         <div className="flex items-center gap-2 text-dark-900">
           {icon}
@@ -169,7 +169,7 @@ function EvidenceSection({
             <Globe className="h-3 w-3" />
             <span className="font-medium">URL</span>
           </div>
-          <p className="bg-vanilla-100 text-gray-800 p-2 rounded-lg break-all font-mono">
+          <p className="bg-[#FAFAFA] text-gray-800 p-2 rounded-lg break-all font-mono border border-dark-900/5">
             {evidence.url}
           </p>
         </div>
@@ -187,7 +187,7 @@ function EvidenceSection({
               {chain.map((item, idx) => (
                 <div
                   key={idx}
-                  className="bg-vanilla-100 rounded-lg p-2 flex items-start justify-between gap-3"
+                  className="bg-[#FAFAFA] border border-dark-900/5 rounded-lg p-2 flex items-start justify-between gap-3"
                 >
                   <div className="flex items-start gap-2 min-w-0">
                     <span className="text-dark-600/50 font-mono shrink-0 mt-0.5">
@@ -206,7 +206,7 @@ function EvidenceSection({
           )}
 
           {scalarFields.length > 0 && (
-            <div className="bg-vanilla-100 rounded-lg p-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
+            <div className="bg-[#FAFAFA] border border-dark-900/5 rounded-lg p-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
               {scalarFields.map(([key, val]) => (
                 <div key={key} className="flex justify-between items-center py-0.5">
                   <span className="text-dark-600/70">
@@ -325,7 +325,7 @@ export function TechnicalDetails({
         >
           <div className="grid grid-cols-2 gap-3">
             {Object.entries(details.performance as Record<string, unknown>).map(([key, val]) => (
-              <div key={key} className="text-sm font-sans flex flex-col gap-0.5 p-2 bg-vanilla-100 rounded-[8px]">
+              <div key={key} className="text-sm font-sans flex flex-col gap-0.5 p-2 bg-[#FAFAFA] border border-dark-900/5 rounded-[8px]">
                 <span className="text-dark-600 text-xs">{key}</span>{" "}
                 <span className="font-bold text-dark-900">{String(val)}</span>
               </div>
