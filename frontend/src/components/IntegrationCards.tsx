@@ -293,7 +293,7 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
 
-  const { data: integrations, isLoading } = useQuery({
+  const { data: integrations, isLoading, isError } = useQuery({
     queryKey: ["integrations", projectId],
     queryFn: () => intApi.list(projectId),
     enabled: !!projectId,
@@ -434,7 +434,7 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
     );
   }
 
-  if (justConnected && (isLoading || !integrations)) {
+  if (justConnected && !isError && (isLoading || !integrations)) {
     return (
       <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
         <div className="flex items-center justify-between">
