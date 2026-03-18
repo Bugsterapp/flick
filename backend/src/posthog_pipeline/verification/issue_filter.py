@@ -1,0 +1,141 @@
+import json
+import logging
+from typing import Any
+
+from app.services.llm_client import traced, current_span
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = """\
+You are an expert QA Engineer and UX/UI Specialist analyzing bugs found in a single user session replay.
+You will be provided with a list of potential issues detected during the session.
+
+Your task is to review all the issues and select MAXIMUM ONE (1) issue that is the most critical and has the highest confidence of being a real, actionable bug.
+EXCEPTION: In extremely rare cases where there are TWO distinctly different, hyper-critical issues that absolutely must both be reported, you may select TWO (2). 
+Never select more than 2 issues under any circumstances. If no issues are truly critical or have high confidence, you may select zero (0) issues.
+
+Prioritization rules:
+1. UI/UX issues with clear evidence (e.g. from screenshots or clear DOM state) that severely impact the user experience are top priority.
+2. Critical errors (e.g., application crashes, unhandled exceptions breaking the flow, blank screens, major layout breakages) are high priority.
+3. Ignore minor visual glitches, non-user-facing console warnings, or low-confidence heuristic guesses if there is a more critical issue available.
+4. If multiple issues represent the same root cause (e.g., a failing network request causing a UI error), pick the one that best describes the user impact.
+
+Return your response strictly as a JSON object with a single key "selected_indices" containing an array of integers representing the zero-based indices of the issues you have selected from the input list.
+
+Example Output:
+```json
+{
+  "selected_indices": [2]
+}
+```
+"""
+
+@traced
+async def filter_top_session_issues(issues: list[dict], llm_client: Any) -> list[dict]:
+    """
+    Review a list of issues found in a session and filter down to the most critical 1-2 issues.
+    """
+    if not issues:
+        return []
+    
+    if len(issues) == 1:
+        return issues
+        
+    current_span().log(
+        metadata={
+            "input_issue_count": len(issues)
+        },
+        tags=["issue-filter"]
+    )
+
+    # Format the issues for the prompt, stripping heavy payloads to save context window
+    prompt_issues = []
+    for i, issue in enumerate(issues):
+        tech_details = issue.get("technical_details", {})
+        # Create a simplified version of the issue for the LLM
+        simplified_issue = {
+            "index": i,
+            "type": issue.get("type", "unknown"),
+            "severity": issue.get("severity", "unknown"),
+            "title": issue.get("title", ""),
+            "description": issue.get("description", ""),
+            "affected_element": issue.get("affected_element", ""),
+            "source": issue.get("source", "")
+        }
+        
+        # Include evidence but strip full dom snapshots if present
+        if "evidence" in tech_details:
+            evidence = dict(tech_details["evidence"])
+            if "dom_snapshot" in evidence:
+                evidence["dom_snapshot"] = "[OMITTED FOR BREVITY]"
+            simplified_issue["evidence_summary"] = evidence
+            
+        prompt_issues.append(simplified_issue)
+        
+    prompt = f"""
+Please review the following {len(issues)} issues detected in this session replay.
+Select the indices of the most critical issue(s) according to the system prompt instructions.
+
+Issues:
+{json.dumps(prompt_issues, indent=2)}
+
+Remember to return ONLY valid JSON with the format: {{"selected_indices": [idx1, ...]}}
+"""
+
+    try:
+        response_text = await llm_client.generate(prompt=prompt, system=SYSTEM_PROMPT)
+        
+        # Clean up response (handle markdown code block markers if present)
+        clean_text = response_text.strip()
+        if clean_text.startswith("```json"):
+            clean_text = clean_text[7:]
+        if clean_text.startswith("```"):
+            clean_text = clean_text[3:]
+        if clean_text.endswith("```"):
+            clean_text = clean_text[:-3]
+            
+        parsed_response = json.loads(clean_text)
+        selected_indices = parsed_response.get("selected_indices", [])
+        
+        if not isinstance(selected_indices, list):
+            logger.warning("LLM returned non-list for selected_indices: %s", selected_indices)
+            # Fallback: just return the highest severity issue
+            return _fallback_filter(issues)
+            
+        # Ensure indices are integers and within bounds
+        valid_indices = [
+            int(idx) for idx in selected_indices 
+            if isinstance(idx, (int, str)) and str(idx).isdigit() and 0 <= int(idx) < len(issues)
+        ]
+        
+        # Enforce max 2 limit just in case
+        valid_indices = valid_indices[:2]
+        
+        logger.info("Issue filter reduced %d issues to %d. Selected indices: %s", 
+                   len(issues), len(valid_indices), valid_indices)
+                   
+        if not valid_indices:
+            return []
+            
+        return [issues[i] for i in valid_indices]
+        
+    except Exception as e:
+        logger.exception("Failed to filter top session issues via LLM, falling back to basic heuristic filter")
+        return _fallback_filter(issues)
+
+def _fallback_filter(issues: list[dict]) -> list[dict]:
+    """Fallback filter that simply picks the highest severity issue if LLM fails."""
+    if not issues:
+        return []
+        
+    severity_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+    
+    # Sort descending by severity
+    sorted_issues = sorted(
+        issues, 
+        key=lambda i: severity_rank.get(i.get("severity", "low").lower(), 0), 
+        reverse=True
+    )
+    
+    # Return just the top 1
+    return [sorted_issues[0]]
