@@ -22,7 +22,7 @@ resource "google_cloud_run_v2_service" "backend" {
       resources {
         limits = {
           cpu    = "2"
-          memory = "2Gi"
+          memory = "4Gi"
         }
         cpu_idle          = true
         startup_cpu_boost = true
