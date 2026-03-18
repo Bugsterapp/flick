@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueGroupCard } from "@/components/IssueGroupCard";
 import { FilterChip } from "@/components/FilterChip";
+import { DashboardPageSimplified } from "./DashboardPageSimplified";
 import {
   AlertTriangle,
   Play,
@@ -51,6 +53,14 @@ function phaseLabel(phase?: string): string {
 }
 
 export default function DashboardPage() {
+  const { isAdmin } = useDashboardAuth();
+  if (!isAdmin) {
+    return <DashboardPageSimplified />;
+  }
+  return <DashboardPageAdmin />;
+}
+
+function DashboardPageAdmin() {
   const project = useProject();
   const queryClient = useQueryClient();
   const [severityFilter, setSeverityFilter] = useState("");

@@ -3,12 +3,14 @@
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { issueGroups as groupsApi, issues as issuesApi, integrations as intApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
 import { TechnicalDetails } from "@/components/TechnicalDetails";
 import { formatDate, formatDuration, formatReplayTimestamp } from "@/lib/utils";
+import { IssueDetailSimplifiedInner } from "../IssueDetailSimplified";
 import {
   ArrowLeft,
   ExternalLink,
@@ -34,11 +36,29 @@ import {
   MessageSquare,
   X,
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 
 type Tab = "overview" | "journey" | "technical" | "occurrences";
 
 export default function IssueGroupDetailPage() {
+  const { isAdmin } = useDashboardAuth();
+  if (!isAdmin) {
+    return (
+      <Suspense
+        fallback={
+          <div className="h-screen flex items-center justify-center bg-vanilla-100">
+            <Loader2 className="h-8 w-8 animate-spin text-dark-600/30" />
+          </div>
+        }
+      >
+        <IssueDetailSimplifiedInner />
+      </Suspense>
+    );
+  }
+  return <IssueDetailAdmin />;
+}
+
+function IssueDetailAdmin() {
   const { id } = useParams();
   const router = useRouter();
   const project = useProject();

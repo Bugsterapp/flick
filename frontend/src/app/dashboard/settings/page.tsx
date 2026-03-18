@@ -1,16 +1,19 @@
 "use client";
 
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projects as projectsApi, integrations as intApi } from "@/lib/api";
 import { useState, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Loader2,
   CheckCircle2,
   ExternalLink,
   Trash2,
   AlertTriangle,
+  Blocks,
 } from "lucide-react";
 
 function PostHogIntegrationOAuth({ project }: { project: any }) {
@@ -603,6 +606,7 @@ function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
 }
 
 export default function SettingsPage() {
+  const { isAdmin } = useDashboardAuth();
   const project = useProject();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -717,14 +721,33 @@ export default function SettingsPage() {
         </div>
       </section>
 
-      <section>
-        <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Integrations</h2>
-        <div className="space-y-4">
-          <PostHogIntegrationOAuth project={project} />
-          <LinearIntegrationOAuth projectId={project.id} />
-          <SlackIntegrationOAuth projectId={project.id} />
-        </div>
-      </section>
+      {isAdmin && (
+        <section>
+          <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Integrations</h2>
+          <div className="space-y-4">
+            <PostHogIntegrationOAuth project={project} />
+            <LinearIntegrationOAuth projectId={project.id} />
+            <SlackIntegrationOAuth projectId={project.id} />
+          </div>
+        </section>
+      )}
+
+      {!isAdmin && (
+        <section>
+          <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
+            <p className="text-sm text-dark-600 mb-4">
+              Manage PostHog, Linear, and Slack in the Integrations page.
+            </p>
+            <Link
+              href="/dashboard/integrations"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-black transition-colors"
+            >
+              <Blocks className="h-4 w-4" />
+              Open Integrations
+            </Link>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
