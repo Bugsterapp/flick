@@ -75,7 +75,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         ip = (
-            request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
             or (request.client.host if request.client else "unknown")
         )
         now = time.monotonic()
