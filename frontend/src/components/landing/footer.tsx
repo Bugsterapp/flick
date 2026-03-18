@@ -26,7 +26,7 @@ export function Footer() {
                 <a href="#how-it-works" className="hover:font-medium transition-all">How it works</a>
                 <a href="#features" className="hover:font-medium transition-all">Features</a>
                 <a href="#pricing" className="hover:font-medium transition-all">Pricing</a>
-                <a href="https://docs.bugster.dev" target="_blank" className="hover:font-medium transition-all">Docs</a>
+                <span className="invisible pointer-events-none select-none" aria-hidden="true">Docs</span>
               </div>
             </div>
 
@@ -35,7 +35,6 @@ export function Footer() {
               <div className="font-bold font-sans text-dark-900 mb-2">Community</div>
               <div className="flex flex-col gap-4">
                 <a href="mailto:facundo@bugster.dev" className="hover:font-medium transition-all">Contact Us</a>
-                <a href="https://newsletter.bugster.dev" target="_blank" className="hover:font-medium transition-all">Newsletter</a>
               </div>
             </div>
 
