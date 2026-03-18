@@ -618,6 +618,15 @@ export default function SettingsPage() {
     },
   });
 
+  const toggleReview = useMutation({
+    mutationFn: (enabled: boolean) =>
+      projectsApi.update(project?.id, { review_required: enabled }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      window.dispatchEvent(new Event("projects:changed"));
+    },
+  });
+
   if (!project) {
     return (
       <div className="max-w-[1400px] mx-auto py-10 px-6 md:px-10 w-full">
@@ -636,6 +645,33 @@ export default function SettingsPage() {
 
       <section>
         <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">General</h2>
+        <div className="space-y-4">
+        <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="font-semibold text-dark-900 text-sm">Review Mode</h3>
+              <p className="text-xs text-dark-600 mt-0.5 max-w-md">
+                When enabled, detected issues go through a review queue before becoming visible. You can approve or reject each issue individually.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={!!project.review_required}
+              onClick={() => toggleReview.mutate(!project.review_required)}
+              disabled={toggleReview.isPending}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors disabled:opacity-50 ${
+                project.review_required ? "bg-sky-500" : "bg-vanilla-200"
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 mt-[2px] ml-[2px] rounded-full bg-white shadow-sm ring-1 ring-dark-900/5 transition-transform ${
+                  project.review_required ? "translate-x-[18px]" : "translate-x-0"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
         <div className="bg-white border border-red-200 rounded-2xl p-6 shadow-sm">
           <div className="flex items-center justify-between">
             <div>
@@ -677,6 +713,7 @@ export default function SettingsPage() {
               </div>
             )}
           </div>
+        </div>
         </div>
       </section>
 
