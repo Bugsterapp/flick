@@ -4,19 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { isAuthenticated, signOut } from "@/lib/auth";
-import { projects as projectsApi, pendingIssues as pendingApi } from "@/lib/api";
+import { projects as projectsApi } from "@/lib/api";
 import {
-  BarChart3,
-  Brain,
-  ClipboardCheck,
+  FileText,
   LayoutDashboard,
-  ScrollText,
   Settings,
+  Blocks,
   LogOut,
   ChevronDown,
   Plus,
+  Users,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { motion } from "framer-motion";
@@ -125,32 +123,54 @@ export default function DashboardLayout({
     router.push("/auth/login");
   }
 
-  const reviewEnabled = currentProject?.review_required === true;
-
-  const { data: pendingStats } = useQuery({
-    queryKey: ["pending-issues-stats", currentProject?.id],
-    queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled,
-    refetchInterval: 30_000,
-  });
-  const pendingCount = pendingStats?.pending ?? 0;
-
   const mainNav = [
-    { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-    ...(reviewEnabled
-      ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
-      : []),
-    { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
-    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
-    { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+    { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
+    { href: "/dashboard/context", label: "Context", icon: FileText },
   ];
-  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
+  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/context") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
 
   useEffect(() => {
     if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {
       router.push("/dashboard/new");
     }
   }, [ready, loading, projectList.length, canRenderWithoutProject, router]);
+
+  useEffect(() => {
+    let pendingG = false;
+    let gTimeout: ReturnType<typeof setTimeout>;
+
+    function isTyping() {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === "input" || tag === "textarea" || tag === "select" || (el as HTMLElement).isContentEditable;
+    }
+
+    function handleKeyDown(e: KeyboardEvent) {
+      if (isTyping()) return;
+
+      if (e.key === "g" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        pendingG = true;
+        clearTimeout(gTimeout);
+        gTimeout = setTimeout(() => { pendingG = false; }, 500);
+        return;
+      }
+
+      if (pendingG) {
+        pendingG = false;
+        clearTimeout(gTimeout);
+        if (e.key === "i") { e.preventDefault(); router.push("/dashboard"); return; }
+        if (e.key === "c") { e.preventDefault(); router.push("/dashboard/context"); return; }
+        if (e.key === "s") { e.preventDefault(); router.push("/dashboard/settings"); return; }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      clearTimeout(gTimeout);
+    };
+  }, [router]);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] flex flex-col md:flex-row overflow-hidden text-dark-900">
@@ -216,10 +236,7 @@ export default function DashboardLayout({
           {mainNav.map((item) => {
             const active = pathname === item.href
               || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
-              || (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review"))
-              || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
-              || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"))
-              || (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory"));
+              || (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context"));
             return (
               <Link
                 key={item.href}
@@ -232,18 +249,33 @@ export default function DashboardLayout({
               >
                 <item.icon className={`w-4 h-4 ${active ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={active ? 2 : 1.5} />
                 {item.label}
-                {item.badge > 0 && (
-                  <span className="ml-auto inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
-                    {item.badge}
-                  </span>
-                )}
               </Link>
             );
           })}
         </nav>
 
         {/* Bottom */}
-        <div className="px-3 pb-2">
+        <div className="px-3 pb-2 space-y-0.5">
+          <button
+            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out text-dark-600 hover:text-dark-900 hover:bg-dark-900/5 text-left"
+            onClick={() => {
+              alert("Team member invitations coming soon! For now, ping Facundo to add them manually.");
+            }}
+          >
+            <Users className="w-4 h-4 text-dark-600/70" strokeWidth={1.5} />
+            Invite team
+          </button>
+          <Link
+            href="/dashboard/integrations"
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
+              pathname === "/dashboard/integrations"
+                ? "bg-dark-900/5 text-dark-900"
+                : "text-dark-600 hover:text-dark-900 hover:bg-dark-900/5"
+            }`}
+          >
+            <Blocks className={`w-4 h-4 ${pathname === "/dashboard/integrations" ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={pathname === "/dashboard/integrations" ? 2 : 1.5} />
+            Integrations
+          </Link>
           <Link
             href="/dashboard/settings"
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
