@@ -73,6 +73,10 @@ resource "google_cloud_run_v2_service" "backend" {
         name  = "SAVE_DEBUG_FRAMES"
         value = "false"
       }
+      env {
+        name  = "SLACK_AUTO_NOTIFY_ENABLED"
+        value = "false"
+      }
 
       # OAuth redirect URIs derived from frontend URL
       env {
