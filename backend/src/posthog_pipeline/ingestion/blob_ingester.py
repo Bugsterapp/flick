@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import base64
+import copy
 import gzip
 import logging
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import orjson
@@ -19,6 +21,19 @@ from src.posthog_pipeline.ingestion.snapshot_parity import (
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 logger = logging.getLogger(__name__)
+
+_RRWEB_TYPE_FULL_SNAPSHOT = 2
+_RRWEB_TYPE_INCREMENTAL = 3
+
+_RRWEB_INCREMENTAL_SOURCE_MUTATION = 0
+_RRWEB_INCREMENTAL_SOURCE_STYLESHEET_RULE = 8
+_MUTATION_CHUNK_SIZE = 5000
+
+
+@dataclass(slots=True)
+class BlobIngestionResult:
+    events: list[ParsedBlobEvent]
+    diagnostics: SnapshotParityDiagnostics
 
 
 @dataclass(slots=True)
@@ -57,7 +72,16 @@ async def ingest_session_blobs(
             decompress=False,
             source="blob_v2",
         )
-        all_events.extend(parse_blob_payload(blob_payload))
+        all_events.extend(
+            _split_batch_events_by_source(
+                parse_blob_payload(
+                    blob_payload,
+                    source_type="blob_v2",
+                    blob_key=f"{start_key}..{end_key}",
+                ),
+                batch_sources=batch,
+            )
+        )
 
     # Other source types are loaded one key at a time.
     for source_type, source_list in by_source_type.items():
@@ -73,10 +97,15 @@ async def ingest_session_blobs(
                 blob_key=source.blob_key,
                 decompress=False,
             )
-            all_events.extend(parse_blob_payload(blob_payload))
+            all_events.extend(
+                parse_blob_payload(
+                    blob_payload,
+                    source_type=source_type,
+                    blob_key=source.blob_key,
+                )
+            )
 
-    sorted_events = sorted(all_events, key=_blob_event_timestamp)
-    parity = process_snapshots_for_replay(sorted_events)
+    parity = process_snapshots_for_replay(all_events)
     logger.info(
         "Blob parity diagnostics: windows=%d, events=%d, full=%d, meta=%d, "
         "synthetic_meta=%d, dropped_duplicates=%d, replayable=%s",
@@ -91,7 +120,12 @@ async def ingest_session_blobs(
     return BlobIngestionResult(events=parity.events, diagnostics=parity.diagnostics)
 
 
-def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
+def parse_blob_payload(
+    blob_payload: bytes,
+    *,
+    source_type: str | None = None,
+    blob_key: str | None = None,
+) -> list[ParsedBlobEvent]:
     data = _decompress_blob(blob_payload)
 
     parsed: list[ParsedBlobEvent] = []
@@ -111,24 +145,64 @@ def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
             window_id, rrweb_event = parsed_json
             if not isinstance(window_id, str) or not isinstance(rrweb_event, dict):
                 continue
-            rrweb_event = _decompress_event_data(rrweb_event)
-            parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
-            
+            normalized_events = _normalize_rrweb_event(rrweb_event)
+            for event in normalized_events:
+                parsed.append(
+                    ParsedBlobEvent(
+                        window_id=window_id,
+                        rrweb_event=event,
+                        source_type=source_type,
+                        blob_key=blob_key,
+                    )
+                )
+
         # Format B: {"windowId": "...", "data": [{event1}, {event2}]}
         elif isinstance(parsed_json, dict):
+            if "type" in parsed_json and "timestamp" in parsed_json:
+                window_id = parsed_json.get("windowId") or parsed_json.get("window_id")
+                if not isinstance(window_id, str):
+                    continue
+                normalized_events = _normalize_rrweb_event(parsed_json)
+                for event in normalized_events:
+                    parsed.append(
+                        ParsedBlobEvent(
+                            window_id=window_id,
+                            rrweb_event=event,
+                            source_type=source_type,
+                            blob_key=blob_key,
+                        )
+                    )
+                continue
+
             window_id = parsed_json.get("windowId") or parsed_json.get("window_id")
             if not isinstance(window_id, str):
                 continue
-                
+
             events_data = parsed_json.get("data")
             if isinstance(events_data, list):
                 for rrweb_event in events_data:
                     if isinstance(rrweb_event, dict):
-                        rrweb_event = _decompress_event_data(rrweb_event)
-                        parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=rrweb_event))
+                        normalized_events = _normalize_rrweb_event(rrweb_event)
+                        for event in normalized_events:
+                            parsed.append(
+                                ParsedBlobEvent(
+                                    window_id=window_id,
+                                    rrweb_event=event,
+                                    source_type=source_type,
+                                    blob_key=blob_key,
+                                )
+                            )
             elif isinstance(events_data, dict):
-                events_data = _decompress_event_data(events_data)
-                parsed.append(ParsedBlobEvent(window_id=window_id, rrweb_event=events_data))
+                normalized_events = _normalize_rrweb_event(events_data)
+                for event in normalized_events:
+                    parsed.append(
+                        ParsedBlobEvent(
+                            window_id=window_id,
+                            rrweb_event=event,
+                            source_type=source_type,
+                            blob_key=blob_key,
+                        )
+                    )
 
     return parsed
 
@@ -222,6 +296,99 @@ def _decompress_event_data(event: dict) -> dict:
             len(data), event.get("type"),
         )
     return event
+
+
+def _normalize_rrweb_event(event: dict) -> list[dict]:
+    current_event = copy.deepcopy(event)
+    current_event = _decompress_partial_compressed_event(current_event)
+    current_event = _decompress_event_data(current_event)
+    return _chunk_mutation_snapshot(current_event)
+
+
+def _decompress_partial_compressed_event(event: dict) -> dict:
+    cv = event.get("cv")
+    if cv is None:
+        return event
+    if cv != "2024-10":
+        return event
+
+    event_type = event.get("type")
+    data = event.get("data")
+    if event_type == _RRWEB_TYPE_FULL_SNAPSHOT and isinstance(data, str):
+        decoded = _try_unzip_compressed_string(data)
+        if decoded is not None:
+            event["data"] = decoded
+        return event
+
+    if event_type != _RRWEB_TYPE_INCREMENTAL or not isinstance(data, dict):
+        return event
+
+    source = data.get("source")
+    if source == _RRWEB_INCREMENTAL_SOURCE_STYLESHEET_RULE:
+        adds = _try_unzip_compressed_string(data.get("adds"))
+        removes = _try_unzip_compressed_string(data.get("removes"))
+        if adds is not None:
+            data["adds"] = adds
+        if removes is not None:
+            data["removes"] = removes
+        return event
+
+    if source == _RRWEB_INCREMENTAL_SOURCE_MUTATION and "texts" in data:
+        for field in ("adds", "removes", "texts", "attributes"):
+            decoded = _try_unzip_compressed_string(data.get(field))
+            if decoded is not None:
+                data[field] = decoded
+        return event
+
+    return event
+
+
+def _try_unzip_compressed_string(value: Any) -> Any | None:
+    if not isinstance(value, str):
+        return None
+    return _try_decode_compressed_string(value)
+
+
+def _chunk_mutation_snapshot(snapshot: dict) -> list[dict]:
+    if snapshot.get("type") != _RRWEB_TYPE_INCREMENTAL:
+        return [snapshot]
+
+    data = snapshot.get("data")
+    if not isinstance(data, dict):
+        return [snapshot]
+    if data.get("source") != _RRWEB_INCREMENTAL_SOURCE_MUTATION:
+        return [snapshot]
+
+    adds = data.get("adds")
+    if not isinstance(adds, list) or len(adds) <= _MUTATION_CHUNK_SIZE:
+        return [snapshot]
+
+    removes = data.get("removes")
+    texts = data.get("texts")
+    attributes = data.get("attributes")
+    total_adds = len(adds)
+    chunks: list[dict] = []
+    chunk_count = (total_adds + _MUTATION_CHUNK_SIZE - 1) // _MUTATION_CHUNK_SIZE
+
+    for i in range(chunk_count):
+        start_idx = i * _MUTATION_CHUNK_SIZE
+        end_idx = min((i + 1) * _MUTATION_CHUNK_SIZE, total_adds)
+        is_first_chunk = i == 0
+        is_last_chunk = i == chunk_count - 1
+
+        chunk_snapshot = copy.deepcopy(snapshot)
+        chunk_data = chunk_snapshot.get("data")
+        if not isinstance(chunk_data, dict):
+            continue
+        chunk_data["adds"] = adds[start_idx:end_idx]
+        chunk_data["removes"] = removes if is_first_chunk else []
+        chunk_data["texts"] = texts if is_last_chunk else []
+        chunk_data["attributes"] = attributes if is_last_chunk else []
+        if "delay" in snapshot:
+            chunk_snapshot["delay"] = snapshot.get("delay") or 0
+        chunks.append(chunk_snapshot)
+
+    return chunks or [snapshot]
 
 
 def _try_decode_compressed_string(data_str: str) -> Any:
@@ -331,6 +498,68 @@ def _decode_length_prefixed_snappy(blob_payload: bytes) -> bytes | None:
         blocks.append(decompressed)
 
     return b"\n".join(blocks)
+
+
+def _split_batch_events_by_source(
+    events: list[ParsedBlobEvent],
+    *,
+    batch_sources: list[BlobSource],
+) -> list[ParsedBlobEvent]:
+    """Mirror PostHog's source-splitting for ranged blob_v2 fetches.
+
+    PostHog fetches a range and then assigns each parsed snapshot back to a
+    specific source using source end timestamps. We do the same so downstream
+    processing preserves per-source ordering semantics.
+    """
+    if not events or not batch_sources:
+        return events
+    if len(batch_sources) == 1:
+        only = batch_sources[0]
+        return [
+            parsed.model_copy(update={"source_type": only.source, "blob_key": only.blob_key})
+            for parsed in events
+        ]
+
+    source_entries = []
+    for src in batch_sources:
+        end_ms = _parse_iso_ts_ms(src.end_timestamp) if src.end_timestamp else None
+        source_entries.append((src, end_ms))
+    source_entries.sort(
+        key=lambda item: (
+            item[1] if item[1] is not None else 2**63 - 1,
+            _coerce_blob_key(item[0].blob_key),
+        )
+    )
+
+    split_events: list[ParsedBlobEvent] = []
+    src_idx = 0
+    for parsed in events:
+        ts = parsed.rrweb_event.get("timestamp")
+        event_ts = ts if isinstance(ts, int) else None
+        while src_idx < len(source_entries) - 1:
+            current_end = source_entries[src_idx][1]
+            if current_end is None or event_ts is None or event_ts <= current_end:
+                break
+            src_idx += 1
+        src = source_entries[src_idx][0]
+        split_events.append(
+            parsed.model_copy(update={"source_type": src.source, "blob_key": src.blob_key})
+        )
+    return split_events
+
+
+def _parse_iso_ts_ms(raw: str) -> int | None:
+    value = raw.strip()
+    if not value:
+        return None
+    # Example: 2025-05-18T03:59:47.122000Z
+    if value.endswith("Z"):
+        value = value[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return int(dt.timestamp() * 1000)
 
 
 def _blob_event_timestamp(event: ParsedBlobEvent) -> int:

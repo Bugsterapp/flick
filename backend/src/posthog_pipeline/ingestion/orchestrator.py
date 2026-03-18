@@ -8,9 +8,11 @@ from typing import Any
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 from src.posthog_pipeline.ingestion.blob_ingester import (
+    BlobIngestionResult,
     blob_events_to_analyzer_events,
     ingest_session_blobs,
 )
+from src.posthog_pipeline.ingestion.snapshot_parity import SnapshotParityDiagnostics
 from src.posthog_pipeline.ingestion.events_fetcher import fetch_session_events
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
@@ -23,6 +25,7 @@ class SessionIngestionResult:
     blob_events_count: int
     blob_events: list[ParsedBlobEvent]
     analyzer_events: list[dict[str, Any]]
+    parity_diagnostics: SnapshotParityDiagnostics | None = None
     ingestion_failed: bool = False
 
 
@@ -44,8 +47,16 @@ async def ingest_session_for_analysis(
             exc_info=blob_result,
         )
         blob_events = []
+        parity_diagnostics = None
     else:
-        blob_events = blob_result
+        blob_ingestion = blob_result
+        if isinstance(blob_ingestion, BlobIngestionResult):
+            blob_events = blob_ingestion.events
+            parity_diagnostics = blob_ingestion.diagnostics
+        else:
+            # Backward compatibility for older return shape.
+            blob_events = blob_ingestion  # type: ignore[assignment]
+            parity_diagnostics = None
 
     if query_failed:
         logger.warning(
@@ -69,5 +80,6 @@ async def ingest_session_for_analysis(
         blob_events_count=len(blob_events),
         blob_events=blob_events,
         analyzer_events=analyzer_events,
+        parity_diagnostics=parity_diagnostics,
         ingestion_failed=blob_failed or query_failed,
     )

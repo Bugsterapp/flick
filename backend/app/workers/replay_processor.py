@@ -858,6 +858,29 @@ async def _process_single_recording(
             recording=recording,
         )
         events = ingestion_result.analyzer_events
+        parity = ingestion_result.parity_diagnostics
+        parity_capture_enabled = bool(ingestion_result.blob_events)
+        if parity is not None:
+            logger.info(
+                "Session %s parity diagnostics: windows=%d, events=%d, full=%d, meta=%d, "
+                "synthetic_meta=%d, dropped_duplicates=%d, replayable=%s",
+                session_id,
+                parity.total_windows,
+                parity.total_events,
+                parity.total_full_snapshots,
+                parity.total_meta,
+                parity.synthetic_meta_added,
+                parity.duplicate_events_dropped,
+                parity.is_replayable,
+            )
+            parity_capture_enabled = parity.is_replayable
+
+        if not parity_capture_enabled:
+            logger.warning(
+                "Session %s: parity diagnostics indicate non-replayable snapshot stream; "
+                "frame capture will be skipped",
+                session_id,
+            )
 
         if not events and not ingestion_result.blob_events:
             elapsed = int((time.monotonic() - t_start) * 1000)
@@ -978,9 +1001,12 @@ async def _process_single_recording(
                 current_session_total=session_total,
             )
             try:
-                cluster_frames = await capture_cluster_frames(
-                    ingestion_result.blob_events, clusters,
-                )
+                if parity_capture_enabled:
+                    cluster_frames = await capture_cluster_frames(
+                        ingestion_result.blob_events, clusters,
+                    )
+                else:
+                    cluster_frames = {}
             except Exception:
                 logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
                 cluster_frames = {}
@@ -1024,10 +1050,13 @@ async def _process_single_recording(
                 current_session_total=session_total,
             )
             try:
-                frames = await capture_navigation_frames(
-                    ingestion_result.blob_events,
-                    streams.navigation,
-                )
+                if parity_capture_enabled:
+                    frames = await capture_navigation_frames(
+                        ingestion_result.blob_events,
+                        streams.navigation,
+                    )
+                else:
+                    frames = []
             except Exception:
                 logger.exception("Session %s: nav frame capture failed", session_id)
                 frames = []
