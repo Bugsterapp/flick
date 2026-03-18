@@ -30,11 +30,10 @@ _MINIMAL_HTML = """\
 <html><head>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { background: #fff; overflow: hidden; }
-  #player { width: 100vw; height: 100vh; position: relative; }
-  #player iframe { width: 100% !important; height: 100% !important; }
+  body { background: #fff; }
+  #player { position: relative; display: inline-block; }
   .replayer-wrapper { transform-origin: top left; }
-  iframe { border: none; }
+  iframe { border: none; display: block; }
 </style>
 </head><body><div id="player"></div></body></html>
 """
@@ -146,7 +145,13 @@ async def capture_frames(
     frames: list[CapturedFrame] = []
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        browser = await pw.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-web-security",
+                "--disable-features=IsolateOrigins,site-per-process",
+            ],
+        )
         try:
             page = await browser.new_page(viewport={"width": viewport[0], "height": viewport[1]})
 
@@ -285,7 +290,13 @@ async def capture_cluster_frames(
     )
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        browser = await pw.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-web-security",
+                "--disable-features=IsolateOrigins,site-per-process",
+            ],
+        )
         try:
             page = await browser.new_page(
                 viewport={"width": viewport[0], "height": viewport[1]},
@@ -479,43 +490,6 @@ def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> s
     return None
 
 
-def _trim_events_to_timestamp(
-    events: list[dict], target_ts: int,
-) -> list[dict]:
-    """Return the minimal set of events needed to render the DOM at *target_ts*.
-
-    Strategy:
-    - nearest Meta (type=4) at or before the chosen FullSnapshot
-    - latest FullSnapshot (type=2) at or before target_ts
-    - all IncrementalSnapshot (type=3) from FullSnapshot through target_ts
-    """
-    last_fs_idx: int | None = None
-    for i, ev in enumerate(events):
-        if ev.get("type") == _RRWEB_TYPE_FULL_SNAPSHOT and _event_ts(ev) <= target_ts:
-            last_fs_idx = i
-
-    if last_fs_idx is None:
-        return []
-
-    meta_idx: int | None = None
-    for i in range(last_fs_idx, -1, -1):
-        if events[i].get("type") == _RRWEB_TYPE_META:
-            meta_idx = i
-            break
-
-    if meta_idx is None:
-        return []
-
-    trimmed: list[dict] = [events[meta_idx], events[last_fs_idx]]
-    for ev in events[last_fs_idx + 1:]:
-        if _event_ts(ev) > target_ts:
-            break
-        if ev.get("type") == _RRWEB_TYPE_INCREMENTAL:
-            trimmed.append(ev)
-
-    return trimmed
-
-
 async def _render_at_timestamp(
     page: Any,
     events_by_window: dict[str, list[dict]],
@@ -534,7 +508,7 @@ async def _render_at_timestamp(
         return None
 
     source_events = events_by_window.get(window_id) or []
-    trimmed_events = _trim_events_to_timestamp(source_events, target_ts)
+    trimmed_events = [ev for ev in source_events if _event_ts(ev) <= target_ts]
     if len(trimmed_events) < 2:
         logger.warning(
             "Invalid rrweb chain for ts=%d in window=%s (events=%d)",
@@ -543,37 +517,37 @@ async def _render_at_timestamp(
         return None
 
     trimmed_json = json.dumps(trimmed_events, separators=(",", ":"))
-    if len(trimmed_json) > _MAX_EVENTS_INLINE_BYTES:
+    if len(trimmed_json) > 50 * 1024 * 1024:
         logger.warning(
             "Trimmed event payload too large for ts=%d in window=%s (%d bytes)",
             target_ts, window_id, len(trimmed_json),
         )
         return None
 
-    replay_span_ms = max(
-        0,
-        _event_ts(trimmed_events[-1], target_ts) - _event_ts(trimmed_events[0], target_ts),
-    )
-    replay_timeout_ms = min(60_000, max(5_000, int(replay_span_ms / 4) + 5_000))
-
     offset = max(0, target_ts - first_ts)
 
     try:
         ok = await page.evaluate("""(args) => {
-            const { eventsJson } = args;
-            const trimmed = JSON.parse(eventsJson);
-            if (trimmed.length < 2) return 'too_few_events';
+            const { eventsJson, targetTs } = args;
+            const events = JSON.parse(eventsJson);
+            if (events.length < 2) return 'too_few_events';
 
-            window.__replayDone = false;
-            const replayer = new rrweb.Replayer(trimmed, {
+            const firstTs = events[0].timestamp;
+            const relativeTime = Math.max(0, targetTs - firstTs);
+
+            const replayer = new rrweb.Replayer(events, {
                 root: document.getElementById('player'),
-                skipInactive: true,
-                speed: 16,
+                triggerFocus: false,
+                insertStyleRules: [
+                    ".ph-no-capture { mask-image: paint(mask-empty); }"
+                ],
+                UNSAFE_replayCanvas: true,
+                mouseTail: false
             });
-            replayer.on('finish', () => { window.__replayDone = true; });
-            replayer.play();
+            
+            replayer.pause(relativeTime);
             return 'ok';
-        }""", {"eventsJson": trimmed_json})
+        }""", {"eventsJson": trimmed_json, "targetTs": target_ts})
     except Exception:
         logger.exception("Failed to create Replayer for ts=%d window=%s", target_ts, window_id)
         return None
@@ -585,38 +559,32 @@ async def _render_at_timestamp(
         )
         return None
 
-    try:
-        await page.wait_for_function(
-            "window.__replayDone === true",
-            timeout=replay_timeout_ms,
-        )
-    except Exception:
-        logger.warning(
-            "Replay did not finish within timeout for ts=%d window=%s (offset=%dms)",
-            target_ts, window_id, offset,
-        )
-        return None
-
     await page.wait_for_timeout(_PAUSE_SETTLE_MS)
 
-    await page.evaluate("""() => {
-        const iframe = document.querySelector('#player iframe');
-        if (iframe) {
-            iframe.style.width = '100vw';
-            iframe.style.height = '100vh';
-            iframe.style.position = 'fixed';
-            iframe.style.top = '0';
-            iframe.style.left = '0';
-            iframe.style.zIndex = '9999';
-        }
-    }""")
-    await page.wait_for_timeout(200)
+    try:
+        dimensions = await page.evaluate("""() => {
+            const el = document.querySelector('.replayer-wrapper');
+            if (el) {
+                const rect = el.getBoundingClientRect();
+                return {
+                    width: Math.max(Math.ceil(rect.width), el.offsetWidth, 100),
+                    height: Math.max(Math.ceil(rect.height), el.offsetHeight, 100)
+                };
+            }
+            return null;
+        }""")
+        if dimensions:
+            await page.set_viewport_size({"width": dimensions["width"], "height": dimensions["height"]})
+            # Let the browser layout settle after resize
+            await page.wait_for_timeout(200)
+    except Exception as e:
+        logger.warning("Failed to dynamically resize viewport: %s", e)
 
     try:
-        iframe_el = await page.query_selector("#player iframe")
-        if iframe_el:
-            return await iframe_el.screenshot(type="png")
-        return await page.screenshot(type="png")
+        # We can just screenshot the page itself now since it's perfectly sized
+        # but taking screenshot of iframe element is also fine if we want to ignore external padding.
+        # However taking screenshot of the page avoids clipping if the iframe is placed weirdly.
+        return await page.screenshot(type="png", full_page=True)
     except Exception:
         logger.exception("Failed to screenshot at ts=%d (offset=%d)", target_ts, offset)
         return None
@@ -679,7 +647,13 @@ async def capture_navigation_frames(
     frames: list[CapturedFrame] = []
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
+        browser = await pw.chromium.launch(
+            headless=True,
+            args=[
+                "--disable-web-security",
+                "--disable-features=IsolateOrigins,site-per-process",
+            ],
+        )
         try:
             page = await browser.new_page(
                 viewport={"width": viewport[0], "height": viewport[1]},
