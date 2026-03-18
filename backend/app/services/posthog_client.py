@@ -1,4 +1,5 @@
 import httpx
+import sentry_sdk
 from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
@@ -53,7 +54,8 @@ class PostHogClient:
         """
         try:
             return await self.list_recordings(limit=limit, date_from=date_from)
-        except httpx.HTTPError:
+        except httpx.HTTPError as e:
+            sentry_sdk.capture_exception(e)
             return []
 
     async def get_recording(self, session_id: str) -> dict:
