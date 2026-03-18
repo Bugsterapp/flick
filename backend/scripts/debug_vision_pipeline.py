@@ -42,7 +42,6 @@ from src.posthog_pipeline.detection.models import Finding
 # Original detectors
 from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
 from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
-from src.posthog_pipeline.detection.scroll_position import detect_scroll_issues
 from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issues
 from src.posthog_pipeline.detection.payload_bloat import detect_payload_bloat
 from src.posthog_pipeline.detection.waterfall_delay import detect_waterfall_delays
@@ -294,9 +293,6 @@ def checkpoint_detection(
     ))
     all_findings.extend(checkpoint_detector(
         "data_transformation", detect_data_transformation, streams.dom_snapshots
-    ))
-    all_findings.extend(checkpoint_detector(
-        "scroll_position", detect_scroll_issues, streams.interactions, streams.navigation
     ))
     all_findings.extend(checkpoint_detector(
         "redirect_routing", detect_redirect_issues, streams.navigation
