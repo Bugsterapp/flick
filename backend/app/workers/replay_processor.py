@@ -645,6 +645,9 @@ async def _send_slack_notifications(
     project_id, sessions_processed: int, all_issues: list, db
 ) -> None:
     """Send Slack notifications if auto_notify is enabled."""
+    if not app_settings.SLACK_AUTO_NOTIFY_ENABLED:
+        return
+
     result = await db.execute(
         select(Integration)
         .where(Integration.project_id == project_id)
