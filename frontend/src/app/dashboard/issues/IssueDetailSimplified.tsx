@@ -348,32 +348,12 @@ export function IssueDetailSimplifiedInner() {
           </div>
           <div className="w-px h-4 bg-dark-900/10" />
           <button
-            onClick={() => {
-              if (!isLinearConfigured) {
-                setToast({ message: "Connect Linear in Settings to create tickets" });
-                setTimeout(() => {
-                  setToast(null);
-                  router.push("/dashboard/settings");
-                }, 2000);
-                return;
-              }
-              if (!isSentToLinear) sendLinear.mutate();
-            }}
-            disabled={sendLinear.isPending || isSentToLinear}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors disabled:opacity-50 ${
-              isSentToLinear
-                ? "bg-green-50 border-green-200 text-green-700"
-                : "border-dark-900 bg-dark-900 text-white hover:bg-dark-900/90"
-            }`}
+            disabled
+            title="Linear integration coming soon"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600/40 cursor-not-allowed opacity-50"
           >
-            {sendLinear.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : isSentToLinear ? (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-            {isSentToLinear ? "Ticket Created" : "Create Ticket"}
+            <Send className="h-3.5 w-3.5" />
+            Create Ticket
           </button>
           {isSlackConfigured && (
             <button

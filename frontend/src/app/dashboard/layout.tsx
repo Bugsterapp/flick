@@ -172,6 +172,7 @@ export default function DashboardLayout({
     : [
         { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
         { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
+        { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
       ];
   const adminPaths = ["/dashboard/review", "/dashboard/memory", "/dashboard/audit-logs", "/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
@@ -289,19 +290,6 @@ export default function DashboardLayout({
 
         {/* Bottom */}
         <div className="px-3 pb-2 space-y-0.5">
-          {!isAdmin && (
-            <Link
-              href="/dashboard/integrations"
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
-                pathname === "/dashboard/integrations"
-                  ? "bg-dark-900/5 text-dark-900"
-                  : "text-dark-600 hover:text-dark-900 hover:bg-dark-900/5"
-              }`}
-            >
-              <Blocks className={`w-4 h-4 ${pathname === "/dashboard/integrations" ? "text-dark-900" : "text-dark-600/70"}`} strokeWidth={pathname === "/dashboard/integrations" ? 2 : 1.5} />
-              Integrations
-            </Link>
-          )}
           <Link
             href="/dashboard/settings"
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${

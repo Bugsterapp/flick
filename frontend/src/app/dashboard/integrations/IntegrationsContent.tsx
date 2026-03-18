@@ -4,7 +4,7 @@ import {
   PostHogIntegrationOAuth,
   LinearIntegrationOAuth,
   SlackIntegrationOAuth,
-} from "../settings/page";
+} from "@/components/IntegrationCards";
 
 export function IntegrationsContent({ project }: { project: { id: string; name: string } }) {
   return (
