@@ -29,7 +29,9 @@ import {
   ChevronRight,
   Timer,
   MessageSquareWarning,
-  ChevronDown,
+  MoreHorizontal,
+  Send,
+  MessageSquare,
   X,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
@@ -52,7 +54,9 @@ export default function IssueGroupDetailPage() {
   const [showFeedbackMenu, setShowFeedbackMenu] = useState(false);
   const [feedbackNoteInput, setFeedbackNoteInput] = useState("");
   const [pendingFeedback, setPendingFeedback] = useState<string | null>(null);
-  const feedbackRef = useRef<HTMLDivElement>(null);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [feedbackSubOpen, setFeedbackSubOpen] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const { data: group, isLoading } = useQuery({
     queryKey: ["issue-group", project?.id, id],
@@ -126,8 +130,9 @@ export default function IssueGroupDetailPage() {
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (feedbackRef.current && !feedbackRef.current.contains(e.target as Node)) {
-        setShowFeedbackMenu(false);
+      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
+        setShowActionsMenu(false);
+        setFeedbackSubOpen(false);
         setPendingFeedback(null);
       }
     }
@@ -353,62 +358,87 @@ export default function IssueGroupDetailPage() {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-4">
-          {/* Integrations Group */}
-          <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
+          {/* Kebab menu */}
+          <div className="relative" ref={actionsRef}>
             <button
-              onClick={() => sendLinear.mutate()}
-              disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
-              title={group.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
-              className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
+              onClick={() => { setShowActionsMenu(!showActionsMenu); setFeedbackSubOpen(false); setPendingFeedback(null); setFeedbackNoteInput(""); }}
+              className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
             >
-              {sendLinear.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <img src="/linear-icon.png" alt="Linear" className="h-4 w-4" />
-              )}
-            </button>
-            <button
-              onClick={() => sendSlack.mutate()}
-              disabled={sendSlack.isPending || !isSlackConfigured}
-              title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
-              className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
-            >
-              {sendSlack.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="h-4 w-4" />
-              )}
-            </button>
-          </div>
-
-          <div className="w-px h-6 bg-dark-900/10" />
-
-          {/* Feedback Group */}
-          <div className="relative" ref={feedbackRef}>
-            <button
-              onClick={() => { setShowFeedbackMenu(!showFeedbackMenu); setPendingFeedback(null); setFeedbackNoteInput(""); }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-sm font-medium border rounded-md transition-colors shadow-sm ${
-                group.feedback === "false_positive"
-                  ? "bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100"
-                  : group.feedback === "not_relevant"
-                  ? "bg-gray-100 border-dark-900/10 text-dark-600 hover:bg-gray-200"
-                  : "bg-white border-dark-900/10 text-dark-600 hover:text-dark-900 hover:bg-gray-100"
-              }`}
-            >
-              <MessageSquareWarning className="h-4 w-4" />
-              {group.feedback === "false_positive"
-                ? "False Positive"
-                : group.feedback === "not_relevant"
-                ? "Not Relevant"
-                : "Feedback"}
-              <ChevronDown className="h-3 w-3" />
+              <MoreHorizontal className="h-5 w-5" />
             </button>
 
-            {showFeedbackMenu && (
-              <div className="absolute right-0 top-full mt-1 w-72 bg-white border border-dark-900/10 rounded-xl shadow-lg z-50">
-                {!pendingFeedback ? (
+            {showActionsMenu && (
+              <div className="absolute right-0 top-full mt-1 w-64 bg-white border border-dark-900/10 rounded-xl shadow-lg z-50">
+                {!feedbackSubOpen ? (
                   <div className="py-1">
+                    {/* Send to Linear */}
+                    <button
+                      onClick={() => { sendLinear.mutate(); setShowActionsMenu(false); }}
+                      disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
+                      className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors flex items-center gap-3 disabled:opacity-40"
+                    >
+                      {sendLinear.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-dark-600" />
+                      ) : (
+                        <img src="/linear-icon.png" alt="Linear" className="h-4 w-4" />
+                      )}
+                      {group.linear_issue_id ? "Sent to Linear" : "Send to Linear"}
+                      {group.linear_issue_id && <CheckCircle2 className="h-3.5 w-3.5 text-green-500 ml-auto" />}
+                    </button>
+
+                    {/* Send to Slack */}
+                    <button
+                      onClick={() => { sendSlack.mutate(); setShowActionsMenu(false); }}
+                      disabled={sendSlack.isPending || !isSlackConfigured}
+                      className="w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors flex items-center gap-3 disabled:opacity-40"
+                    >
+                      {sendSlack.isPending ? (
+                        <Loader2 className="h-4 w-4 animate-spin text-dark-600" />
+                      ) : (
+                        <MessageSquare className="h-4 w-4 text-dark-600" />
+                      )}
+                      Send to Slack
+                    </button>
+
+                    <div className="border-t border-dark-900/5 my-1" />
+
+                    {/* Feedback */}
+                    <button
+                      onClick={() => setFeedbackSubOpen(true)}
+                      className={`w-full text-left px-4 py-2.5 text-sm hover:bg-gray-50 transition-colors flex items-center gap-3 ${group.feedback ? "font-medium" : ""}`}
+                    >
+                      <MessageSquareWarning className="h-4 w-4 text-dark-600" />
+                      {group.feedback === "false_positive"
+                        ? "False Positive"
+                        : group.feedback === "not_relevant"
+                        ? "Not Relevant"
+                        : "Feedback"}
+                      {group.feedback && (
+                        <span className={`ml-auto w-2 h-2 rounded-full ${group.feedback === "false_positive" ? "bg-orange-400" : "bg-gray-400"}`} />
+                      )}
+                    </button>
+
+                    <div className="border-t border-dark-900/5 my-1" />
+
+                    {/* Delete */}
+                    <button
+                      onClick={() => { setShowActionsMenu(false); setShowDeleteConfirm(true); }}
+                      className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-3"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Delete Issue
+                    </button>
+                  </div>
+                ) : !pendingFeedback ? (
+                  <div className="py-1">
+                    <button
+                      onClick={() => { setFeedbackSubOpen(false); }}
+                      className="w-full text-left px-4 py-2 text-xs text-dark-600/60 hover:text-dark-900 transition-colors flex items-center gap-1"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                      Back
+                    </button>
                     <button
                       onClick={() => { setPendingFeedback("false_positive"); setFeedbackNoteInput(group.feedback === "false_positive" ? (group.feedback_note || "") : ""); }}
                       className={`w-full text-left px-4 py-2.5 text-sm hover:bg-orange-50 transition-colors flex items-center gap-2 ${group.feedback === "false_positive" ? "bg-orange-50 font-medium" : ""}`}
@@ -429,7 +459,7 @@ export default function IssueGroupDetailPage() {
                       <>
                         <div className="border-t border-dark-900/5 my-1" />
                         <button
-                          onClick={() => submitFeedback("", "")}
+                          onClick={() => { submitFeedback("", ""); setShowActionsMenu(false); setFeedbackSubOpen(false); }}
                           className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
                         >
                           <X className="h-3.5 w-3.5" />
@@ -440,6 +470,13 @@ export default function IssueGroupDetailPage() {
                   </div>
                 ) : (
                   <div className="p-3">
+                    <button
+                      onClick={() => setPendingFeedback(null)}
+                      className="text-xs text-dark-600/60 hover:text-dark-900 transition-colors flex items-center gap-1 mb-2"
+                    >
+                      <ChevronLeft className="h-3 w-3" />
+                      Back
+                    </button>
                     <p className="text-xs font-medium text-dark-600/70 uppercase tracking-wider mb-2">
                       {pendingFeedback === "false_positive" ? "False Positive" : "Not Relevant"} — Add a note (optional)
                     </p>
@@ -456,10 +493,10 @@ export default function IssueGroupDetailPage() {
                         onClick={() => setPendingFeedback(null)}
                         className="px-3 py-1.5 text-xs border rounded-lg hover:bg-gray-100 transition-colors"
                       >
-                        Back
+                        Cancel
                       </button>
                       <button
-                        onClick={() => submitFeedback(pendingFeedback, feedbackNoteInput)}
+                        onClick={() => { submitFeedback(pendingFeedback, feedbackNoteInput); setShowActionsMenu(false); setFeedbackSubOpen(false); }}
                         disabled={updateGroup.isPending}
                         className="px-3 py-1.5 text-xs bg-dark-900 text-white rounded-lg hover:bg-dark-900/90 transition-colors disabled:opacity-50"
                       >
@@ -472,32 +509,15 @@ export default function IssueGroupDetailPage() {
             )}
           </div>
 
-          <div className="w-px h-6 bg-dark-900/10" />
-
-          {/* Core Actions Group */}
-          <div className="flex items-center gap-2">
+          {group.status !== "resolved" && (
             <button
-              onClick={() => setShowDeleteConfirm(true)}
-              disabled={deleteGroup.isPending}
-              title="Delete Issue Group"
-              className="p-2 bg-white text-red-500 border border-dark-900/10 rounded-md hover:bg-red-50 hover:border-red-400 disabled:opacity-50 transition-colors shadow-sm"
+              onClick={() => updateGroup.mutate({ status: "resolved" })}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold font-mono uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 rounded-[10px] hover:bg-green-100 transition-colors"
             >
-              {deleteGroup.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="h-4 w-4" />
-              )}
+              <CheckCircle2 className="h-4 w-4" />
+              Resolve
             </button>
-            {group.status !== "resolved" && (
-              <button
-                onClick={() => updateGroup.mutate({ status: "resolved" })}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold font-mono uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 rounded-[10px] hover:bg-green-100 transition-colors"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                Resolve
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
