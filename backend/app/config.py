@@ -29,6 +29,23 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
 
+    # Detectors
+    ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = True
+    ENABLE_DETECTOR_DATA_TRANSFORMATION: bool = True
+    ENABLE_DETECTOR_REDIRECT_ISSUES: bool = True
+    ENABLE_DETECTOR_PAYLOAD_BLOAT: bool = True
+    ENABLE_DETECTOR_WATERFALL_DELAYS: bool = True
+    ENABLE_DETECTOR_ASSET_ISSUES: bool = True
+    ENABLE_DETECTOR_ERROR_DOM_MUTATIONS: bool = True
+    ENABLE_DETECTOR_SKELETON_PERSISTENCE: bool = True
+    ENABLE_DETECTOR_DOM_FLICKER: bool = True
+    ENABLE_DETECTOR_SILENT_FAILURES: bool = True
+    ENABLE_DETECTOR_INACTIVITY_GAPS: bool = True
+    ENABLE_DETECTOR_FORM_STATE_CORRUPTION: bool = True
+    ENABLE_DETECTOR_ERROR_PAGE_TEXT: bool = True
+    ENABLE_DETECTOR_UNCAUGHT_EXCEPTIONS: bool = True
+    ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS: bool = True
+
     # GCP / Cloud Tasks (leave empty for local dev to use BackgroundTasks fallback)
     GCP_PROJECT_ID: str = ""
     CLOUD_TASKS_QUEUE: str = ""
