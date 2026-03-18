@@ -2,7 +2,7 @@
 
 ## How It Works
 
-The system has **16 heuristic detectors** (all rule-based, no AI) and an **optional LLM verification step** that uses screenshots. The core idea:
+The system has **15 heuristic detectors** (all rule-based, no AI) and an **optional LLM verification step** that uses screenshots. The core idea:
 
 1. Heuristic detectors always run first — they look for known bug patterns in parsed session data (DOM, network, console, navigation, etc.)
 2. The LLM is only used to **verify** findings that heuristics can't confirm with certainty, or as a **fallback** when heuristics find nothing.
@@ -36,7 +36,6 @@ Every detector uses regex, thresholds, timestamps, and structural checks — non
 | **redirect_routing** | URL loops, rapid same-URL reloads, redirect chains |
 | **payload_bloat** | Oversized API responses, request floods on page load, huge base64 images |
 | **waterfall_delay** | Sequential request chains, slow blocking requests |
-| **scroll_position** | Scroll not reset after navigation, horizontal overflow, scroll oscillation |
 | **skeleton_persistence** | Loading skeletons/spinners visible for too long |
 | **dom_flicker** | Text changing rapidly within < 1 second (race conditions) |
 | **silent_failure** | 5xx server response with no visible error in the UI |
@@ -52,7 +51,7 @@ Each finding has a `confidence_tier` that determines whether it needs visual ver
 
 | Tier | Meaning | LLM Verification | Detectors |
 |------|---------|-------------------|-----------|
-| **Tier 1** | High confidence, direct DOM evidence | **No** — auto-accepted | `error_dom_mutation`, `content_overflow`, `uncaught_exception`, `error_page_text`, `asset_loading`, `redirect_routing`, `scroll_position`, `payload_bloat` |
+| **Tier 1** | High confidence, direct DOM evidence | **No** — auto-accepted | `error_dom_mutation`, `content_overflow`, `uncaught_exception`, `error_page_text`, `asset_loading`, `redirect_routing`, `payload_bloat` |
 | **Tier 2** | Medium confidence, needs visual context | **Yes** — verified with screenshots | `dom_flicker`, `silent_failure`, `skeleton_persistence`, `waterfall_delay`, `data_transformation`, `posthog_event_signals` (rage/dead click) |
 | **Tier 3** | Low confidence, ambiguous signal | **Yes** — verified with screenshots | `form_state_corruption`, `inactivity_gap` |
 
