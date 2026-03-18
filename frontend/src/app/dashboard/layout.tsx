@@ -7,7 +7,6 @@ import { signOut } from "@/lib/auth";
 import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } from "@/lib/api";
 import {
   BarChart3,
-  Brain,
   Blocks,
   ClipboardCheck,
   FileText,
@@ -159,27 +158,25 @@ export default function DashboardLayout({
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
-  const mainNav = isAdmin
-    ? [
-        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-        ...(reviewEnabled
-          ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
-          : []),
-        { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
-        { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
-        { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
-      ]
-    : [
-        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-        { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
-        { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
-      ];
-  const adminPaths = ["/dashboard/review", "/dashboard/memory", "/dashboard/audit-logs", "/dashboard/metrics"];
+  const mainNav = [
+    { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+    { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
+    { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
+    ...(isAdmin
+      ? [
+          ...(reviewEnabled
+            ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
+            : []),
+          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
+          { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+        ]
+      : []),
+  ];
+  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
     pathname.startsWith("/dashboard/settings") ||
-    pathname.startsWith("/dashboard/memory") ||
     pathname.startsWith("/dashboard/new") ||
     pathname.startsWith("/dashboard/context") ||
     pathname.startsWith("/dashboard/integrations");
@@ -264,8 +261,8 @@ export default function DashboardLayout({
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
               (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
-              (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory")) ||
-              (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context"));
+              (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
+              (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
             return (
               <Link
                 key={item.href}
