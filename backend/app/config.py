@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "gemini"
     BRAINTRUST_API_KEY: str = ""
     ENABLE_HEURISTIC_USER_JOURNEY: bool = True
+    SAVE_DEBUG_FRAMES: bool = False
     MAX_SESSIONS_PER_ANALYSIS: int = 50
     LINEAR_OAUTH_CLIENT_ID: str = ""
     LINEAR_OAUTH_CLIENT_SECRET: str = ""
