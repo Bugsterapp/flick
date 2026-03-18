@@ -22,12 +22,12 @@ import {
 } from "lucide-react";
 
 const PAGE_SIZE = 25;
-const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "improvement"];
 const ISSUE_TYPES = [
   "rage_click",
   "dead_click",
   "error_state",
-  "slow_page",
+  "performance",
   "form_abandonment",
   "navigation_confusion",
   "broken_element",
