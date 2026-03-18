@@ -26,11 +26,17 @@ SYSTEM_PROMPT = (
     "Do NOT invent or report issues from other parts of the session.\n"
     "- Produce exactly ONE issue per analysis if the signals represent a real bug. "
     "If multiple signals relate to the same underlying problem, merge them.\n"
-    "- The replay_timestamp_ms MUST correspond to one of the signal timestamps provided.\n"
+    "- The replay_timestamp_ms MUST be the offset from session start in milliseconds, "
+    "matching the 'offset' values shown in the signal timestamps.\n"
     "- If the signals are false positives or you cannot confirm an issue from the "
     "screenshots and evidence, return {\"issues\": []}.\n"
     "- For loading_stuck, slow_page, and similar issues, ALWAYS mention the specific "
-    "duration the user was blocked (e.g. 'blocked for 5.2 seconds').\n\n"
+    "duration the user was blocked (e.g. 'blocked for 5.2 seconds').\n"
+    "- inactivity_gap signals mean the user paused between interactions. This is "
+    "normal multitasking behavior (switching tabs, reading, stepping away). "
+    "NEVER classify inactivity alone as loading_stuck, slow_page, or any other bug. "
+    "Only report an issue if the screenshots show clear evidence of a broken, stuck, "
+    "or error state in the UI during the inactivity period.\n\n"
     "## Issue types\n"
     "- rage_click: Rapid repeated clicks indicating frustration\n"
     "- dead_click: Click with no response (element not interactive)\n"
@@ -66,7 +72,7 @@ SYSTEM_PROMPT = (
     '  ]\n'
     '}\n\n'
     "replay_timestamp_ms is the millisecond offset from session start where the bug "
-    "is first visible to the user. Use the signal timestamps provided to calculate it.\n\n"
+    "is first visible to the user. Use the 'offset' values from the signal timestamps directly.\n\n"
     'If no real issues are found, return: {"issues": []}'
 )
 
@@ -102,6 +108,17 @@ def _format_signal_duration(finding: object) -> str:
     return ""
 
 
+def _offset_label(epoch_ms: int, session_start_ms: int | None) -> str:
+    """Convert an epoch-ms timestamp to a human-readable session offset."""
+    if session_start_ms is None:
+        return f"{epoch_ms}ms"
+    offset_ms = epoch_ms - session_start_ms
+    total_secs = abs(offset_ms) // 1000
+    mins, secs = divmod(total_secs, 60)
+    prefix = "-" if offset_ms < 0 else ""
+    return f"{prefix}{mins}m {secs}s (offset {offset_ms}ms)"
+
+
 def render_cluster_prompt(
     cluster: SignalCluster,
     events_timeline: str,
@@ -109,6 +126,7 @@ def render_cluster_prompt(
     network_failures: str,
     frame_timeline: str,
     session_duration: float,
+    session_start_ms: int | None = None,
 ) -> str:
     """Build the user prompt for a single signal cluster."""
     sections: list[str] = []
@@ -120,7 +138,8 @@ def render_cluster_prompt(
 
     signals_lines: list[str] = []
     for f in cluster.findings:
-        line = f"- [{f.timestamp}ms] **{f.signal}** ({f.detector}): {f.description}"
+        ts_label = _offset_label(f.timestamp, session_start_ms)
+        line = f"- [{ts_label}] **{f.signal}** ({f.detector}): {f.description}"
         if f.evidence.url:
             line += f" | URL: {f.evidence.url}"
         if f.evidence.text_content:
@@ -131,9 +150,12 @@ def render_cluster_prompt(
         line += _format_signal_duration(f)
         signals_lines.append(line)
 
+    window_start = _offset_label(cluster.min_ts, session_start_ms)
+    window_end = _offset_label(cluster.max_ts, session_start_ms)
+
     sections.append(
         f"## Signals Detected in This Window\n"
-        f"Time window: {cluster.min_ts}ms — {cluster.max_ts}ms "
+        f"Time window: {window_start} — {window_end} "
         f"({cluster.window_duration_ms}ms span)\n"
         f"Signals: {', '.join(cluster.signal_names)}\n\n"
         + "\n".join(signals_lines)
