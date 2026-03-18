@@ -120,3 +120,16 @@ def enqueue_discover_and_process(
             "detection_mode": detection_mode,
         },
     )
+
+
+def enqueue_archive_and_delete(
+    project_id: str,
+    deleted_by: str,
+) -> str | None:
+    return enqueue_task(
+        "/internal/archive-and-delete-project",
+        {
+            "project_id": project_id,
+            "deleted_by": deleted_by,
+        },
+    )
