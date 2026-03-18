@@ -1004,6 +1004,14 @@ async def _process_single_recording(
         ][:10]) or "Unknown"
 
         person_label = _person_display(recording)
+
+        first_event_props: dict = {}
+        for e in (events or []):
+            props = e.get("properties") or {}
+            if props:
+                first_event_props = props
+                break
+
         session_meta = {
             "duration": recording.recording_duration,
             "start_time": recording.start_time,
@@ -1014,6 +1022,11 @@ async def _process_single_recording(
             "console_error_count": recording.console_error_count,
             "start_url": recording.start_url,
             "activity_score": recording.activity_score,
+            "distinct_id": recording.distinct_id,
+            "$browser": first_event_props.get("$browser"),
+            "$os": first_event_props.get("$os"),
+            "$geoip_country_name": first_event_props.get("$geoip_country_name"),
+            "$geoip_city_name": first_event_props.get("$geoip_city_name"),
         }
         session_start_ms = _session_start_epoch_ms(session_meta)
 
