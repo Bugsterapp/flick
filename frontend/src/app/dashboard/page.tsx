@@ -162,12 +162,13 @@ export default function DashboardPage() {
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
 
   const startAnalysis = useMutation({
-    mutationFn: () => {
+    mutationFn: (overrideCount?: number | React.MouseEvent) => {
       if (analysisMode === "session_id") {
         const trimmed = sessionIdInput.trim();
         return analysisApi.start(project.id, undefined, forceReprocess, [trimmed], detectionMode);
       }
-      return analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode);
+      const count = typeof overrideCount === "number" ? overrideCount : sessionCount;
+      return analysisApi.start(project.id, count, forceReprocess, undefined, detectionMode);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
@@ -315,7 +316,7 @@ export default function DashboardPage() {
             Analysis
           </button>
           <button
-            onClick={() => startAnalysis.mutate()}
+            onClick={() => startAnalysis.mutate(undefined)}
             disabled={isRunning || startAnalysis.isPending || !canStart}
             className="inline-flex items-center gap-2 px-5 py-2 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 transition-colors"
           >
@@ -778,14 +779,41 @@ export default function DashboardPage() {
           </div>
         </div>
       ) : groupsList.length === 0 ? (
-        <div className="text-center py-12 bg-white border border-dark-900/10 rounded-xl shadow-sm">
-          <AlertTriangle className="h-8 w-8 text-dark-600/30 mx-auto mb-3" />
-          <h3 className="font-medium text-dark-900">No issues found</h3>
-          <p className="text-sm text-dark-600/70 mt-1">
-            {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter
-              ? "Try adjusting your filters"
-              : "Run an analysis to detect UX issues from your session replays"}
-          </p>
+        <div className="text-center py-16 px-4 bg-white border border-dark-900/10 rounded-xl shadow-sm">
+          {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter ? (
+            <>
+              <AlertTriangle className="h-8 w-8 text-dark-600/30 mx-auto mb-3" />
+              <h3 className="font-medium text-dark-900">No issues found</h3>
+              <p className="text-sm text-dark-600/70 mt-1">Try adjusting your filters</p>
+            </>
+          ) : (
+            <div className="max-w-md mx-auto">
+              <div className="w-16 h-16 bg-sky-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <Play className="h-8 w-8 text-sky-500 fill-current translate-x-0.5" />
+              </div>
+              <h3 className="text-2xl font-semibold font-sans text-dark-900 mb-2 tracking-tight">Welcome to Flick! Let's find your first bugs.</h3>
+              <p className="text-sm text-dark-600 mb-8 leading-relaxed">
+                Flick acts as an automated QA engineer. Click the button below to pull your recent PostHog session replays and analyze them for silent issues.
+              </p>
+              <button
+                onClick={() => startAnalysis.mutate(500)}
+                disabled={isRunning || startAnalysis.isPending}
+                className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-8 py-3.5 bg-sky-500 text-white text-sm font-semibold rounded-xl hover:bg-sky-600 disabled:opacity-50 transition-all duration-200 shadow-sm active:scale-[0.98]"
+              >
+                {isRunning || startAnalysis.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Starting Analysis...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 fill-current" />
+                    Analyze First 500 Sessions
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className={`bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>
