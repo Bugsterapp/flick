@@ -7,7 +7,7 @@ import re
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, func, desc, update, delete, text
+from sqlalchemy import select, func, desc, update, delete, text, or_, and_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -193,6 +193,9 @@ async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> 
     return await get_project_for_user_or_admin(db, project_id, user)
 
 
+_DISMISSED_FEEDBACK = ("false_positive", "not_relevant")
+
+
 @router.get("/", response_model=IssueGroupListResponse)
 async def list_issue_groups(
     project_id: str,
@@ -202,6 +205,9 @@ async def list_issue_groups(
     source: Optional[str] = Query(None),
     feedback: Optional[str] = Query(None),
     affected_user: Optional[str] = Query(None, alias="affected_user"),
+    view: Optional[str] = Query(None),
+    sort_by: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
     limit: int = Query(50, le=200),
     offset: int = Query(0),
     user: AuthUser = Depends(get_current_user),
@@ -211,6 +217,24 @@ async def list_issue_groups(
     pid = uuid.UUID(project_id)
 
     base = select(IssueGroup).where(IssueGroup.project_id == pid)
+
+    # High-level view filter (open / resolved)
+    if view == "open":
+        base = base.where(
+            IssueGroup.status != "resolved",
+            or_(
+                IssueGroup.feedback.is_(None),
+                IssueGroup.feedback.notin_(_DISMISSED_FEEDBACK),
+            ),
+        )
+    elif view == "resolved":
+        base = base.where(
+            or_(
+                IssueGroup.status == "resolved",
+                IssueGroup.feedback.in_(_DISMISSED_FEEDBACK),
+            )
+        )
+
     if severity:
         base = base.where(IssueGroup.severity == severity)
     if type:
@@ -226,10 +250,40 @@ async def list_issue_groups(
     if affected_user:
         base = base.where(IssueGroup.affected_users.contains([affected_user]))
 
+    # Text search with ILIKE; falls back to pg_trgm similarity
+    if search:
+        search_term = search.strip()
+        ilike_pattern = f"%{search_term}%"
+        ilike_filter = or_(
+            IssueGroup.title.ilike(ilike_pattern),
+            IssueGroup.description.ilike(ilike_pattern),
+        )
+
+        ilike_count = await db.scalar(
+            select(func.count()).select_from(
+                base.where(ilike_filter).subquery()
+            )
+        ) or 0
+
+        if ilike_count > 0:
+            base = base.where(ilike_filter)
+        else:
+            similarity_expr = func.similarity(IssueGroup.title, search_term)
+            base = base.where(similarity_expr > 0.15)
+
     count_query = select(func.count()).select_from(base.subquery())
     total = await db.scalar(count_query) or 0
 
-    query = base.order_by(desc(IssueGroup.last_seen)).limit(limit).offset(offset)
+    # Sorting
+    if sort_by == "users":
+        users_len = func.jsonb_array_length(
+            func.coalesce(IssueGroup.affected_users, text("'[]'::jsonb"))
+        )
+        query = base.order_by(desc(users_len), desc(IssueGroup.last_seen))
+    else:
+        query = base.order_by(desc(IssueGroup.last_seen))
+
+    query = query.limit(limit).offset(offset)
     result = await db.execute(query)
     groups = result.scalars().all()
 
