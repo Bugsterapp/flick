@@ -10,6 +10,7 @@ from app.models.detector_metric import DetectorRunMetric
 from app.models.project_context import ProjectContext
 from app.models.feedback_rule import FeedbackRule
 from app.models.pending_issue import PendingIssue
+from app.models.deleted_project import DeletedProject
 
 __all__ = [
     "Project",
@@ -24,4 +25,5 @@ __all__ = [
     "ProjectContext",
     "FeedbackRule",
     "PendingIssue",
+    "DeletedProject",
 ]
