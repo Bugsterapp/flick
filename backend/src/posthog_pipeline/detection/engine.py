@@ -18,7 +18,6 @@ from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.detection.payload_bloat import detect_payload_bloat
 from src.posthog_pipeline.detection.posthog_event_signals import extract_posthog_event_signals
 from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issues
-from src.posthog_pipeline.detection.scroll_position import detect_scroll_issues
 from src.posthog_pipeline.detection.silent_failure import detect_silent_failures
 from src.posthog_pipeline.detection.skeleton_persistence import detect_skeleton_persistence
 from src.posthog_pipeline.detection.uncaught_exception import detect_uncaught_exceptions
@@ -55,7 +54,6 @@ def run_all_detectors(
     detectors: list[tuple] = [
         (detect_content_overflow, [streams.dom_snapshots]),
         (detect_data_transformation, [streams.dom_snapshots]),
-        (detect_scroll_issues, [streams.interactions, streams.navigation]),
         (detect_redirect_issues, [streams.navigation]),
         (detect_payload_bloat, [streams.network, streams.navigation]),
         (detect_waterfall_delays, [streams.network]),
