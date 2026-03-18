@@ -13,6 +13,7 @@ locals {
     "POSTHOG_OAUTH_CLIENT_ID",
     "POSTHOG_OAUTH_CLIENT_SECRET",
     "SENTRY_DSN",
+    "ADMIN_EMAILS",
   ]
 }
 
