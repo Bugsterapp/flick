@@ -146,8 +146,6 @@ export default function DashboardLayout({
   }
 
   async function handleLogout() {
-    localStorage.removeItem(CACHE_KEY_PROJECTS);
-    localStorage.removeItem(CACHE_KEY_SELECTED);
     queryClient.clear();
     await signOut();
     router.replace("/auth/login");
@@ -327,7 +325,7 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main content */}
-      <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready && authChecked ? 'opacity-100' : 'opacity-0'}`}>
+      <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
         {!authChecked ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
             <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
