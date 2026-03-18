@@ -109,11 +109,6 @@ function Section({
   );
 }
 
-    <div className="border border-dark-900/10 rounded-[12px] overflow-hidden">
-      <button
-        onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-3 py-2.5 bg-[#FAFAFA] hover:bg-gray-100 text-sm transition-colors"
-      >
 interface ChainItem {
   url: string;
   duration_ms: number;
