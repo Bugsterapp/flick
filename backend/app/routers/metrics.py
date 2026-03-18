@@ -13,7 +13,7 @@ from app.models.project import Project
 from app.models.issue import Issue
 from app.models.session_processing_log import SessionProcessingLog
 from app.models.detector_metric import DetectorRunMetric
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ async def get_overview_metrics(
     project_id: str,
     run_id: Optional[str] = Query(None),
     days: int = Query(30, ge=1, le=365),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -206,7 +206,7 @@ async def get_detector_metrics(
     project_id: str,
     run_id: Optional[str] = Query(None),
     days: int = Query(30, ge=1, le=365),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
