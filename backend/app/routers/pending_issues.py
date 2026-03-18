@@ -1,6 +1,9 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
@@ -112,6 +115,11 @@ async def _approve_single(
     if recording_data:
         recording = SessionRecordingMetadata(**recording_data)
         await _upsert_issue_group(db, issue, issue_dict, recording)
+    else:
+        logger.warning(
+            "PendingIssue %s approved without recording_metadata; issue group will not be created",
+            pending.id,
+        )
 
     now = datetime.now(timezone.utc)
     pending.review_status = "approved"
@@ -167,15 +175,18 @@ async def approve_all(
     project_id: str,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    batch_size: int = 100,
 ):
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
+
+    batch_size = min(max(batch_size, 1), 500)
 
     result = await db.execute(
         select(PendingIssue).where(
             PendingIssue.project_id == pid,
             PendingIssue.review_status == "pending",
-        )
+        ).limit(batch_size)
     )
     pending_list = list(result.scalars().all())
 
@@ -183,7 +194,11 @@ async def approve_all(
         await _approve_single(db, pending, user.id)
 
     await db.commit()
-    return {"ok": True, "approved_count": len(pending_list)}
+    return {
+        "ok": True,
+        "approved_count": len(pending_list),
+        "has_more": len(pending_list) == batch_size,
+    }
 
 
 @router.get("/{pending_issue_id}", response_model=PendingIssueResponse)
