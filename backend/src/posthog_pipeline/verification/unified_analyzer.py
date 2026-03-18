@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from datetime import datetime
+import re
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
@@ -19,12 +21,16 @@ from src.posthog_pipeline.verification.unified_prompt import (
     render_feedback_context,
     render_general_prompt,
 )
+from app.services.llm_client import traced, current_span
 
 logger = logging.getLogger(__name__)
 
 _CLUSTER_CONTEXT_WINDOW_MS = 30_000
 
+_CONTEXT_ONLY_SIGNALS = frozenset({"inactivity_gap"})
 
+
+@traced
 async def analyze_clusters(
     clusters: list[SignalCluster],
     cluster_frames: dict[int, list[CapturedFrame]],
@@ -35,6 +41,7 @@ async def analyze_clusters(
     *,
     product_context: str | None = None,
     feedback_rules: list[FeedbackRuleDTO] | None = None,
+    session_id: str | None = None,
 ) -> list[dict]:
     """Analyze signal clusters with the LLM and return structured issues.
 
@@ -44,9 +51,19 @@ async def analyze_clusters(
     """
     system = _build_system_prompt(product_context)
 
+    debug_dir = _prepare_debug_dir(session_id)
+
     all_issues: list[dict] = []
 
     for cluster_idx, cluster in enumerate(clusters):
+        signal_types = {f.signal for f in cluster.findings}
+        if signal_types.issubset(_CONTEXT_ONLY_SIGNALS):
+            logger.info(
+                "Skipping context-only cluster %d [%s] — no actionable signals",
+                cluster_idx, ", ".join(sorted(signal_types)),
+            )
+            continue
+
         scoped_events = _scope_events_to_cluster(
             raw_events or [], cluster, session_start_ms,
         )
@@ -58,6 +75,16 @@ async def analyze_clusters(
         frame_timeline = _build_frame_timeline(frames)
         images = _dedup_images(frames)
 
+        current_span().log(
+            metadata={
+                "cluster_index": cluster_idx,
+                "cluster_signal_count": len(cluster.findings),
+                "cluster_signals": cluster.signal_names,
+                "has_images": bool(images),
+            },
+            tags=["signal-guided"]
+        )
+
         prompt = render_cluster_prompt(
             cluster=cluster,
             events_timeline=events_timeline,
@@ -65,12 +92,16 @@ async def analyze_clusters(
             network_failures=network_failures,
             frame_timeline=frame_timeline,
             session_duration=session_duration,
+            session_start_ms=session_start_ms,
         )
 
         if feedback_rules:
             fb_context = _build_feedback_context(cluster, feedback_rules)
             if fb_context:
                 prompt = fb_context + "\n\n" + prompt
+
+        if debug_dir:
+            _save_debug_artifacts(debug_dir, cluster_idx, images, prompt, system)
 
         try:
             if images:
@@ -90,9 +121,11 @@ async def analyze_clusters(
             )
 
     all_issues = _dedup_issues(all_issues)
+    all_issues = _consolidate_issues(all_issues)
     return all_issues
 
 
+@traced
 async def analyze_general(
     frames: list[CapturedFrame],
     events_timeline: str,
@@ -110,6 +143,14 @@ async def analyze_general(
     sorted_frames = sorted(frames, key=lambda f: f.timestamp)
     frame_timeline = _build_frame_timeline(sorted_frames)
     images = _dedup_images(sorted_frames)
+
+    current_span().log(
+        metadata={
+            "frame_count": len(frames),
+            "has_images": bool(images),
+        },
+        tags=["fallback"]
+    )
 
     prompt = render_general_prompt(
         events_timeline=events_timeline,
@@ -194,7 +235,7 @@ def _format_events_timeline(
         return "No events in this time window"
 
     if session_start_ms:
-        base_ts = datetime.fromtimestamp(session_start_ms / 1000, tz=None)
+        base_ts = datetime.fromtimestamp(session_start_ms / 1000, tz=timezone.utc)
     else:
         base_ts = _parse_event_ts(capped[0].get("timestamp", ""))
 
@@ -337,6 +378,111 @@ def _dedup_issues(issues: list[dict]) -> list[dict]:
     return deduped
 
 
+def _token_similarity(text_a: str, text_b: str) -> float:
+    """Calculate Jaccard similarity between two strings based on lowercased word tokens."""
+    if not text_a and not text_b:
+        return 1.0
+    if not text_a or not text_b:
+        return 0.0
+
+    stopwords = {"the", "a", "to", "on", "in", "for", "of", "and", "or", "is", "was"}
+
+    tokens_a = set(re.findall(r'\w+', text_a.lower())) - stopwords
+    tokens_b = set(re.findall(r'\w+', text_b.lower())) - stopwords
+
+    if not tokens_a and not tokens_b:
+        return 0.0
+
+    intersection = tokens_a.intersection(tokens_b)
+    union = tokens_a.union(tokens_b)
+
+    return len(intersection) / len(union)
+
+
+def _consolidate_issues(
+    issues: list[dict],
+    max_gap_ms: int = 120_000,
+    similarity_threshold: float = 0.25,
+) -> list[dict]:
+    """Merge issues of the same type that occurred close in time with similar affected elements."""
+    if not issues:
+        return []
+
+    groups: dict[str, list[dict]] = {}
+    for issue in issues:
+        issue_type = issue.get("type", "unknown")
+        groups.setdefault(issue_type, []).append(issue)
+
+    consolidated: list[dict] = []
+
+    for issue_type, type_issues in groups.items():
+        type_issues.sort(key=lambda i: i.get("replay_timestamp_ms") or 0)
+
+        merged_group: list[dict] = []
+        for current_issue in type_issues:
+            current_ts = current_issue.get("replay_timestamp_ms") or 0
+            current_element = current_issue.get("affected_element") or ""
+
+            merged = False
+            for prev_issue in merged_group:
+                prev_ts = prev_issue.get("replay_timestamp_ms") or 0
+                prev_element = prev_issue.get("affected_element") or ""
+
+                time_gap = abs(current_ts - prev_ts)
+
+                if time_gap <= max_gap_ms:
+                    similarity = _token_similarity(current_element, prev_element)
+                    if similarity >= similarity_threshold:
+                        # Keep longest title
+                        t1, t2 = prev_issue.get("title") or "", current_issue.get("title") or ""
+                        if len(t2) > len(t1):
+                            prev_issue["title"] = t2
+
+                        # Keep longest description
+                        d1, d2 = prev_issue.get("description") or "", current_issue.get("description") or ""
+                        if len(d2) > len(d1):
+                            prev_issue["description"] = d2
+
+                        # Keep longest affected element
+                        if len(current_element) > len(prev_element):
+                            prev_issue["affected_element"] = current_element
+
+                        # Keep highest severity
+                        severities = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+                        s1 = prev_issue.get("severity", "medium")
+                        s2 = current_issue.get("severity", "medium")
+                        if severities.get(s2, 0) > severities.get(s1, 0):
+                            prev_issue["severity"] = s2
+
+                        # Combine user journeys (unique steps)
+                        uj1 = prev_issue.get("user_journey", [])
+                        uj2 = current_issue.get("user_journey", [])
+                        combined_uj = list(dict.fromkeys(uj1 + uj2))
+                        prev_issue["user_journey"] = combined_uj
+
+                        # Sum occurrences
+                        o1 = prev_issue.get("occurrences", 1)
+                        o2 = current_issue.get("occurrences", 1)
+                        prev_issue["occurrences"] = o1 + o2
+
+                        merged = True
+                        break
+
+            if not merged:
+                merged_group.append(current_issue)
+
+        consolidated.extend(merged_group)
+
+    consolidated.sort(key=lambda i: i.get("replay_timestamp_ms") or 0)
+    
+    before_len = len(issues)
+    after_len = len(consolidated)
+    if before_len != after_len:
+        logger.info("Consolidation: %d issues -> %d after merging duplicates", before_len, after_len)
+        
+    return consolidated
+
+
 # ---------------------------------------------------------------------------
 # Frame / prompt helpers
 # ---------------------------------------------------------------------------
@@ -399,14 +545,58 @@ def _build_feedback_context(
     return render_feedback_context(all_relevant)
 
 
+def _prepare_debug_dir(session_id: str | None) -> Path | None:
+    """Create (or clear) a debug directory for this session if SAVE_DEBUG_FRAMES is on."""
+    from app.config import settings
+
+    if not settings.SAVE_DEBUG_FRAMES or not session_id:
+        return None
+
+    debug_root = Path(__file__).resolve().parents[3] / "debug_frames"
+    session_dir = debug_root / session_id
+
+    if session_dir.exists():
+        import shutil
+        shutil.rmtree(session_dir)
+
+    session_dir.mkdir(parents=True, exist_ok=True)
+    logger.info("Debug frames will be saved to %s", session_dir)
+    return session_dir
+
+
+def _save_debug_artifacts(
+    debug_dir: Path,
+    cluster_idx: int,
+    images: list[bytes],
+    prompt: str,
+    system_prompt: str,
+) -> None:
+    """Write screenshots and prompt text for a cluster to disk."""
+    try:
+        for img_idx, img_bytes in enumerate(images):
+            path = debug_dir / f"cluster_{cluster_idx}_frame_{img_idx}.png"
+            path.write_bytes(img_bytes)
+
+        prompt_path = debug_dir / f"cluster_{cluster_idx}_prompt.txt"
+        prompt_path.write_text(
+            f"=== SYSTEM PROMPT ===\n{system_prompt}\n\n"
+            f"=== USER PROMPT ===\n{prompt}",
+            encoding="utf-8",
+        )
+    except Exception:
+        logger.warning("Failed to save debug artifacts for cluster %d", cluster_idx)
+
+
 def _parse_issues(response: str) -> list[dict]:
     """Extract the issues array from an LLM JSON response."""
     try:
         parsed = json.loads(response)
-        issues = parsed.get("issues", [])
-        if not isinstance(issues, list):
-            return []
-        return issues
+        if isinstance(parsed, list):
+            return parsed
+        if isinstance(parsed, dict):
+            issues = parsed.get("issues", [])
+            return issues if isinstance(issues, list) else []
+        return []
     except json.JSONDecodeError:
         logger.warning("Failed to parse LLM response as JSON: %s", response[:300])
         return []
