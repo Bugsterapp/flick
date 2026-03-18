@@ -52,8 +52,8 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Deploy to Cloud Run
-        # Public access is required: the frontend SPA calls the API directly
-        # from the browser, which cannot carry GCP IAM tokens.
+        # Public access (allUsers → roles/run.invoker) is managed by Terraform,
+        # not by this deploy. The CI/CD SA only needs roles/run.developer.
         # Security layers:
         #   1. Supabase JWT auth on all user-facing endpoints
         #   2. OIDC token verification on /internal/* endpoints
@@ -64,7 +64,6 @@ jobs:
             --project=${{ env.PROJECT_ID }} \
             --region=${{ env.REGION }} \
             --image=${{ env.REPO }}:${{ github.sha }} \
-            --allow-unauthenticated \
             --quiet
 
       - name: Verify deployment
