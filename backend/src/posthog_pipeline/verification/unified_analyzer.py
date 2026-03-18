@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 
+import sentry_sdk
+
 from src.posthog_pipeline.detection.clustering import SignalCluster
 from src.posthog_pipeline.filtering.feedback_filter import (
     FeedbackRuleDTO,
@@ -114,7 +116,8 @@ async def analyze_clusters(
             issues = _parse_issues(response)
             issues = _filter_issues_by_window(issues, cluster, session_start_ms)
             all_issues.extend(issues)
-        except Exception:
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception(
                 "Unified analysis failed for cluster %d [%s]",
                 cluster_idx, ", ".join(cluster.signal_names),
@@ -170,7 +173,8 @@ async def analyze_general(
             response = await llm_client.generate(prompt)
 
         return _parse_issues(response)
-    except Exception:
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
         logger.exception("General analysis fallback failed")
         return []
 
