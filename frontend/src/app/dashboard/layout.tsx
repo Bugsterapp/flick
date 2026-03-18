@@ -109,8 +109,8 @@ export default function DashboardLayout({
         const err = meResult.reason;
         if (err && typeof err === "object" && "status" in err && err.status === 401) {
           router.replace("/auth/login");
-          return;
         }
+        return;
       }
 
       if (meResult.status === "fulfilled") {
