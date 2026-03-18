@@ -63,6 +63,7 @@ export const projects = {
     const { data, error } = await supabase
       .from("projects")
       .select("id,name,posthog_host,posthog_project_id,review_required,created_at")
+      .is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (error) {
       mapSupabaseError(error);
@@ -98,7 +99,11 @@ export const projects = {
       body: JSON.stringify(data),
     }),
 
-  delete: (id: string) => requestBackend<any>(`/api/projects/${id}`, { method: "DELETE" }),
+  delete: (id: string, confirmName: string) =>
+    requestBackend<any>(`/api/projects/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ confirm_name: confirmName }),
+    }),
 };
 
 export const issues = {
@@ -262,6 +267,9 @@ export const issueGroups = {
     if (params?.source) qs.set("source", params.source);
     if (params?.feedback) qs.set("feedback", params.feedback);
     if (params?.user) qs.set("affected_user", params.user);
+    if (params?.view) qs.set("view", params.view);
+    if (params?.sort_by) qs.set("sort_by", params.sort_by);
+    if (params?.search) qs.set("search", params.search);
     const suffix = qs.toString() ? `?${qs}` : "";
     return requestBackend<{ data: any[]; count: number }>(
       `/api/projects/${projectId}/issue-groups/${suffix}`,
@@ -315,33 +323,11 @@ export const analysis = {
       }),
     }),
 
-  runs: async (projectId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("analysis_runs")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("started_at", { ascending: false })
-      .limit(10);
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return data || [];
-  },
+  runs: (projectId: string) =>
+    requestBackend<any[]>(`/api/projects/${projectId}/analysis/runs`),
 
-  getRun: async (projectId: string, runId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("analysis_runs")
-      .select("*")
-      .eq("project_id", projectId)
-      .eq("id", runId)
-      .single();
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return data;
-  },
+  getRun: (projectId: string, runId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/analysis/runs/${runId}`),
 };
 
 export const integrations = {
@@ -497,55 +483,20 @@ export const pendingIssues = {
 
 export const auditLogs = {
   list: async (projectId: string, params?: Record<string, string>) => {
-    const supabase = getSupabaseBrowserClient();
-    const limit = Number(params?.limit || 50);
-    const offset = Number(params?.offset || 0);
-
-    let query = supabase
-      .from("session_processing_logs")
-      .select("*")
-      .eq("project_id", projectId)
-      .order("processed_at", { ascending: false })
-      .range(offset, offset + limit - 1);
-
-    if (params?.status) {
-      query = query.eq("status", params.status);
-    }
-    if (params?.run_id) {
-      query = query.eq("run_id", params.run_id);
-    }
-    if (params?.session_id) {
-      query = query.ilike("session_id", `%${params.session_id}%`);
-    }
-
-    const { data, error } = await query;
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return data || [];
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", params.limit);
+    if (params?.offset) qs.set("offset", params.offset);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.run_id) qs.set("run_id", params.run_id);
+    if (params?.session_id) qs.set("session_id", params.session_id);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any[]>(
+      `/api/projects/${projectId}/audit-logs/${suffix}`,
+    );
   },
 
-  stats: async (projectId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("session_processing_logs")
-      .select("status")
-      .eq("project_id", projectId);
-    if (error) {
-      mapSupabaseError(error);
-    }
-
-    const counts: Record<string, number> = {
-      total: 0,
-      success: 0,
-      failed: 0,
-      skipped: 0,
-      skipped_duplicate: 0,
-    };
-    for (const log of data || []) {
-      counts.total++;
-      counts[log.status] = (counts[log.status] || 0) + 1;
-    }
-    return counts;
-  },
+  stats: (projectId: string) =>
+    requestBackend<{ total: number; success: number; failed: number; skipped: number; skipped_duplicate: number }>(
+      `/api/projects/${projectId}/audit-logs/stats`,
+    ),
 };
