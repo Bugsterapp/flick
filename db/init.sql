@@ -17,6 +17,7 @@ AS $func$
     SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
 $func$;
 
+DROP TABLE IF EXISTS deleted_projects CASCADE;
 DROP TABLE IF EXISTS integration_credentials CASCADE;
 DROP TABLE IF EXISTS project_credentials CASCADE;
 DROP TABLE IF EXISTS analysis_runs CASCADE;
@@ -34,7 +35,8 @@ CREATE TABLE projects (
     posthog_host VARCHAR(255) NOT NULL DEFAULT 'https://us.posthog.com',
     posthog_project_id VARCHAR(255) NOT NULL,
     review_required BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted_at TIMESTAMP WITH TIME ZONE
 );
 
 CREATE TABLE project_credentials (
@@ -140,7 +142,19 @@ CREATE TABLE integration_credentials (
     FOREIGN KEY(project_id, type) REFERENCES integrations(project_id, type) ON DELETE CASCADE
 );
 
+CREATE TABLE deleted_projects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    original_project_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    project_name VARCHAR(255) NOT NULL,
+    archived_data JSONB NOT NULL,
+    deleted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    deleted_by UUID REFERENCES auth.users(id) ON DELETE SET NULL
+);
+
 CREATE INDEX idx_projects_user_id ON projects(user_id);
+CREATE INDEX idx_deleted_projects_user ON deleted_projects(user_id);
+CREATE INDEX idx_deleted_projects_deleted_at ON deleted_projects(deleted_at);
 CREATE INDEX idx_issue_groups_project_id ON issue_groups(project_id);
 CREATE INDEX idx_issue_groups_project_severity ON issue_groups(project_id, severity);
 CREATE INDEX idx_issue_groups_project_last_seen ON issue_groups(project_id, last_seen DESC);
@@ -161,6 +175,12 @@ CREATE INDEX idx_pending_issues_review_status ON pending_issues(project_id, revi
 CREATE INDEX idx_pending_issues_created_at ON pending_issues(created_at DESC);
 CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX idx_integrations_project_id ON integrations(project_id);
+
+-- Search & sort indexes (migration 013)
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX idx_issue_groups_title_trgm ON issue_groups USING gin (title gin_trgm_ops);
+CREATE INDEX idx_issue_groups_project_status_feedback_last_seen ON issue_groups (project_id, status, last_seen DESC) WHERE feedback IS NULL OR feedback NOT IN ('false_positive', 'not_relevant');
+CREATE INDEX idx_issue_groups_project_users_count ON issue_groups (project_id, (jsonb_array_length(COALESCE(affected_users, '[]'::jsonb))) DESC, last_seen DESC);
 
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issue_groups ENABLE ROW LEVEL SECURITY;
