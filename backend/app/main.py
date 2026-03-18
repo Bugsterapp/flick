@@ -8,7 +8,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings as app_settings
 from app.logging_config import setup_logging, set_request_context, clear_request_context
-from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context
+from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues
 
 # ---------------------------------------------------------------------------
 # Logging — must be configured before anything else logs
@@ -90,6 +90,7 @@ app.include_router(integrations.router)
 app.include_router(metrics.router)
 app.include_router(internal.router)
 app.include_router(project_context.router)
+app.include_router(pending_issues.router)
 
 
 @app.get("/api/health")
