@@ -3,45 +3,92 @@ from __future__ import annotations
 import base64
 import gzip
 import logging
+from collections import defaultdict
+from dataclasses import dataclass
 from typing import Any
 
 import orjson
 import snappy
 
+from src.posthog_pipeline.client.types import BlobSource
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+from src.posthog_pipeline.ingestion.snapshot_parity import (
+    SnapshotParityDiagnostics,
+    process_snapshots_for_replay,
+)
 from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 
 logger = logging.getLogger(__name__)
 
 
+@dataclass(slots=True)
+class BlobIngestionResult:
+    events: list[ParsedBlobEvent]
+    diagnostics: SnapshotParityDiagnostics
+
+
 async def ingest_session_blobs(
     client: PipelinePostHogClient,
     session_id: str,
-) -> list[ParsedBlobEvent]:
+) -> BlobIngestionResult:
     sources = await client.get_snapshot_sources(session_id)
-    ordered_sources = sorted(sources.sources, key=lambda s: _coerce_blob_key(s.blob_key))
+    ordered_sources = sorted(sources.sources, key=_source_sort_key)
     if not ordered_sources:
-        return []
+        empty = process_snapshots_for_replay([])
+        return BlobIngestionResult(events=[], diagnostics=empty.diagnostics)
 
     all_events: list[ParsedBlobEvent] = []
-    
-    # The API supports fetching up to 20 blob keys at once using start_blob_key and end_blob_key
+    by_source_type: dict[str, list[BlobSource]] = defaultdict(list)
+    for source in ordered_sources:
+        by_source_type[source.source].append(source)
+
+    # blob_v2 supports ranged retrieval with start/end blob key.
     batch_size = 20
-    
-    for i in range(0, len(ordered_sources), batch_size):
-        batch = ordered_sources[i:i + batch_size]
+    if "blob_v2" in by_source_type:
+        by_source_type["blob_v2"] = sorted(by_source_type["blob_v2"], key=_source_sort_key)
+    for i in range(0, len(by_source_type.get("blob_v2", [])), batch_size):
+        batch = by_source_type["blob_v2"][i:i + batch_size]
         start_key = batch[0].blob_key
         end_key = batch[-1].blob_key
-        
         blob_payload = await client.fetch_blob_range(
             session_id=session_id,
             start_blob_key=start_key,
             end_blob_key=end_key,
-            decompress=True,
+            decompress=False,
+            source="blob_v2",
         )
         all_events.extend(parse_blob_payload(blob_payload))
 
-    return sorted(all_events, key=_blob_event_timestamp)
+    # Other source types are loaded one key at a time.
+    for source_type, source_list in by_source_type.items():
+        if source_type == "blob_v2":
+            continue
+        if source_type == "file":
+            logger.info("Skipping snapshot source type 'file' (not blob-backed)")
+            continue
+        for source in source_list:
+            blob_payload = await client.fetch_snapshot_source(
+                session_id=session_id,
+                source=source_type,
+                blob_key=source.blob_key,
+                decompress=False,
+            )
+            all_events.extend(parse_blob_payload(blob_payload))
+
+    sorted_events = sorted(all_events, key=_blob_event_timestamp)
+    parity = process_snapshots_for_replay(sorted_events)
+    logger.info(
+        "Blob parity diagnostics: windows=%d, events=%d, full=%d, meta=%d, "
+        "synthetic_meta=%d, dropped_duplicates=%d, replayable=%s",
+        parity.diagnostics.total_windows,
+        parity.diagnostics.total_events,
+        parity.diagnostics.total_full_snapshots,
+        parity.diagnostics.total_meta,
+        parity.diagnostics.synthetic_meta_added,
+        parity.diagnostics.duplicate_events_dropped,
+        parity.diagnostics.is_replayable,
+    )
+    return BlobIngestionResult(events=parity.events, diagnostics=parity.diagnostics)
 
 
 def parse_blob_payload(blob_payload: bytes) -> list[ParsedBlobEvent]:
@@ -101,13 +148,19 @@ def _decompress_blob(blob_payload: bytes) -> bytes:
     if blob_payload[0:1] in (b"[", b"{"):
         return blob_payload
 
-    # Try raw snappy first (cheaper check).
+    if _looks_like_length_prefixed_snappy(blob_payload):
+        decoded = _decode_length_prefixed_snappy(blob_payload)
+        if decoded is not None:
+            return decoded
+        logger.warning("Failed length-prefixed snappy decode; falling back to alternate paths")
+
+    # Try raw snappy.
     try:
         return snappy.decompress(blob_payload)
     except Exception:
         pass
 
-    # Try stripping 4-byte big-endian length prefix then decompressing.
+    # Fallback: sometimes payload has a single leading 4-byte prefix.
     if len(blob_payload) > 4:
         try:
             return snappy.decompress(blob_payload[4:])
@@ -228,6 +281,56 @@ def _coerce_blob_key(value: str) -> int:
         return int(value)
     except ValueError:
         return 10**9
+
+
+def _source_sort_key(source: BlobSource) -> tuple[int, int, str, str]:
+    return (
+        _source_type_rank(source.source),
+        _coerce_blob_key(source.blob_key),
+        source.start_timestamp or "",
+        source.end_timestamp or "",
+    )
+
+
+def _source_type_rank(source_type: str) -> int:
+    if source_type == "blob_v2":
+        return 0
+    if source_type == "blob_v2_lts":
+        return 1
+    return 99
+
+
+def _looks_like_length_prefixed_snappy(blob_payload: bytes) -> bool:
+    if len(blob_payload) < 8:
+        return False
+    first_len = int.from_bytes(blob_payload[0:4], byteorder="big", signed=False)
+    if first_len <= 0:
+        return False
+    return 4 + first_len <= len(blob_payload)
+
+
+def _decode_length_prefixed_snappy(blob_payload: bytes) -> bytes | None:
+    blocks: list[bytes] = []
+    offset = 0
+
+    while offset < len(blob_payload):
+        if offset + 4 > len(blob_payload):
+            return None
+        block_len = int.from_bytes(
+            blob_payload[offset: offset + 4], byteorder="big", signed=False,
+        )
+        offset += 4
+        if block_len <= 0 or offset + block_len > len(blob_payload):
+            return None
+        compressed = blob_payload[offset: offset + block_len]
+        offset += block_len
+        try:
+            decompressed = snappy.decompress(compressed)
+        except Exception:
+            return None
+        blocks.append(decompressed)
+
+    return b"\n".join(blocks)
 
 
 def _blob_event_timestamp(event: ParsedBlobEvent) -> int:
