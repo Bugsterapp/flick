@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, issues as issuesApi, integrations as intApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
-import { SourceBadge } from "@/components/SourceBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
 import { TechnicalDetails } from "@/components/TechnicalDetails";
@@ -323,13 +322,10 @@ export default function IssueGroupDetailPage() {
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="px-3 text-xs font-mono text-dark-600 whitespace-nowrap">
-                {currentGroupIndex !== -1 ? `Issue ${currentGroupIndex + 1} of ${groupsList.length}` : "Loading..."}
-              </span>
               <button
                 onClick={() => nextGroupId && router.push(`/dashboard/issues/${nextGroupId}`)}
                 disabled={!nextGroupId}
-                className="px-2 h-full hover:bg-vanilla-100 disabled:opacity-30 transition-colors text-dark-600 hover:text-dark-900 flex items-center border-l border-dark-900/10"
+                className="px-2 h-full hover:bg-vanilla-100 disabled:opacity-30 transition-colors text-dark-600 hover:text-dark-900 flex items-center"
                 title="Next Issue"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -341,7 +337,6 @@ export default function IssueGroupDetailPage() {
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
               <TypeBadge type={group.type} />
               <SeverityBadge severity={group.severity} />
-              <SourceBadge source={group.source} />
               {group.session_count > 1 && (
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[6px] border border-sky-200 bg-sky-50 text-sky-700 text-[10px] font-mono font-bold">
                   <Layers className="w-3 h-3" />
@@ -358,18 +353,38 @@ export default function IssueGroupDetailPage() {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-3">
-          {group.status !== "resolved" && (
+        <div className="flex items-center gap-4">
+          {/* Integrations Group */}
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => updateGroup.mutate({ status: "resolved" })}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold font-mono uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 rounded-[10px] hover:bg-green-100 transition-colors mr-2"
+              onClick={() => sendLinear.mutate()}
+              disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
+              title={group.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
+              className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
             >
-              <CheckCircle2 className="h-4 w-4" />
-              Resolve
+              {sendLinear.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <img src="/linear-icon.png" alt="Linear" className="h-4 w-4" />
+              )}
             </button>
-          )}
+            <button
+              onClick={() => sendSlack.mutate()}
+              disabled={sendSlack.isPending || !isSlackConfigured}
+              title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
+              className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
+            >
+              {sendSlack.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="h-4 w-4" />
+              )}
+            </button>
+          </div>
 
-          {/* Feedback dropdown */}
+          <div className="w-px h-6 bg-dark-900/10" />
+
+          {/* Feedback Group */}
           <div className="relative" ref={feedbackRef}>
             <button
               onClick={() => { setShowFeedbackMenu(!showFeedbackMenu); setPendingFeedback(null); setFeedbackNoteInput(""); }}
@@ -457,43 +472,32 @@ export default function IssueGroupDetailPage() {
             )}
           </div>
 
-          <button
-            onClick={() => sendLinear.mutate()}
-            disabled={sendLinear.isPending || !!group.linear_issue_id || !isLinearConfigured}
-            title={group.linear_issue_id ? "Sent to Linear" : isLinearConfigured ? "Post this issue to Linear" : "Configure Linear"}
-            className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
-          >
-            {sendLinear.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <img src="/linear-icon.png" alt="Linear" className="h-4 w-4" />
+          <div className="w-px h-6 bg-dark-900/10" />
+
+          {/* Core Actions Group */}
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowDeleteConfirm(true)}
+              disabled={deleteGroup.isPending}
+              title="Delete Issue Group"
+              className="p-2 bg-white text-red-500 border border-dark-900/10 rounded-md hover:bg-red-50 hover:border-red-400 disabled:opacity-50 transition-colors shadow-sm"
+            >
+              {deleteGroup.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="h-4 w-4" />
+              )}
+            </button>
+            {group.status !== "resolved" && (
+              <button
+                onClick={() => updateGroup.mutate({ status: "resolved" })}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-bold font-mono uppercase tracking-wider bg-green-50 text-green-700 border border-green-200 rounded-[10px] hover:bg-green-100 transition-colors"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Resolve
+              </button>
             )}
-          </button>
-          <button
-            onClick={() => sendSlack.mutate()}
-            disabled={sendSlack.isPending || !isSlackConfigured}
-            title={isSlackConfigured ? "Send the issue to Slack" : "Configure Slack"}
-            className="p-2 border border-dark-900/10 rounded-md hover:bg-gray-100 disabled:opacity-50 transition-colors text-dark-600 hover:text-dark-900 shadow-sm"
-          >
-            {sendSlack.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="h-4 w-4" />
-            )}
-          </button>
-          
-          <button
-            onClick={() => setShowDeleteConfirm(true)}
-            disabled={deleteGroup.isPending}
-            title="Delete Issue Group"
-            className="p-2 bg-white text-red-500 border border-dark-900/10 rounded-md hover:bg-red-50 hover:border-red-400 disabled:opacity-50 transition-colors shadow-sm ml-2"
-          >
-            {deleteGroup.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Trash2 className="h-4 w-4" />
-            )}
-          </button>
+          </div>
         </div>
       </div>
 
@@ -562,10 +566,7 @@ export default function IssueGroupDetailPage() {
         <div className="w-[450px] border-l border-dark-900/10 bg-white flex flex-col shrink-0">
           {/* Quick Switcher (only show if > 1 occurrence) */}
           {occurrences.length > 1 && (
-            <div className="flex items-center justify-between px-4 py-2 border-b border-dark-900/10 bg-[#FAFAFA]">
-              <span className="text-xs font-mono font-medium text-dark-900">
-                Occurrence {occurrences.findIndex((o: any) => o.id === selectedOccurrence?.id) + 1} of {occurrences.length}
-              </span>
+            <div className="flex items-center justify-end px-4 py-2 border-b border-dark-900/10 bg-[#FAFAFA]">
               <div className="flex items-center gap-1">
                 <button
                   onClick={() => {
@@ -574,6 +575,7 @@ export default function IssueGroupDetailPage() {
                   }}
                   disabled={!selectedOccurrence || occurrences.findIndex((o: any) => o.id === selectedOccurrence.id) === 0}
                   className="p-1 rounded-lg hover:bg-dark-900/10 disabled:opacity-30 transition-colors"
+                  title="Previous Occurrence"
                 >
                   <ChevronLeft className="w-4 h-4 text-dark-900" />
                 </button>
@@ -584,6 +586,7 @@ export default function IssueGroupDetailPage() {
                   }}
                   disabled={!selectedOccurrence || occurrences.findIndex((o: any) => o.id === selectedOccurrence.id) === occurrences.length - 1}
                   className="p-1 rounded-lg hover:bg-dark-900/10 disabled:opacity-30 transition-colors"
+                  title="Next Occurrence"
                 >
                   <ChevronRight className="w-4 h-4 text-dark-900" />
                 </button>
@@ -625,9 +628,31 @@ export default function IssueGroupDetailPage() {
                   <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2">
                     Description
                   </h3>
-                  <p className="text-sm text-gray-700 leading-relaxed font-sans">
+                  <p className="text-sm text-gray-700 leading-relaxed font-sans mb-4">
                     {group.description || "No description available"}
                   </p>
+                  
+                  {/* Bug found at... */}
+                  {selectedOccurrence && replayTimestampMs != null && (
+                    <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      <div className="flex items-center gap-2 text-sm text-amber-800 font-medium">
+                        <Timer className="h-4 w-4 text-amber-500" />
+                        Bug found at {selectedOccurrence?.technical_details?.replay_timestamp || formatReplayTimestamp(replayTimestampMs)}
+                      </div>
+                      {replayUrl && replayEmbedToken && (
+                        <button
+                          onClick={() => {
+                            setIframeLoading(true);
+                            setIframeError(false);
+                            setIframeKey((k) => k + 1);
+                          }}
+                          className="text-xs font-medium text-amber-700 hover:text-amber-900 underline underline-offset-2"
+                        >
+                          Jump to moment
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {group.affected_element && (
@@ -641,6 +666,25 @@ export default function IssueGroupDetailPage() {
                   </div>
                 )}
 
+                {group.affected_users && group.affected_users.length > 0 && (
+                  <div>
+                    <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2 flex items-center gap-1.5">
+                      <Users className="h-4 w-4" />
+                      Affected Users ({group.affected_users.length})
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {group.affected_users.map((user: string, idx: number) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center px-2 py-1 rounded-lg border border-dark-900/10 bg-[#FAFAFA] text-xs font-mono text-dark-900 truncate max-w-[180px]"
+                        >
+                          {user}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                
                 <div>
                   <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2">
                     Aggregate Stats
@@ -675,84 +719,6 @@ export default function IssueGroupDetailPage() {
                       </div>
                     </div>
                   </div>
-                </div>
-
-                {group.affected_users && group.affected_users.length > 0 && (
-                  <div>
-                    <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2 flex items-center gap-1.5">
-                      <Users className="h-4 w-4" />
-                      Affected Users ({group.affected_users.length})
-                    </h3>
-                    <div className="flex flex-wrap gap-1.5">
-                      {group.affected_users.map((user: string, idx: number) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center px-2 py-1 rounded-lg border border-dark-900/10 bg-[#FAFAFA] text-xs font-mono text-dark-900 truncate max-w-[180px]"
-                        >
-                          {user}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Session Info (from selected occurrence) */}
-                <div>
-                  <h3 className="text-xs font-mono font-semibold uppercase text-dark-900 tracking-wider mb-2">
-                    Session Info
-                  </h3>
-                  {selectedOccurrence ? (
-                    <div className="space-y-3">
-                      <div className="grid grid-cols-2 gap-4 text-sm bg-[#FAFAFA] border border-dark-900/10 rounded-lg p-4">
-                        {occMeta.duration && (
-                          <div className="flex items-center gap-2 text-dark-900 font-medium">
-                            <Clock className="h-4 w-4 text-dark-600/50" />
-                            {formatDuration(occMeta.duration)}
-                          </div>
-                        )}
-                        {occMeta.person && (
-                          <div className="flex items-center gap-2 text-dark-900 font-medium">
-                            <User className="h-4 w-4 text-dark-600/50" />
-                            <span className="truncate">{occMeta.person}</span>
-                          </div>
-                        )}
-                        {occMeta.click_count != null && (
-                          <div className="flex items-center gap-2 text-dark-600">
-                            <span className="font-mono bg-white border px-1.5 rounded-lg text-xs">{occMeta.click_count}</span>
-                            clicks
-                          </div>
-                        )}
-                        {occMeta.keypress_count != null && (
-                          <div className="flex items-center gap-2 text-dark-600">
-                            <span className="font-mono bg-white border px-1.5 rounded-lg text-xs">{occMeta.keypress_count}</span>
-                            keys
-                          </div>
-                        )}
-                      </div>
-                      {replayTimestampMs != null && (
-                        <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg p-3">
-                          <div className="flex items-center gap-2 text-sm text-amber-800 font-medium">
-                            <Timer className="h-4 w-4 text-amber-500" />
-                            Bug found at {selectedOccurrence?.technical_details?.replay_timestamp || formatReplayTimestamp(replayTimestampMs)}
-                          </div>
-                          {replayUrl && replayEmbedToken && (
-                            <button
-                              onClick={() => {
-                                setIframeLoading(true);
-                                setIframeError(false);
-                                setIframeKey((k) => k + 1);
-                              }}
-                              className="text-xs font-medium text-amber-700 hover:text-amber-900 underline underline-offset-2"
-                            >
-                              Jump to moment
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-dark-600/70">Select an occurrence to see session details.</p>
-                  )}
                 </div>
               </div>
             )}
