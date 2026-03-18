@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
+    ADMIN_EMAILS: str = ""
 
     # Detectors
     ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = True
