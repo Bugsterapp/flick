@@ -30,38 +30,39 @@ SYSTEM_PROMPT = (
     "matching the 'offset' values shown in the signal timestamps.\n"
     "- If the signals are false positives or you cannot confirm an issue from the "
     "screenshots and evidence, return {\"issues\": []}.\n"
-    "- For loading_stuck, slow_page, and similar issues, ALWAYS mention the specific "
-    "duration the user was blocked (e.g. 'blocked for 5.2 seconds').\n"
+    "- For performance issues (slow loading, blocked scripts, persistent skeletons), "
+    "ONLY report them if the user was blocked for MORE THAN 10 seconds. "
+    "ALWAYS mention the specific duration the user was blocked (e.g. 'blocked for 12.5 seconds').\n"
     "- inactivity_gap signals mean the user paused between interactions. This is "
     "normal multitasking behavior (switching tabs, reading, stepping away). "
-    "NEVER classify inactivity alone as loading_stuck, slow_page, or any other bug. "
+    "NEVER classify inactivity alone as a performance issue or any other bug. "
     "Only report an issue if the screenshots show clear evidence of a broken, stuck, "
     "or error state in the UI during the inactivity period.\n\n"
     "## Issue types\n"
     "- rage_click: Rapid repeated clicks indicating frustration\n"
     "- dead_click: Click with no response (element not interactive)\n"
     "- error_state: User encounters a JS error or failed API call visible in the UI\n"
-    "- slow_page: Page load or transition takes too long\n"
+    "- performance: Page load, transition takes too long, blocked scripts, or loading skeleton persists (ONLY if > 10s)\n"
     "- form_abandonment: User starts a form but doesn't complete it\n"
     "- navigation_confusion: User goes back/forth between pages repeatedly\n"
     "- broken_element: Element that should work but doesn't respond\n"
     "- api_failure: Network request fails and affects the user experience\n"
     "- visual_glitch: Content flickers, overlaps, overflows, or renders incorrectly\n"
     "- data_leak: Raw technical data shown to users (undefined, null, JSON, epoch timestamps)\n"
-    "- loading_stuck: Loading skeleton or spinner persists without resolving\n"
     "- silent_failure: Server error with no visible feedback to the user\n\n"
     "## Severity levels\n"
     "- critical: App crash, data loss, complete feature failure\n"
     "- high: Repeated frustration, failed form submission, blocking errors\n"
-    "- medium: Dead clicks, slow loads, confusing navigation, visual glitches\n"
-    "- low: Minor UI issues, single dead click, slight delays\n\n"
+    "- medium: Dead clicks, confusing navigation, visual glitches\n"
+    "- low: Minor UI issues, single dead click\n"
+    "- improvement: Only used for performance issues (slow loads, skeletons, blocked scripts)\n\n"
     "## Response format\n"
     "Respond ONLY with valid JSON (no markdown, no code blocks):\n"
     '{\n'
     '  "issues": [\n'
     '    {\n'
     '      "type": "<issue_type>",\n'
-    '      "severity": "critical|high|medium|low",\n'
+    '      "severity": "critical|high|medium|low|improvement",\n'
     '      "title": "Short descriptive title",\n'
     '      "description": "What happened and why it matters to the user",\n'
     '      "affected_element": "Element or page area affected",\n'
@@ -72,7 +73,9 @@ SYSTEM_PROMPT = (
     '  ]\n'
     '}\n\n'
     "replay_timestamp_ms is the millisecond offset from session start where the bug "
-    "is first visible to the user. Use the 'offset' values from the signal timestamps directly.\n\n"
+    "is first visible to the user. Use the 'offset' values from the signal timestamps directly. "
+    "If the exact timestamp is unknown, YOU MUST estimate it based on the event timeline. "
+    "Never leave replay_timestamp_ms empty or null.\n\n"
     'If no real issues are found, return: {"issues": []}'
 )
 
@@ -207,7 +210,14 @@ def render_general_prompt(
         "Analyze this session for any UX issues the user may have experienced. "
         "Look for signs of frustration, confusion, errors, broken UI, slow loading, "
         "or any other problems visible in the screenshots, timeline, or error logs. "
-        "For each real issue found, provide the full structured output."
+        "For each real issue found, provide the full structured output.\n\n"
+        "IMPORTANT RULES FOR THIS ANALYSIS:\n"
+        "- For very short sessions (under 30 seconds) with minimal user interaction, "
+        "return empty issues unless there is clear visual evidence of a critical bug.\n"
+        "- NEVER use type 'unknown'. Always pick the closest matching type from the list.\n"
+        "- NEVER return an issue without a descriptive title.\n"
+        "- A user being redirected to a login page is NORMAL behavior, not a bug.\n"
+        "- Be highly selective: only report issues you are confident represent real user-facing problems."
     )
 
     return "\n\n".join(sections)
