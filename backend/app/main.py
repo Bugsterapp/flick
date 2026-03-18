@@ -137,4 +137,20 @@ app.include_router(users.router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from app.database import async_session
+
+    db_status = "ok"
+    try:
+        async with async_session() as db:
+            await db.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "degraded"
+
+    overall = "ok" if db_status == "ok" else "degraded"
+    return {
+        "status": overall,
+        "database": db_status,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
