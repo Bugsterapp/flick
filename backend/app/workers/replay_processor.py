@@ -31,6 +31,7 @@ from app.services.analysis_progress import (
 from app.routers.integrations import get_valid_posthog_token
 from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
+from app.services.llm_client import traced, current_span
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
@@ -801,6 +802,7 @@ def _llm_issues_to_issue_dicts(
     return results
 
 
+@traced
 async def _process_single_recording(
     run_id: str,
     posthog_sharing_client: PostHogClient,
@@ -828,6 +830,18 @@ async def _process_single_recording(
     session_id = recording.id
     logger.info(f"Processing session: {session_id}")
     t_start = time.monotonic()
+
+    span = current_span()
+    span.log(
+        metadata={
+            "session_id": session_id,
+            "project_id": str(project_id),
+            "run_id": run_id,
+            "detection_mode": detection_mode,
+            "session_url": recording.start_url,
+            "session_duration_s": recording.recording_duration,
+        }
+    )
 
     try:
         # Phase 1: Ingestion
@@ -948,7 +962,7 @@ async def _process_single_recording(
 
         if all_findings:
             # --- Main path: signal-guided analysis ---
-            clusters = cluster_findings(all_findings)
+            clusters = cluster_findings(all_findings, session_start_ms=session_start_ms)
             logger.info(
                 "Session %s: %d findings clustered into %d groups",
                 session_id, len(all_findings), len(clusters),
@@ -989,6 +1003,7 @@ async def _process_single_recording(
                 llm_client=llm_client,
                 product_context=memory.product_context_text if memory else None,
                 feedback_rules=memory.feedback_rules if memory else None,
+                session_id=session_id,
             )
             if llm_issues:
                 detection_source = "unified"
