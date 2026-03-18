@@ -16,3 +16,4 @@ cachetools
 sentry-sdk[fastapi]
 playwright
 google-cloud-tasks
+google-auth
