@@ -48,27 +48,42 @@ def run_all_detectors(
     streams: SessionStreams,
     query_events: list[dict[str, Any]] | None = None,
 ) -> DetectionResult:
+    from app.config import settings
+    
     findings: list[Finding] = []
     all_stats: list[DetectorStats] = []
 
-    detectors: list[tuple] = [
-        (detect_content_overflow, [streams.dom_snapshots]),
-        (detect_data_transformation, [streams.dom_snapshots]),
-        (detect_redirect_issues, [streams.navigation]),
-        (detect_payload_bloat, [streams.network, streams.navigation]),
-        (detect_waterfall_delays, [streams.network]),
-        (detect_asset_issues, [streams.network, streams.console]),
-        (detect_error_dom_mutations, [streams.mutation_log, streams.node_registry]),
-        (detect_skeleton_persistence, [streams.mutation_log, streams.node_registry]),
-        (detect_dom_flicker, [streams.mutation_log]),
-        (detect_silent_failures, [streams.network, streams.mutation_log, streams.node_registry]),
-        (detect_inactivity_gaps, [streams.interactions]),
-        (detect_form_state_corruption, [streams.interactions, streams.navigation]),
-        (detect_error_page_text, [streams.dom_snapshots, streams.navigation]),
-        (detect_uncaught_exceptions, [streams.errors]),
-    ]
+    detectors: list[tuple] = []
+    if settings.ENABLE_DETECTOR_CONTENT_OVERFLOW:
+        detectors.append((detect_content_overflow, [streams.dom_snapshots]))
+    if settings.ENABLE_DETECTOR_DATA_TRANSFORMATION:
+        detectors.append((detect_data_transformation, [streams.dom_snapshots]))
+    if settings.ENABLE_DETECTOR_REDIRECT_ISSUES:
+        detectors.append((detect_redirect_issues, [streams.navigation]))
+    if settings.ENABLE_DETECTOR_PAYLOAD_BLOAT:
+        detectors.append((detect_payload_bloat, [streams.network, streams.navigation]))
+    if settings.ENABLE_DETECTOR_WATERFALL_DELAYS:
+        detectors.append((detect_waterfall_delays, [streams.network]))
+    if settings.ENABLE_DETECTOR_ASSET_ISSUES:
+        detectors.append((detect_asset_issues, [streams.network, streams.console]))
+    if settings.ENABLE_DETECTOR_ERROR_DOM_MUTATIONS:
+        detectors.append((detect_error_dom_mutations, [streams.mutation_log, streams.node_registry]))
+    if settings.ENABLE_DETECTOR_SKELETON_PERSISTENCE:
+        detectors.append((detect_skeleton_persistence, [streams.mutation_log, streams.node_registry]))
+    if settings.ENABLE_DETECTOR_DOM_FLICKER:
+        detectors.append((detect_dom_flicker, [streams.mutation_log]))
+    if settings.ENABLE_DETECTOR_SILENT_FAILURES:
+        detectors.append((detect_silent_failures, [streams.network, streams.mutation_log, streams.node_registry]))
+    if settings.ENABLE_DETECTOR_INACTIVITY_GAPS:
+        detectors.append((detect_inactivity_gaps, [streams.interactions]))
+    if settings.ENABLE_DETECTOR_FORM_STATE_CORRUPTION:
+        detectors.append((detect_form_state_corruption, [streams.interactions, streams.navigation]))
+    if settings.ENABLE_DETECTOR_ERROR_PAGE_TEXT:
+        detectors.append((detect_error_page_text, [streams.dom_snapshots, streams.navigation]))
+    if settings.ENABLE_DETECTOR_UNCAUGHT_EXCEPTIONS:
+        detectors.append((detect_uncaught_exceptions, [streams.errors]))
 
-    if query_events:
+    if query_events and settings.ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS:
         detectors.append(
             (extract_posthog_event_signals, [query_events]),
         )
