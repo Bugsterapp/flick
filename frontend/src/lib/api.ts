@@ -46,6 +46,10 @@ async function requestBackend<T>(path: string, options: RequestInit = {}): Promi
     throw err;
   }
 
+  if (res.status === 204) {
+    return undefined as unknown as T;
+  }
+
   return res.json();
 }
 
@@ -54,7 +58,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,created_at")
       .order("created_at", { ascending: false });
     if (error) {
       mapSupabaseError(error);
@@ -66,7 +70,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,created_at")
       .eq("id", id)
       .single();
     if (error) {
@@ -81,6 +85,12 @@ export const projects = {
     posthog_host: string;
     posthog_project_id: string;
   }) => requestBackend<any>("/api/projects/", { method: "POST", body: JSON.stringify(data) }),
+
+  update: (id: string, data: { review_required?: boolean }) =>
+    requestBackend<any>(`/api/projects/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 
   delete: (id: string) => requestBackend<any>(`/api/projects/${id}`, { method: "DELETE" }),
 };
@@ -365,7 +375,7 @@ export const analysis = {
         session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
-        detection_mode: detectionMode ?? "heuristic_first",
+        detection_mode: "unified",
       }),
     }),
 
@@ -516,6 +526,37 @@ export const metrics = {
     const suffix = qs.toString() ? `?${qs}` : "";
     return requestBackend<any>(`/api/projects/${projectId}/metrics/detectors${suffix}`);
   },
+};
+
+export const pendingIssues = {
+  list: (projectId: string, reviewStatus?: string) =>
+    requestBackend<any[]>(
+      `/api/projects/${projectId}/pending-issues/?review_status=${reviewStatus ?? "pending"}`,
+    ),
+
+  get: (projectId: string, id: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}`),
+
+  approve: (projectId: string, id: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}/approve`, {
+      method: "POST",
+    }),
+
+  reject: (projectId: string, id: string, reason?: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason || null }),
+    }),
+
+  approveAll: (projectId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/approve-all`, {
+      method: "POST",
+    }),
+
+  stats: (projectId: string) =>
+    requestBackend<{ pending: number; approved: number; rejected: number }>(
+      `/api/projects/${projectId}/pending-issues/stats`,
+    ),
 };
 
 export const auditLogs = {

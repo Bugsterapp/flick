@@ -3,7 +3,8 @@ from __future__ import annotations
 from src.posthog_pipeline.detection.models import Finding, FindingEvidence, ScreenshotHint
 from src.posthog_pipeline.extraction.models import InteractionEvent
 
-_GAP_THRESHOLD_MS = 10_000
+_GAP_THRESHOLD_MS = 30_000
+_GAP_MAX_MS = 120_000
 _USER_INTERACTION_TYPES = frozenset({"click", "scroll", "input"})
 
 _DETECTOR = "inactivity_gap"
@@ -21,7 +22,7 @@ def detect_inactivity_gaps(interactions: list[InteractionEvent]) -> list[Finding
 
     for i in range(1, len(user_interactions)):
         gap_ms = user_interactions[i].timestamp - user_interactions[i - 1].timestamp
-        if gap_ms >= _GAP_THRESHOLD_MS:
+        if _GAP_THRESHOLD_MS <= gap_ms <= _GAP_MAX_MS:
             ts = user_interactions[i - 1].timestamp
             findings.append(
                 Finding(

@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
-from app.auth import AuthUser, get_current_user
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
 
 logger = logging.getLogger(__name__)
@@ -74,13 +74,7 @@ def _issue_to_response(i: Issue) -> IssueResponse:
 
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
-    result = await db.execute(
-        select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
-    )
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return project
+    return await get_project_for_user_or_admin(db, project_id, user)
 
 
 @router.get("/", response_model=List[IssueResponse])

@@ -5,6 +5,7 @@ const config: Record<string, { bg: string; text: string; label: string }> = {
   high: { bg: "bg-orange-50 border-orange-200", text: "text-orange-700", label: "High" },
   medium: { bg: "bg-vanilla-200 border-dark-900/10", text: "text-dark-600", label: "Medium" },
   low: { bg: "bg-vanilla-100 border-dark-900/10", text: "text-dark-600", label: "Low" },
+  improvement: { bg: "bg-slate-100 border-slate-300", text: "text-slate-700", label: "Improvement" },
 };
 
 export function SeverityBadge({ severity }: { severity: string }) {

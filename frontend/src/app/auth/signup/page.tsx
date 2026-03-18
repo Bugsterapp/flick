@@ -38,6 +38,7 @@ export default function SignupPage() {
       }
 
       if (!data.session) {
+        setLoading(false);
         setNotice(
           "Account created. Check your email to confirm your address, then sign in."
         );
@@ -101,7 +102,7 @@ export default function SignupPage() {
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4 mb-6 opacity-50 pointer-events-none">
+      <form onSubmit={handleSubmit} className="space-y-4 mb-6">
         {error && (
           <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-flick">
             {error}

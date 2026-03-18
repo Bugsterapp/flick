@@ -13,7 +13,7 @@ uv run scripts/debug_pipeline.py <SESSION_ID>
 
 ## Active Detectors & Signals
 
-7 detectors, each producing one or more signals. They run in sequence via `engine.py` and receive typed `SessionStreams` extracted from rrweb blob data.
+6 detectors, each producing one or more signals. They run in sequence via `engine.py` and receive typed `SessionStreams` extracted from rrweb blob data.
 
 ### content_overflow (DOM)
 Scans DOM text nodes for data that shouldn't be visible to users.
@@ -39,17 +39,6 @@ Detects numbers and dates displayed without proper formatting.
 | `raw_epoch_timestamp` | medium | Unix epoch shown as text |
 
 Status: Implemented, not yet triggered. Same DOM extraction bottleneck.
-
-### scroll_position (Interactions + Navigation)
-Detects scroll-related UX issues.
-
-| Signal | Severity | What it catches |
-|--------|----------|-----------------|
-| `scroll_not_reset_after_navigation` | medium | Page stays scrolled after route change |
-| `horizontal_overflow` | high | Document-level horizontal scrollbar |
-| `scroll_oscillation` | medium | Rapid up/down scrolling (user struggling) |
-
-Status: **Working well.** `scroll_not_reset` is the most consistently accurate signal across all sessions.
 
 ### redirect_routing (Navigation)
 Detects navigation anomalies in SPA apps.
@@ -119,8 +108,6 @@ Status: Implemented. Tracking pixel filter added to avoid false positives from a
 | 3 | `rapid_same_url_reload` 995ms | Uncertain | No change (borderline) |
 | 4 | `url_loop` (tests -> tests/{uuid} -> tests) | False positive | Added drill-down navigation exclusion |
 | 5 | `slow_blocking_request` 5920ms to api.bugster.app | Real | -- |
-| 6 | `scroll_not_reset` on /tests/new | Possibly real | -- |
-
 **Fixes applied:**
 - `url_loop`: Skips A -> B -> A when B is a child route of A (list -> detail -> back).
 - `redirect_chain`: New `_is_spa_routing_pattern` detects both pure nesting AND sibling + nesting tab routing.
@@ -138,8 +125,6 @@ Status: Implemented. Tracking pixel filter added to avoid false positives from a
 | 3-4 | `failed_image_load` Reddit tracking pixel | False positive (ad blocker) | Added tracking domain deny list (16 domains) |
 | 5 | `rapid_same_url_reload` 43ms | False positive (SPA soft nav) | Added 200ms minimum delta |
 | 6 | `redirect_chain` 3 hops (nesting) | False positive (default tab routing) | Raised minimum to 4 hops, added nesting filter |
-| 7 | `scroll_not_reset` | Possibly real | Added URL context to evidence |
-
 **Other changes:**
 - Signal `third_party_blocking` renamed to `slow_blocking_request` (fires on first-party subdomains too).
 - Signal `serial_request_chain` renamed to `sequential_request_chain` (neutral, doesn't imply parallelization).

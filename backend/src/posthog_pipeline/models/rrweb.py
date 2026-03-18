@@ -10,3 +10,5 @@ class ParsedBlobEvent(BaseModel):
 
     window_id: str
     rrweb_event: dict[str, Any]
+    source_type: str | None = None
+    blob_key: str | None = None

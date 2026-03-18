@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "gemini"
     BRAINTRUST_API_KEY: str = ""
     ENABLE_HEURISTIC_USER_JOURNEY: bool = True
+    SAVE_DEBUG_FRAMES: bool = False
     MAX_SESSIONS_PER_ANALYSIS: int = 50
     LINEAR_OAUTH_CLIENT_ID: str = ""
     LINEAR_OAUTH_CLIENT_SECRET: str = ""
@@ -27,6 +28,24 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3000"
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
+    ADMIN_EMAILS: str = ""
+
+    # Detectors
+    ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = True
+    ENABLE_DETECTOR_DATA_TRANSFORMATION: bool = True
+    ENABLE_DETECTOR_REDIRECT_ISSUES: bool = True
+    ENABLE_DETECTOR_PAYLOAD_BLOAT: bool = True
+    ENABLE_DETECTOR_WATERFALL_DELAYS: bool = True
+    ENABLE_DETECTOR_ASSET_ISSUES: bool = True
+    ENABLE_DETECTOR_ERROR_DOM_MUTATIONS: bool = True
+    ENABLE_DETECTOR_SKELETON_PERSISTENCE: bool = True
+    ENABLE_DETECTOR_DOM_FLICKER: bool = True
+    ENABLE_DETECTOR_SILENT_FAILURES: bool = True
+    ENABLE_DETECTOR_INACTIVITY_GAPS: bool = True
+    ENABLE_DETECTOR_FORM_STATE_CORRUPTION: bool = True
+    ENABLE_DETECTOR_ERROR_PAGE_TEXT: bool = True
+    ENABLE_DETECTOR_UNCAUGHT_EXCEPTIONS: bool = True
+    ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS: bool = True
 
     # GCP / Cloud Tasks (leave empty for local dev to use BackgroundTasks fallback)
     GCP_PROJECT_ID: str = ""

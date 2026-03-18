@@ -1,0 +1,287 @@
+import logging
+import uuid
+from datetime import datetime, timezone
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.database import get_db
+from app.models.issue import Issue
+from app.models.pending_issue import PendingIssue
+from app.models.project import Project
+from src.posthog_pipeline.client.types import SessionRecordingMetadata
+
+router = APIRouter(
+    prefix="/api/projects/{project_id}/pending-issues",
+    tags=["pending-issues"],
+)
+
+
+class PendingIssueResponse(BaseModel):
+    id: str
+    project_id: str
+    session_id: str
+    type: str
+    severity: str
+    title: str
+    description: Optional[str] = None
+    affected_element: Optional[str] = None
+    user_journey: Optional[list | dict] = None
+    technical_details: Optional[dict] = None
+    replay_url: Optional[str] = None
+    fingerprint: Optional[str] = None
+    source: Optional[str] = None
+    review_status: str
+    reviewed_at: Optional[str] = None
+    rejection_reason: Optional[str] = None
+    created_at: str
+
+    class Config:
+        from_attributes = True
+
+
+class RejectRequest(BaseModel):
+    reason: Optional[str] = None
+
+
+class StatsResponse(BaseModel):
+    pending: int
+    approved: int
+    rejected: int
+
+
+async def _get_project_for_user(
+    db: AsyncSession, project_id: str, user: AuthUser
+) -> Project:
+    return await get_project_for_user_or_admin(db, project_id, user)
+
+
+def _to_response(pi: PendingIssue) -> PendingIssueResponse:
+    return PendingIssueResponse(
+        id=str(pi.id),
+        project_id=str(pi.project_id),
+        session_id=pi.session_id,
+        type=pi.type,
+        severity=pi.severity,
+        title=pi.title,
+        description=pi.description,
+        affected_element=pi.affected_element,
+        user_journey=pi.user_journey,
+        technical_details=pi.technical_details,
+        replay_url=pi.replay_url,
+        fingerprint=pi.fingerprint,
+        source=pi.source,
+        review_status=pi.review_status,
+        reviewed_at=pi.reviewed_at.isoformat() if pi.reviewed_at else None,
+        rejection_reason=pi.rejection_reason,
+        created_at=pi.created_at.isoformat(),
+    )
+
+
+async def _approve_single(
+    db: AsyncSession, pending: PendingIssue, user_id: uuid.UUID
+) -> Issue:
+    """Promote a PendingIssue into the issues + issue_groups tables."""
+    from app.workers.replay_processor import _upsert_issue_group
+
+    issue_dict = {
+        "project_id": pending.project_id,
+        "session_id": pending.session_id,
+        "type": pending.type,
+        "severity": pending.severity,
+        "title": pending.title,
+        "description": pending.description,
+        "affected_element": pending.affected_element,
+        "user_journey": pending.user_journey,
+        "technical_details": pending.technical_details,
+        "replay_url": pending.replay_url,
+        "replay_embed_token": pending.replay_embed_token,
+        "session_metadata": pending.session_metadata,
+        "fingerprint": pending.fingerprint,
+        "source": pending.source,
+    }
+
+    issue = Issue(**issue_dict)
+    db.add(issue)
+    await db.flush()
+
+    recording_data = pending.recording_metadata or {}
+    if recording_data:
+        recording = SessionRecordingMetadata(**recording_data)
+        await _upsert_issue_group(db, issue, issue_dict, recording)
+    else:
+        logger.warning(
+            "PendingIssue %s approved without recording_metadata; issue group will not be created",
+            pending.id,
+        )
+
+    now = datetime.now(timezone.utc)
+    pending.review_status = "approved"
+    pending.reviewed_at = now
+    pending.reviewed_by = user_id
+
+    return issue
+
+
+@router.get("/stats", response_model=StatsResponse)
+async def get_stats(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        select(PendingIssue.review_status, func.count())
+        .where(PendingIssue.project_id == pid)
+        .group_by(PendingIssue.review_status)
+    )
+    counts = {row[0]: row[1] for row in result.all()}
+    return StatsResponse(
+        pending=counts.get("pending", 0),
+        approved=counts.get("approved", 0),
+        rejected=counts.get("rejected", 0),
+    )
+
+
+@router.get("/", response_model=list[PendingIssueResponse])
+async def list_pending_issues(
+    project_id: str,
+    review_status: Optional[str] = Query("pending"),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    query = select(PendingIssue).where(PendingIssue.project_id == pid)
+    if review_status:
+        query = query.where(PendingIssue.review_status == review_status)
+    query = query.order_by(PendingIssue.created_at.desc())
+
+    result = await db.execute(query)
+    return [_to_response(pi) for pi in result.scalars().all()]
+
+
+@router.post("/approve-all")
+async def approve_all(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    batch_size: int = 100,
+):
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    batch_size = min(max(batch_size, 1), 500)
+
+    result = await db.execute(
+        select(PendingIssue).where(
+            PendingIssue.project_id == pid,
+            PendingIssue.review_status == "pending",
+        ).limit(batch_size)
+    )
+    pending_list = list(result.scalars().all())
+
+    for pending in pending_list:
+        await _approve_single(db, pending, user.id)
+
+    await db.commit()
+    return {
+        "ok": True,
+        "approved_count": len(pending_list),
+        "has_more": len(pending_list) == batch_size,
+    }
+
+
+@router.get("/{pending_issue_id}", response_model=PendingIssueResponse)
+async def get_pending_issue(
+    project_id: str,
+    pending_issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_project_for_user(db, project_id, user)
+
+    result = await db.execute(
+        select(PendingIssue).where(
+            PendingIssue.id == uuid.UUID(pending_issue_id),
+            PendingIssue.project_id == uuid.UUID(project_id),
+        )
+    )
+    pending = result.scalar_one_or_none()
+    if not pending:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found")
+
+    return _to_response(pending)
+
+
+@router.post("/{pending_issue_id}/approve")
+async def approve_issue(
+    project_id: str,
+    pending_issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_project_for_user(db, project_id, user)
+
+    result = await db.execute(
+        select(PendingIssue).where(
+            PendingIssue.id == uuid.UUID(pending_issue_id),
+            PendingIssue.project_id == uuid.UUID(project_id),
+        )
+    )
+    pending = result.scalar_one_or_none()
+    if not pending:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found")
+    if pending.review_status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Issue already {pending.review_status}",
+        )
+
+    await _approve_single(db, pending, user.id)
+    await db.commit()
+    return {"ok": True, "review_status": "approved"}
+
+
+@router.post("/{pending_issue_id}/reject")
+async def reject_issue(
+    project_id: str,
+    pending_issue_id: str,
+    body: RejectRequest = RejectRequest(),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_project_for_user(db, project_id, user)
+
+    result = await db.execute(
+        select(PendingIssue).where(
+            PendingIssue.id == uuid.UUID(pending_issue_id),
+            PendingIssue.project_id == uuid.UUID(project_id),
+        )
+    )
+    pending = result.scalar_one_or_none()
+    if not pending:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found")
+    if pending.review_status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Issue already {pending.review_status}",
+        )
+
+    now = datetime.now(timezone.utc)
+    pending.review_status = "rejected"
+    pending.reviewed_at = now
+    pending.reviewed_by = user.id
+    pending.rejection_reason = body.reason
+
+    await db.commit()
+    return {"ok": True, "review_status": "rejected"}

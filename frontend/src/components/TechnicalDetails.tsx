@@ -109,26 +109,6 @@ function Section({
   );
 }
 
-function SourceBadge({ source }: { source: string }) {
-  const isHeuristic = source === "heuristic";
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full ${
-        isHeuristic
-          ? "bg-blue-50 text-blue-700 border border-blue-200"
-          : "bg-purple-50 text-purple-700 border border-purple-200"
-      }`}
-    >
-      {isHeuristic ? (
-        <Search className="h-3 w-3" />
-      ) : (
-        <span className="text-[10px]">AI</span>
-      )}
-      {isHeuristic ? "Heuristic" : "AI Analysis"}
-    </span>
-  );
-}
-
 interface ChainItem {
   url: string;
   duration_ms: number;
@@ -268,7 +248,6 @@ export function TechnicalDetails({
     <div className="space-y-3">
       {source && (
         <div className="flex items-center gap-2 flex-wrap">
-          <SourceBadge source={source} />
           {details.signal ? (
             <span className="text-xs text-dark-600/50 font-mono">
               {String(details.signal)}

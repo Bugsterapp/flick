@@ -103,3 +103,4 @@ override.tf.json
 .gitignore
 .claude/skills/terraform-test
 backend/frames/*
+backend/debug_frames/

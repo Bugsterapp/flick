@@ -142,7 +142,6 @@ class PipelinePostHogClient:
             "GET",
             f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
             label=f"get_snapshot_sources({session_id})",
-            params={"blob_v2": "true"},
         )
         return SnapshotSourcesResponse.model_validate(resp.json())
 
@@ -151,13 +150,52 @@ class PipelinePostHogClient:
         session_id: str,
         blob_key: str,
         decompress: bool = True,
+        source: str = "blob_v2",
     ) -> bytes:
-        return await self.fetch_blob_range(
+        if source == "blob_v2":
+            return await self.fetch_blob_range(
+                session_id=session_id,
+                start_blob_key=blob_key,
+                end_blob_key=blob_key,
+                decompress=decompress,
+                source=source,
+            )
+        return await self.fetch_snapshot_source(
             session_id=session_id,
-            start_blob_key=blob_key,
-            end_blob_key=blob_key,
+            source=source,
+            blob_key=blob_key,
             decompress=decompress,
         )
+
+    async def fetch_snapshot_source(
+        self,
+        session_id: str,
+        source: str,
+        *,
+        blob_key: str | None = None,
+        start_blob_key: str | None = None,
+        end_blob_key: str | None = None,
+        decompress: bool = False,
+    ) -> bytes:
+        params: dict[str, Any] = {
+            "source": source,
+            "decompress": str(decompress).lower(),
+        }
+        if blob_key:
+            params["blob_key"] = blob_key
+        if start_blob_key:
+            params["start_blob_key"] = start_blob_key
+        if end_blob_key:
+            params["end_blob_key"] = end_blob_key
+
+        resp = await self._request_with_retry(
+            "GET",
+            f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
+            label=f"fetch_snapshot_source({session_id},{source})",
+            timeout=max(self.timeout_seconds, 90.0),
+            params=params,
+        )
+        return resp.content
 
     async def fetch_blob_range(
         self,
@@ -165,20 +203,15 @@ class PipelinePostHogClient:
         start_blob_key: str,
         end_blob_key: str,
         decompress: bool = True,
+        source: str = "blob_v2",
     ) -> bytes:
-        resp = await self._request_with_retry(
-            "GET",
-            f"{self.project_base_url}/session_recordings/{session_id}/snapshots",
-            label=f"fetch_blob_range({session_id})",
-            timeout=max(self.timeout_seconds, 90.0),
-            params={
-                "source": "blob_v2",
-                "start_blob_key": start_blob_key,
-                "end_blob_key": end_blob_key,
-                "decompress": str(decompress).lower(),
-            },
+        return await self.fetch_snapshot_source(
+            session_id=session_id,
+            source=source,
+            start_blob_key=start_blob_key,
+            end_blob_key=end_blob_key,
+            decompress=decompress,
         )
-        return resp.content
 
     async def query_session_events(
         self,

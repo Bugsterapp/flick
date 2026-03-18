@@ -1,16 +1,4 @@
-(function (g, f) {
-    if ("object" == typeof exports && "object" == typeof module) {
-      module.exports = f();
-    } else if ("function" == typeof define && define.amd) {
-      define("rrweb", [], f);
-    } else if ("object" == typeof exports) {
-      exports["rrweb"] = f();
-    } else {
-      g["rrweb"] = f();
-    }
-  }(this, () => {
-var exports = {};
-var module = { exports };
+(function (g, f) {if ("object" == typeof exports && "object" == typeof module) {module.exports = f();} else if ("function" == typeof define && define.amd) {define("rrweb", [], f);} else if ("object" == typeof exports) {exports["rrweb"] = f();} else {g["rrweb"] = f();}}(typeof self !== 'undefined' ? self : typeof globalThis !== 'undefined' ? globalThis : this, () => {var exports = {};var module = { exports };
 "use strict";
 var __defProp = Object.defineProperty;
 var __defProps = Object.defineProperties;
@@ -51,7 +39,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 var __defProp$1 = Object.defineProperty;
 var __defNormalProp$1 = (obj, key, value) => key in obj ? __defProp$1(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField$1 = (obj, key, value) => __defNormalProp$1(obj, typeof key !== "symbol" ? key + "" : key, value);
-var NodeType$3 = /* @__PURE__ */ ((NodeType2) => {
+var NodeType$1$1 = /* @__PURE__ */ ((NodeType2) => {
   NodeType2[NodeType2["Document"] = 0] = "Document";
   NodeType2[NodeType2["DocumentType"] = 1] = "DocumentType";
   NodeType2[NodeType2["Element"] = 2] = "Element";
@@ -59,29 +47,35 @@ var NodeType$3 = /* @__PURE__ */ ((NodeType2) => {
   NodeType2[NodeType2["CDATA"] = 4] = "CDATA";
   NodeType2[NodeType2["Comment"] = 5] = "Comment";
   return NodeType2;
-})(NodeType$3 || {});
-const testableAccessors$1 = {
+})(NodeType$1$1 || {});
+const testableAccessors$2 = {
   Node: ["childNodes", "parentNode", "parentElement", "textContent"],
   ShadowRoot: ["host", "styleSheets"],
   Element: ["shadowRoot", "querySelector", "querySelectorAll"],
   MutationObserver: []
 };
-const testableMethods$1 = {
+const testableMethods$2 = {
   Node: ["contains", "getRootNode"],
   ShadowRoot: ["getSelection"],
   Element: [],
   MutationObserver: ["constructor"]
 };
-const untaintedBasePrototype$1 = {};
-const isAngularZonePresent$1 = () => {
-  return !!globalThis.Zone;
-};
-function getUntaintedPrototype$1(key) {
-  if (untaintedBasePrototype$1[key])
-    return untaintedBasePrototype$1[key];
-  const defaultObj = globalThis[key];
-  const defaultPrototype = defaultObj.prototype;
-  const accessorNames = key in testableAccessors$1 ? testableAccessors$1[key] : void 0;
+const untaintedBasePrototype$2 = {};
+function angularZoneUnpatchedAlternative$2(key) {
+  var _a2, _b;
+  const angularUnpatchedVersionSymbol = (_b = (_a2 = globalThis == null ? void 0 : globalThis.Zone) == null ? void 0 : _a2.__symbol__) == null ? void 0 : _b.call(_a2, key);
+  if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) {
+    return globalThis[angularUnpatchedVersionSymbol];
+  } else {
+    return void 0;
+  }
+}
+function getUntaintedPrototype$2(key) {
+  if (untaintedBasePrototype$2[key])
+    return untaintedBasePrototype$2[key];
+  const candidate = angularZoneUnpatchedAlternative$2(key) || globalThis[key];
+  const defaultPrototype = candidate.prototype;
+  const accessorNames = key in testableAccessors$2 ? testableAccessors$2[key] : void 0;
   const isUntaintedAccessors = Boolean(
     accessorNames && // @ts-expect-error 2345
     accessorNames.every(
@@ -93,7 +87,7 @@ function getUntaintedPrototype$1(key) {
       }
     )
   );
-  const methodNames = key in testableMethods$1 ? testableMethods$1[key] : void 0;
+  const methodNames = key in testableMethods$2 ? testableMethods$2[key] : void 0;
   const isUntaintedMethods = Boolean(
     methodNames && methodNames.every(
       // @ts-expect-error 2345
@@ -103,116 +97,143 @@ function getUntaintedPrototype$1(key) {
       }
     )
   );
-  if (isUntaintedAccessors && isUntaintedMethods && !isAngularZonePresent$1()) {
-    untaintedBasePrototype$1[key] = defaultObj.prototype;
-    return defaultObj.prototype;
+  if (isUntaintedAccessors && isUntaintedMethods) {
+    untaintedBasePrototype$2[key] = candidate.prototype;
+    return candidate.prototype;
   }
   try {
     const iframeEl = document.createElement("iframe");
     document.body.appendChild(iframeEl);
     const win = iframeEl.contentWindow;
-    if (!win) return defaultObj.prototype;
+    if (!win) return candidate.prototype;
     const untaintedObject = win[key].prototype;
     document.body.removeChild(iframeEl);
     if (!untaintedObject) return defaultPrototype;
-    return untaintedBasePrototype$1[key] = untaintedObject;
+    return untaintedBasePrototype$2[key] = untaintedObject;
   } catch (e2) {
     return defaultPrototype;
   }
 }
-const untaintedAccessorCache$1 = {};
-function getUntaintedAccessor$1(key, instance, accessor) {
+const untaintedAccessorCache$2 = {};
+function getUntaintedAccessor$2(key, instance, accessor) {
   var _a2;
   const cacheKey = `${key}.${String(accessor)}`;
-  if (untaintedAccessorCache$1[cacheKey])
-    return untaintedAccessorCache$1[cacheKey].call(
+  if (untaintedAccessorCache$2[cacheKey])
+    return untaintedAccessorCache$2[cacheKey].call(
       instance
     );
-  const untaintedPrototype = getUntaintedPrototype$1(key);
+  const untaintedPrototype = getUntaintedPrototype$2(key);
   const untaintedAccessor = (_a2 = Object.getOwnPropertyDescriptor(
     untaintedPrototype,
     accessor
   )) == null ? void 0 : _a2.get;
   if (!untaintedAccessor) return instance[accessor];
-  untaintedAccessorCache$1[cacheKey] = untaintedAccessor;
+  untaintedAccessorCache$2[cacheKey] = untaintedAccessor;
   return untaintedAccessor.call(instance);
 }
-const untaintedMethodCache$1 = {};
-function getUntaintedMethod$1(key, instance, method) {
+const untaintedMethodCache$2 = {};
+function getUntaintedMethod$2(key, instance, method) {
   const cacheKey = `${key}.${String(method)}`;
-  if (untaintedMethodCache$1[cacheKey])
-    return untaintedMethodCache$1[cacheKey].bind(
+  if (untaintedMethodCache$2[cacheKey])
+    return untaintedMethodCache$2[cacheKey].bind(
       instance
     );
-  const untaintedPrototype = getUntaintedPrototype$1(key);
+  const untaintedPrototype = getUntaintedPrototype$2(key);
   const untaintedMethod = untaintedPrototype[method];
   if (typeof untaintedMethod !== "function") return instance[method];
-  untaintedMethodCache$1[cacheKey] = untaintedMethod;
+  untaintedMethodCache$2[cacheKey] = untaintedMethod;
   return untaintedMethod.bind(instance);
 }
-function childNodes$1(n2) {
-  return getUntaintedAccessor$1("Node", n2, "childNodes");
+function childNodes$2(n2) {
+  return getUntaintedAccessor$2("Node", n2, "childNodes");
 }
-function parentNode$1(n2) {
-  return getUntaintedAccessor$1("Node", n2, "parentNode");
+function parentNode$2(n2) {
+  return getUntaintedAccessor$2("Node", n2, "parentNode");
 }
-function parentElement$1(n2) {
-  return getUntaintedAccessor$1("Node", n2, "parentElement");
+function parentElement$2(n2) {
+  return getUntaintedAccessor$2("Node", n2, "parentElement");
 }
-function textContent$1(n2) {
-  return getUntaintedAccessor$1("Node", n2, "textContent");
+function textContent$2(n2) {
+  return getUntaintedAccessor$2("Node", n2, "textContent");
 }
-function contains$1(n2, other) {
-  return getUntaintedMethod$1("Node", n2, "contains")(other);
+function contains$2(n2, other) {
+  return getUntaintedMethod$2("Node", n2, "contains")(other);
 }
-function getRootNode$1(n2) {
-  return getUntaintedMethod$1("Node", n2, "getRootNode")();
+function getRootNode$2(n2) {
+  return getUntaintedMethod$2("Node", n2, "getRootNode")();
 }
-function host$1(n2) {
+function host$2(n2) {
   if (!n2 || !("host" in n2)) return null;
-  return getUntaintedAccessor$1("ShadowRoot", n2, "host");
+  return getUntaintedAccessor$2("ShadowRoot", n2, "host");
 }
-function styleSheets$1(n2) {
+function styleSheets$2(n2) {
   return n2.styleSheets;
 }
-function shadowRoot$1(n2) {
+function shadowRoot$2(n2) {
   if (!n2 || !("shadowRoot" in n2)) return null;
-  return getUntaintedAccessor$1("Element", n2, "shadowRoot");
+  return getUntaintedAccessor$2("Element", n2, "shadowRoot");
 }
-function querySelector$1(n2, selectors) {
-  return getUntaintedAccessor$1("Element", n2, "querySelector")(selectors);
+function querySelector$2(n2, selectors) {
+  return getUntaintedAccessor$2("Element", n2, "querySelector")(selectors);
 }
-function querySelectorAll$1(n2, selectors) {
-  return getUntaintedAccessor$1("Element", n2, "querySelectorAll")(selectors);
+function querySelectorAll$2(n2, selectors) {
+  return getUntaintedAccessor$2("Element", n2, "querySelectorAll")(selectors);
 }
-function mutationObserverCtor$1() {
-  return getUntaintedPrototype$1("MutationObserver").constructor;
+function mutationObserverCtor$2() {
+  return getUntaintedPrototype$2("MutationObserver").constructor;
 }
-const index$1 = {
-  childNodes: childNodes$1,
-  parentNode: parentNode$1,
-  parentElement: parentElement$1,
-  textContent: textContent$1,
-  contains: contains$1,
-  getRootNode: getRootNode$1,
-  host: host$1,
-  styleSheets: styleSheets$1,
-  shadowRoot: shadowRoot$1,
-  querySelector: querySelector$1,
-  querySelectorAll: querySelectorAll$1,
-  mutationObserver: mutationObserverCtor$1
+function patch$2(source, name, replacement) {
+  try {
+    if (!(name in source)) {
+      return () => {
+      };
+    }
+    const original = source[name];
+    const wrapped = replacement(original);
+    if (typeof wrapped === "function") {
+      wrapped.prototype = wrapped.prototype || {};
+      Object.defineProperties(wrapped, {
+        __rrweb_original__: {
+          enumerable: false,
+          value: original
+        }
+      });
+    }
+    source[name] = wrapped;
+    return () => {
+      source[name] = original;
+    };
+  } catch (e2) {
+    return () => {
+    };
+  }
+}
+const index$2 = {
+  childNodes: childNodes$2,
+  parentNode: parentNode$2,
+  parentElement: parentElement$2,
+  textContent: textContent$2,
+  contains: contains$2,
+  getRootNode: getRootNode$2,
+  host: host$2,
+  styleSheets: styleSheets$2,
+  shadowRoot: shadowRoot$2,
+  querySelector: querySelector$2,
+  querySelectorAll: querySelectorAll$2,
+  mutationObserver: mutationObserverCtor$2,
+  patch: patch$2
 };
-function isElement(n2) {
+function isElement$1(n2) {
   return n2.nodeType === n2.ELEMENT_NODE;
 }
 function isShadowRoot(n2) {
   const hostEl = (
     // anchor and textarea elements also have a `host` property
     // but only shadow roots have a `mode` property
-    n2 && "host" in n2 && "mode" in n2 && index$1.host(n2) || null
+    n2 && "host" in n2 && "mode" in n2 && index$2.host(n2) || null
   );
   return Boolean(
-    hostEl && "shadowRoot" in hostEl && index$1.shadowRoot(hostEl) === n2
+    hostEl && "shadowRoot" in hostEl && index$2.shadowRoot(hostEl) === n2
   );
 }
 function isNativeShadowDom(shadowRoot2) {
@@ -251,8 +272,8 @@ function stringifyStylesheet(s2) {
       return null;
     }
     let sheetHref = s2.href;
-    if (!sheetHref && s2.ownerNode && s2.ownerNode.ownerDocument) {
-      sheetHref = s2.ownerNode.ownerDocument.location.href;
+    if (!sheetHref && s2.ownerNode) {
+      sheetHref = s2.ownerNode.baseURI;
     }
     const stringifiedRules = Array.from(
       rules2,
@@ -264,6 +285,7 @@ function stringifyStylesheet(s2) {
   }
 }
 function stringifyRule(rule2, sheetHref) {
+  var _a2;
   if (isCSSImportRule(rule2)) {
     let importStringified;
     try {
@@ -274,8 +296,11 @@ function stringifyRule(rule2, sheetHref) {
     } catch (error) {
       importStringified = rule2.cssText;
     }
-    if (rule2.styleSheet.href) {
-      return absolutifyURLs(importStringified, rule2.styleSheet.href);
+    try {
+      if (importStringified && ((_a2 = rule2.styleSheet) == null ? void 0 : _a2.href)) {
+        return absolutifyURLs(importStringified, rule2.styleSheet.href);
+      }
+    } catch (e2) {
     }
     return importStringified;
   } else {
@@ -328,6 +353,17 @@ class Mirror {
       n2.childNodes.forEach(
         (childNode) => this.removeNodeFromMap(childNode)
       );
+    }
+    if (isElement$1(n2)) {
+      const shadowRootEl = index$2.shadowRoot(n2);
+      if (shadowRootEl) {
+        this.removeNodeFromMap(shadowRootEl);
+      }
+      if (n2.nodeName === "IFRAME" && n2.contentDocument) {
+        this.removeNodeFromMap(
+          n2.contentDocument
+        );
+      }
     }
   }
   has(id) {
@@ -384,7 +420,7 @@ function is2DCanvasBlank(canvas) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return true;
   const chunkSize = 50;
-  for (let x2 = 0; x2 < canvas.width; x2 += chunkSize) {
+  for (let x = 0; x < canvas.width; x += chunkSize) {
     for (let y = 0; y < canvas.height; y += chunkSize) {
       const getImageData = ctx.getImageData;
       const originalGetImageData = ORIGINAL_ATTRIBUTE_NAME in getImageData ? getImageData[ORIGINAL_ATTRIBUTE_NAME] : getImageData;
@@ -392,9 +428,9 @@ function is2DCanvasBlank(canvas) {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-member-access
         originalGetImageData.call(
           ctx,
-          x2,
+          x,
           y,
-          Math.min(chunkSize, canvas.width - x2),
+          Math.min(chunkSize, canvas.width - x),
           Math.min(chunkSize, canvas.height - y)
         ).data.buffer
       );
@@ -405,13 +441,13 @@ function is2DCanvasBlank(canvas) {
 }
 function isNodeMetaEqual(a2, b) {
   if (!a2 || !b || a2.type !== b.type) return false;
-  if (a2.type === NodeType$3.Document)
+  if (a2.type === NodeType$1$1.Document)
     return a2.compatMode === b.compatMode;
-  else if (a2.type === NodeType$3.DocumentType)
+  else if (a2.type === NodeType$1$1.DocumentType)
     return a2.name === b.name && a2.publicId === b.publicId && a2.systemId === b.systemId;
-  else if (a2.type === NodeType$3.Comment || a2.type === NodeType$3.Text || a2.type === NodeType$3.CDATA)
+  else if (a2.type === NodeType$1$1.Comment || a2.type === NodeType$1$1.Text || a2.type === NodeType$1$1.CDATA)
     return a2.textContent === b.textContent;
-  else if (a2.type === NodeType$3.Element)
+  else if (a2.type === NodeType$1$1.Element)
     return a2.tagName === b.tagName && JSON.stringify(a2.attributes) === JSON.stringify(b.attributes) && a2.isSVG === b.isSVG && a2.needBlock === b.needBlock;
   return false;
 }
@@ -482,39 +518,35 @@ function absolutifyURLs(cssText, href) {
     }
   );
 }
-function normalizeCssString(cssText) {
-  return cssText.replace(/(\/\*[^*]*\*\/)|[\s;]/g, "");
-}
-function splitCssText(cssText, style) {
-  const childNodes2 = Array.from(style.childNodes);
-  const splits = [];
-  if (childNodes2.length > 1 && cssText && typeof cssText === "string") {
-    const cssTextNorm = normalizeCssString(cssText);
-    for (let i2 = 1; i2 < childNodes2.length; i2++) {
-      if (childNodes2[i2].textContent && typeof childNodes2[i2].textContent === "string") {
-        const textContentNorm = normalizeCssString(childNodes2[i2].textContent);
-        for (let j = 3; j < textContentNorm.length; j++) {
-          const bit = textContentNorm.substring(0, j);
-          if (cssTextNorm.split(bit).length === 2) {
-            const splitNorm = cssTextNorm.indexOf(bit);
-            for (let k = splitNorm; k < cssText.length; k++) {
-              if (normalizeCssString(cssText.substring(0, k)).length === splitNorm) {
-                splits.push(cssText.substring(0, k));
-                cssText = cssText.substring(k);
-                break;
-              }
-            }
-            break;
-          }
-        }
-      }
-    }
+const STRIPED_PLACEHOLDER_SVG = "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPgogIDxkZWZzPgogICAgPHBhdHRlcm4gaWQ9InN0cmlwZXMiIHBhdHRlcm5Vbml0cz0idXNlclNwYWNlT25Vc2UiIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiI+CiAgICAgIDxyZWN0IHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgZmlsbD0iYmxhY2siLz4KICAgICAgPHBhdGggZD0iTTggMEgxNkwwIDE2VjhMOCAwWiIgZmlsbD0iIzJEMkQyRCIvPgogICAgICA8cGF0aCBkPSJNMTYgOFYxNkg4TDE2IDhaIiBmaWxsPSIjMkQyRDJEIi8+CiAgICA8L3BhdHRlcm4+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbGw9InVybCgjc3RyaXBlcykiLz4KPC9zdmc+Cg==";
+const MAX_IMAGE_DIMENSION_FOR_RECOMPRESSION = 4096;
+function recompressBase64Image(img, dataURL, type, quality) {
+  if (!img.complete || img.naturalWidth === 0) {
+    return dataURL;
   }
-  splits.push(cssText);
-  return splits;
+  if (img.naturalWidth > MAX_IMAGE_DIMENSION_FOR_RECOMPRESSION || img.naturalHeight > MAX_IMAGE_DIMENSION_FOR_RECOMPRESSION) {
+    return dataURL;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return dataURL;
+    }
+    ctx.drawImage(img, 0, 0);
+    const recompressed = canvas.toDataURL(type || "image/webp", quality != null ? quality : 0.4);
+    return recompressed;
+  } catch (err) {
+    return dataURL;
+  }
 }
-function markCssSplits(cssText, style) {
-  return splitCssText(cssText, style).join("/* rr_split */");
+function checkDataURLSize(dataURL, maxLength) {
+  if (!maxLength || dataURL.length <= maxLength) {
+    return dataURL;
+  }
+  return STRIPED_PLACEHOLDER_SVG;
 }
 let _id = 1;
 const tagNameRegex = new RegExp("[^a-z0-9-_:]");
@@ -614,12 +646,32 @@ function getHref(doc, customHref) {
   a2.setAttribute("href", customHref);
   return a2.href;
 }
-function transformAttribute(doc, tagName, name, value) {
+function transformAttribute(doc, tagName, name, value, element, dataURLOptions) {
   if (!value) {
     return value;
   }
   if (name === "src" || name === "href" && !(tagName === "use" && value[0] === "#")) {
-    return absoluteToDoc(doc, value);
+    const transformedValue = absoluteToDoc(doc, value);
+    if (tagName === "img" && transformedValue.startsWith("data:") && element) {
+      const img = element;
+      let processedDataURL = transformedValue;
+      if ((dataURLOptions == null ? void 0 : dataURLOptions.type) || (dataURLOptions == null ? void 0 : dataURLOptions.quality) !== void 0) {
+        processedDataURL = recompressBase64Image(
+          img,
+          transformedValue,
+          dataURLOptions.type,
+          dataURLOptions.quality
+        );
+      }
+      if (dataURLOptions == null ? void 0 : dataURLOptions.maxBase64ImageLength) {
+        processedDataURL = checkDataURLSize(
+          processedDataURL,
+          dataURLOptions.maxBase64ImageLength
+        );
+      }
+      return processedDataURL;
+    }
+    return transformedValue;
   } else if (name === "xlink:href" && value[0] !== "#") {
     return absoluteToDoc(doc, value);
   } else if (name === "background" && (tagName === "table" || tagName === "td" || tagName === "th")) {
@@ -661,7 +713,7 @@ function classMatchesRegex(node2, regex, checkAncestors) {
   if (!node2) return false;
   if (node2.nodeType !== node2.ELEMENT_NODE) {
     if (!checkAncestors) return false;
-    return classMatchesRegex(index$1.parentNode(node2), regex, checkAncestors);
+    return classMatchesRegex(index$2.parentNode(node2), regex, checkAncestors);
   }
   for (let eIndex = node2.classList.length; eIndex--; ) {
     const className = node2.classList[eIndex];
@@ -670,19 +722,19 @@ function classMatchesRegex(node2, regex, checkAncestors) {
     }
   }
   if (!checkAncestors) return false;
-  return classMatchesRegex(index$1.parentNode(node2), regex, checkAncestors);
+  return classMatchesRegex(index$2.parentNode(node2), regex, checkAncestors);
 }
 function needMaskingText(node2, maskTextClass, maskTextSelector, checkAncestors) {
   let el;
-  if (isElement(node2)) {
+  if (isElement$1(node2)) {
     el = node2;
-    if (!index$1.childNodes(el).length) {
+    if (!index$2.childNodes(el).length) {
       return false;
     }
-  } else if (index$1.parentElement(node2) === null) {
+  } else if (index$2.parentElement(node2) === null) {
     return false;
   } else {
-    el = index$1.parentElement(node2);
+    el = index$2.parentElement(node2);
   }
   try {
     if (typeof maskTextClass === "string") {
@@ -774,28 +826,27 @@ function serializeNode(n2, options) {
     inlineImages,
     recordCanvas,
     keepIframeSrcFn,
-    newlyAddedElement = false,
-    cssCaptured = false
+    newlyAddedElement = false
   } = options;
   const rootId = getRootId(doc, mirror2);
   switch (n2.nodeType) {
     case n2.DOCUMENT_NODE:
       if (n2.compatMode !== "CSS1Compat") {
         return {
-          type: NodeType$3.Document,
+          type: NodeType$1$1.Document,
           childNodes: [],
           compatMode: n2.compatMode
           // probably "BackCompat"
         };
       } else {
         return {
-          type: NodeType$3.Document,
+          type: NodeType$1$1.Document,
           childNodes: []
         };
       }
     case n2.DOCUMENT_TYPE_NODE:
       return {
-        type: NodeType$3.DocumentType,
+        type: NodeType$1$1.DocumentType,
         name: n2.name,
         publicId: n2.publicId,
         systemId: n2.systemId,
@@ -821,19 +872,18 @@ function serializeNode(n2, options) {
         doc,
         needsMask,
         maskTextFn,
-        rootId,
-        cssCaptured
+        rootId
       });
     case n2.CDATA_SECTION_NODE:
       return {
-        type: NodeType$3.CDATA,
+        type: NodeType$1$1.CDATA,
         textContent: "",
         rootId
       };
     case n2.COMMENT_NODE:
       return {
-        type: NodeType$3.Comment,
-        textContent: index$1.textContent(n2) || "",
+        type: NodeType$1$1.Comment,
+        textContent: index$2.textContent(n2) || "",
         rootId
       };
     default:
@@ -846,30 +896,48 @@ function getRootId(doc, mirror2) {
   return docId === 1 ? void 0 : docId;
 }
 function serializeTextNode(n2, options) {
-  const { needsMask, maskTextFn, rootId, cssCaptured } = options;
-  const parent = index$1.parentNode(n2);
+  var _a2;
+  const { needsMask, maskTextFn, rootId } = options;
+  const parent = index$2.parentNode(n2);
   const parentTagName = parent && parent.tagName;
-  let textContent2 = "";
+  let text = index$2.textContent(n2);
   const isStyle = parentTagName === "STYLE" ? true : void 0;
   const isScript = parentTagName === "SCRIPT" ? true : void 0;
-  if (isScript) {
-    textContent2 = "SCRIPT_PLACEHOLDER";
-  } else if (!cssCaptured) {
-    textContent2 = index$1.textContent(n2);
-    if (isStyle && textContent2) {
-      textContent2 = absolutifyURLs(textContent2, getHref(options.doc));
+  if (isStyle && text) {
+    try {
+      if (n2.nextSibling || n2.previousSibling) {
+      } else if ((_a2 = parent.sheet) == null ? void 0 : _a2.cssRules) {
+        text = stringifyStylesheet(parent.sheet);
+      }
+    } catch (err) {
+      console.warn(
+        `Cannot get CSS styles from text's parentNode. Error: ${err}`,
+        n2
+      );
     }
+    text = absolutifyURLs(text, getHref(options.doc));
   }
-  if (!isStyle && !isScript && textContent2 && needsMask) {
-    textContent2 = maskTextFn ? maskTextFn(textContent2, index$1.parentElement(n2)) : textContent2.replace(/[\S]/g, "*");
+  if (isScript) {
+    text = "SCRIPT_PLACEHOLDER";
+  }
+  if (!isStyle && !isScript && text && needsMask) {
+    text = maskTextFn ? maskTextFn(text, index$2.parentElement(n2)) : text.replace(/[\S]/g, "*");
   }
   return {
-    type: NodeType$3.Text,
-    textContent: textContent2 || "",
+    type: NodeType$1$1.Text,
+    textContent: text || "",
+    isStyle,
     rootId
   };
 }
+function findStylesheet(doc, href) {
+  return Array.from(doc.styleSheets).find((s2) => s2.href === href);
+}
+function hrefFrom(n2) {
+  return n2.href;
+}
 function serializeElementNode(n2, options) {
+  var _a2, _b;
   const {
     doc,
     blockClass,
@@ -895,32 +963,39 @@ function serializeElementNode(n2, options) {
         doc,
         tagName,
         toLowerCase(attr.name),
-        attr.value
+        attr.value,
+        n2,
+        dataURLOptions
       );
     }
   }
   if (tagName === "link" && inlineStylesheet) {
-    const stylesheet = Array.from(doc.styleSheets).find((s2) => {
-      return s2.href === n2.href;
-    });
-    let cssText = null;
-    if (stylesheet) {
-      cssText = stringifyStylesheet(stylesheet);
-    }
-    if (cssText) {
-      delete attributes.rel;
-      delete attributes.href;
-      attributes._cssText = cssText;
+    const href = hrefFrom(n2);
+    if (href) {
+      let stylesheet = findStylesheet(doc, href);
+      if (!stylesheet && href.includes(".css")) {
+        const rootDomain = window.location.origin;
+        const stylesheetPath = href.replace(window.location.href, "");
+        const potentialStylesheetHref = rootDomain + "/" + stylesheetPath;
+        stylesheet = findStylesheet(doc, potentialStylesheetHref);
+      }
+      let cssText = null;
+      if (stylesheet) {
+        cssText = stringifyStylesheet(stylesheet);
+      }
+      if (cssText) {
+        delete attributes.rel;
+        delete attributes.href;
+        attributes._cssText = cssText;
+      }
     }
   }
-  if (tagName === "style" && n2.sheet) {
-    let cssText = stringifyStylesheet(
+  if (tagName === "style" && n2.sheet && // TODO: Currently we only try to get dynamic stylesheet when it is an empty style element
+  !(n2.innerText || index$2.textContent(n2) || "").trim().length) {
+    const cssText = stringifyStylesheet(
       n2.sheet
     );
     if (cssText) {
-      if (n2.childNodes.length > 1) {
-        cssText = markCssSplits(cssText, n2);
-      }
       attributes._cssText = cssText;
     }
   }
@@ -948,7 +1023,12 @@ function serializeElementNode(n2, options) {
     }
   }
   if (tagName === "dialog" && n2.open) {
-    attributes.rr_open_mode = n2.matches("dialog:modal") ? "modal" : "non-modal";
+    try {
+      attributes.rr_open_mode = n2.matches("dialog:modal") ? "modal" : "non-modal";
+    } catch (e2) {
+      attributes.rr_open_mode = "modal";
+      attributes.ph_rr_could_not_detect_modal = true;
+    }
   }
   if (tagName === "canvas" && recordCanvas) {
     if (n2.__context === "2d") {
@@ -1031,11 +1111,13 @@ function serializeElementNode(n2, options) {
     }
   }
   if (needBlock) {
-    const { width, height } = n2.getBoundingClientRect();
+    const { width, height, left, top } = n2.getBoundingClientRect();
     attributes = {
       class: attributes.class,
       rr_width: `${width}px`,
-      rr_height: `${height}px`
+      rr_height: `${height}px`,
+      rr_left: `${Math.floor(left + (((_a2 = doc.defaultView) == null ? void 0 : _a2.scrollX) || 0))}px`,
+      rr_top: `${Math.floor(top + (((_b = doc.defaultView) == null ? void 0 : _b.scrollY) || 0))}px`
     };
   }
   if (tagName === "iframe" && !keepIframeSrcFn(attributes.src)) {
@@ -1050,7 +1132,7 @@ function serializeElementNode(n2, options) {
   } catch (e2) {
   }
   return {
-    type: NodeType$3.Element,
+    type: NodeType$1$1.Element,
     tagName,
     attributes,
     childNodes: [],
@@ -1068,12 +1150,12 @@ function lowerIfExists(maybeAttr) {
   }
 }
 function slimDOMExcluded(sn, slimDOMOptions) {
-  if (slimDOMOptions.comment && sn.type === NodeType$3.Comment) {
+  if (slimDOMOptions.comment && sn.type === NodeType$1$1.Comment) {
     return true;
-  } else if (sn.type === NodeType$3.Element) {
+  } else if (sn.type === NodeType$1$1.Element) {
     if (slimDOMOptions.script && // script tag
     (sn.tagName === "script" || // (module)preload link
-    sn.tagName === "link" && (sn.attributes.rel === "preload" || sn.attributes.rel === "modulepreload") && sn.attributes.as === "script" || // prefetch link
+    sn.tagName === "link" && (sn.attributes.rel === "preload" && sn.attributes.as === "script" || sn.attributes.rel === "modulepreload") || // prefetch link
     sn.tagName === "link" && sn.attributes.rel === "prefetch" && typeof sn.attributes.href === "string" && extractFileExtension(sn.attributes.href) === "js")) {
       return true;
     } else if (slimDOMOptions.headFavicon && (sn.tagName === "link" && sn.attributes.rel === "shortcut icon" || sn.tagName === "meta" && (lowerIfExists(sn.attributes.name).match(
@@ -1099,6 +1181,16 @@ function slimDOMExcluded(sn, slimDOMOptions) {
   }
   return false;
 }
+const DEFAULT_MAX_DEPTH = 50;
+let _maxDepthWarned = false;
+let _maxDepthReached = false;
+function wasMaxDepthReached() {
+  return _maxDepthReached;
+}
+function resetMaxDepthState() {
+  _maxDepthReached = false;
+  _maxDepthWarned = false;
+}
 function serializeNodeWithId(n2, options) {
   const {
     doc,
@@ -1123,10 +1215,21 @@ function serializeNodeWithId(n2, options) {
     stylesheetLoadTimeout = 5e3,
     keepIframeSrcFn = () => false,
     newlyAddedElement = false,
-    cssCaptured = false
+    depth = 0,
+    maxDepth = DEFAULT_MAX_DEPTH
   } = options;
   let { needsMask } = options;
   let { preserveWhiteSpace = true } = options;
+  if (depth >= maxDepth) {
+    _maxDepthReached = true;
+    if (!_maxDepthWarned) {
+      _maxDepthWarned = true;
+      console.warn(
+        `[rrweb-snapshot] DOM tree depth exceeded max depth of ${maxDepth}. Children beyond this depth will not be recorded. This may indicate deeply nested DOM structures.`
+      );
+    }
+    return null;
+  }
   if (!needsMask) {
     const checkAncestors = needsMask === void 0;
     needsMask = needMaskingText(
@@ -1150,8 +1253,7 @@ function serializeNodeWithId(n2, options) {
     inlineImages,
     recordCanvas,
     keepIframeSrcFn,
-    newlyAddedElement,
-    cssCaptured
+    newlyAddedElement
   });
   if (!_serializedNode) {
     console.warn(n2, "not serialized");
@@ -1160,7 +1262,7 @@ function serializeNodeWithId(n2, options) {
   let id;
   if (mirror2.hasNode(n2)) {
     id = mirror2.getId(n2);
-  } else if (slimDOMExcluded(_serializedNode, slimDOMOptions) || !preserveWhiteSpace && _serializedNode.type === NodeType$3.Text && !_serializedNode.textContent.replace(/^\s+|\s+$/gm, "").length) {
+  } else if (slimDOMExcluded(_serializedNode, slimDOMOptions) || !preserveWhiteSpace && _serializedNode.type === NodeType$1$1.Text && !_serializedNode.isStyle && !_serializedNode.textContent.replace(/^\s+|\s+$/gm, "").length) {
     id = IGNORED_NODE;
   } else {
     id = genId();
@@ -1174,15 +1276,15 @@ function serializeNodeWithId(n2, options) {
     onSerialize(n2);
   }
   let recordChild = !skipChild;
-  if (serializedNode.type === NodeType$3.Element) {
+  if (serializedNode.type === NodeType$1$1.Element) {
     recordChild = recordChild && !serializedNode.needBlock;
     delete serializedNode.needBlock;
-    const shadowRootEl = index$1.shadowRoot(n2);
+    const shadowRootEl = index$2.shadowRoot(n2);
     if (shadowRootEl && isNativeShadowDom(shadowRootEl))
       serializedNode.isShadowHost = true;
   }
-  if ((serializedNode.type === NodeType$3.Document || serializedNode.type === NodeType$3.Element) && recordChild) {
-    if (slimDOMOptions.headWhitespace && serializedNode.type === NodeType$3.Element && serializedNode.tagName === "head") {
+  if ((serializedNode.type === NodeType$1$1.Document || serializedNode.type === NodeType$1$1.Element) && recordChild) {
+    if (slimDOMOptions.headWhitespace && serializedNode.type === NodeType$1$1.Element && serializedNode.tagName === "head") {
       preserveWhiteSpace = false;
     }
     const bypassOptions = {
@@ -1209,14 +1311,12 @@ function serializeNodeWithId(n2, options) {
       onStylesheetLoad,
       stylesheetLoadTimeout,
       keepIframeSrcFn,
-      cssCaptured: false
+      depth: depth + 1,
+      maxDepth
     };
-    if (serializedNode.type === NodeType$3.Element && serializedNode.tagName === "textarea" && serializedNode.attributes.value !== void 0) ;
+    if (serializedNode.type === NodeType$1$1.Element && serializedNode.tagName === "textarea" && serializedNode.attributes.value !== void 0) ;
     else {
-      if (serializedNode.type === NodeType$3.Element && serializedNode.attributes._cssText !== void 0 && typeof serializedNode.attributes._cssText === "string") {
-        bypassOptions.cssCaptured = true;
-      }
-      for (const childN of Array.from(index$1.childNodes(n2))) {
+      for (const childN of Array.from(index$2.childNodes(n2))) {
         const serializedChildNode = serializeNodeWithId(childN, bypassOptions);
         if (serializedChildNode) {
           serializedNode.childNodes.push(serializedChildNode);
@@ -1224,8 +1324,8 @@ function serializeNodeWithId(n2, options) {
       }
     }
     let shadowRootEl = null;
-    if (isElement(n2) && (shadowRootEl = index$1.shadowRoot(n2))) {
-      for (const childN of Array.from(index$1.childNodes(shadowRootEl))) {
+    if (isElement$1(n2) && (shadowRootEl = index$2.shadowRoot(n2))) {
+      for (const childN of Array.from(index$2.childNodes(shadowRootEl))) {
         const serializedChildNode = serializeNodeWithId(childN, bypassOptions);
         if (serializedChildNode) {
           isNativeShadowDom(shadowRootEl) && (serializedChildNode.isShadow = true);
@@ -1234,11 +1334,11 @@ function serializeNodeWithId(n2, options) {
       }
     }
   }
-  const parent = index$1.parentNode(n2);
+  const parent = index$2.parentNode(n2);
   if (parent && isShadowRoot(parent) && isNativeShadowDom(parent)) {
     serializedNode.isShadow = true;
   }
-  if (serializedNode.type === NodeType$3.Element && serializedNode.tagName === "iframe") {
+  if (serializedNode.type === NodeType$1$1.Element && serializedNode.tagName === "iframe") {
     onceIframeLoaded(
       n2,
       () => {
@@ -1267,7 +1367,9 @@ function serializeNodeWithId(n2, options) {
             iframeLoadTimeout,
             onStylesheetLoad,
             stylesheetLoadTimeout,
-            keepIframeSrcFn
+            keepIframeSrcFn,
+            depth: depth + 1,
+            maxDepth
           });
           if (serializedIframeNode) {
             onIframeLoad(
@@ -1280,7 +1382,7 @@ function serializeNodeWithId(n2, options) {
       iframeLoadTimeout
     );
   }
-  if (serializedNode.type === NodeType$3.Element && serializedNode.tagName === "link" && typeof serializedNode.attributes.rel === "string" && (serializedNode.attributes.rel === "stylesheet" || serializedNode.attributes.rel === "preload" && typeof serializedNode.attributes.href === "string" && extractFileExtension(serializedNode.attributes.href) === "css")) {
+  if (serializedNode.type === NodeType$1$1.Element && serializedNode.tagName === "link" && typeof serializedNode.attributes.rel === "string" && (serializedNode.attributes.rel === "stylesheet" || serializedNode.attributes.rel === "preload" && typeof serializedNode.attributes.href === "string" && extractFileExtension(serializedNode.attributes.href) === "css")) {
     onceStylesheetLoaded(
       n2,
       () => {
@@ -1308,7 +1410,9 @@ function serializeNodeWithId(n2, options) {
             iframeLoadTimeout,
             onStylesheetLoad,
             stylesheetLoadTimeout,
-            keepIframeSrcFn
+            keepIframeSrcFn,
+            depth,
+            maxDepth
           });
           if (serializedLinkNode) {
             onStylesheetLoad(
@@ -1344,7 +1448,8 @@ function snapshot(n2, options) {
     iframeLoadTimeout,
     onStylesheetLoad,
     stylesheetLoadTimeout,
-    keepIframeSrcFn = () => false
+    keepIframeSrcFn = () => false,
+    maxDepth
   } = options || {};
   const maskInputOptions = maskAllInputs === true ? {
     color: true,
@@ -1405,7 +1510,8 @@ function snapshot(n2, options) {
     onStylesheetLoad,
     stylesheetLoadTimeout,
     keepIframeSrcFn,
-    newlyAddedElement: false
+    newlyAddedElement: false,
+    maxDepth
   });
 }
 const MEDIA_SELECTOR = /(max|min)-device-(width|height)/;
@@ -1442,15 +1548,15 @@ const pseudoClassPlugin = {
     };
   }
 };
-function getDefaultExportFromCjs$1(x2) {
-  return x2 && x2.__esModule && Object.prototype.hasOwnProperty.call(x2, "default") ? x2["default"] : x2;
+function getDefaultExportFromCjs$1(x) {
+  return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
 }
 function getAugmentedNamespace$1(n2) {
-  if (n2.__esModule) return n2;
+  if (Object.prototype.hasOwnProperty.call(n2, "__esModule")) return n2;
   var f2 = n2.default;
   if (typeof f2 == "function") {
-    var a2 = function a22() {
-      if (this instanceof a22) {
+    var a2 = function a3() {
+      if (this instanceof a3) {
         return Reflect.construct(f2, arguments, this.constructor);
       }
       return f2.apply(this, arguments);
@@ -1459,8 +1565,8 @@ function getAugmentedNamespace$1(n2) {
   } else a2 = {};
   Object.defineProperty(a2, "__esModule", { value: true });
   Object.keys(n2).forEach(function(k) {
-    var d = Object.getOwnPropertyDescriptor(n2, k);
-    Object.defineProperty(a2, k, d.get ? d : {
+    var d2 = Object.getOwnPropertyDescriptor(n2, k);
+    Object.defineProperty(a2, k, d2.get ? d2 : {
       enumerable: true,
       get: function() {
         return n2[k];
@@ -1470,311 +1576,289 @@ function getAugmentedNamespace$1(n2) {
   return a2;
 }
 var picocolors_browser$1 = { exports: {} };
-var x$1 = String;
-var create$1 = function() {
-  return { isColorSupported: false, reset: x$1, bold: x$1, dim: x$1, italic: x$1, underline: x$1, inverse: x$1, hidden: x$1, strikethrough: x$1, black: x$1, red: x$1, green: x$1, yellow: x$1, blue: x$1, magenta: x$1, cyan: x$1, white: x$1, gray: x$1, bgBlack: x$1, bgRed: x$1, bgGreen: x$1, bgYellow: x$1, bgBlue: x$1, bgMagenta: x$1, bgCyan: x$1, bgWhite: x$1 };
-};
-picocolors_browser$1.exports = create$1();
-picocolors_browser$1.exports.createColors = create$1;
-var picocolors_browserExports$1 = picocolors_browser$1.exports;
+var hasRequiredPicocolors_browser$1;
+function requirePicocolors_browser$1() {
+  if (hasRequiredPicocolors_browser$1) return picocolors_browser$1.exports;
+  hasRequiredPicocolors_browser$1 = 1;
+  var x = String;
+  var create = function() {
+    return { isColorSupported: false, reset: x, bold: x, dim: x, italic: x, underline: x, inverse: x, hidden: x, strikethrough: x, black: x, red: x, green: x, yellow: x, blue: x, magenta: x, cyan: x, white: x, gray: x, bgBlack: x, bgRed: x, bgGreen: x, bgYellow: x, bgBlue: x, bgMagenta: x, bgCyan: x, bgWhite: x, blackBright: x, redBright: x, greenBright: x, yellowBright: x, blueBright: x, magentaBright: x, cyanBright: x, whiteBright: x, bgBlackBright: x, bgRedBright: x, bgGreenBright: x, bgYellowBright: x, bgBlueBright: x, bgMagentaBright: x, bgCyanBright: x, bgWhiteBright: x };
+  };
+  picocolors_browser$1.exports = create();
+  picocolors_browser$1.exports.createColors = create;
+  return picocolors_browser$1.exports;
+}
 const __viteBrowserExternal$2 = {};
 const __viteBrowserExternal$1$1 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: __viteBrowserExternal$2
 }, Symbol.toStringTag, { value: "Module" }));
 const require$$2$1 = /* @__PURE__ */ getAugmentedNamespace$1(__viteBrowserExternal$1$1);
-let pico$1 = picocolors_browserExports$1;
-let terminalHighlight$1$1 = require$$2$1;
-let CssSyntaxError$3$1 = class CssSyntaxError extends Error {
-  constructor(message, line, column, source, file, plugin22) {
-    super(message);
-    this.name = "CssSyntaxError";
-    this.reason = message;
-    if (file) {
-      this.file = file;
-    }
-    if (source) {
-      this.source = source;
-    }
-    if (plugin22) {
-      this.plugin = plugin22;
-    }
-    if (typeof line !== "undefined" && typeof column !== "undefined") {
-      if (typeof line === "number") {
-        this.line = line;
-        this.column = column;
-      } else {
-        this.line = line.line;
-        this.column = line.column;
-        this.endLine = column.line;
-        this.endColumn = column.column;
+var cssSyntaxError$1;
+var hasRequiredCssSyntaxError$1;
+function requireCssSyntaxError$1() {
+  if (hasRequiredCssSyntaxError$1) return cssSyntaxError$1;
+  hasRequiredCssSyntaxError$1 = 1;
+  let pico = /* @__PURE__ */ requirePicocolors_browser$1();
+  let terminalHighlight = require$$2$1;
+  class CssSyntaxError extends Error {
+    constructor(message, line, column, source, file, plugin) {
+      super(message);
+      this.name = "CssSyntaxError";
+      this.reason = message;
+      if (file) {
+        this.file = file;
+      }
+      if (source) {
+        this.source = source;
+      }
+      if (plugin) {
+        this.plugin = plugin;
+      }
+      if (typeof line !== "undefined" && typeof column !== "undefined") {
+        if (typeof line === "number") {
+          this.line = line;
+          this.column = column;
+        } else {
+          this.line = line.line;
+          this.column = line.column;
+          this.endLine = column.line;
+          this.endColumn = column.column;
+        }
+      }
+      this.setMessage();
+      if (Error.captureStackTrace) {
+        Error.captureStackTrace(this, CssSyntaxError);
       }
     }
-    this.setMessage();
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, CssSyntaxError);
-    }
-  }
-  setMessage() {
-    this.message = this.plugin ? this.plugin + ": " : "";
-    this.message += this.file ? this.file : "<css input>";
-    if (typeof this.line !== "undefined") {
-      this.message += ":" + this.line + ":" + this.column;
-    }
-    this.message += ": " + this.reason;
-  }
-  showSourceCode(color) {
-    if (!this.source) return "";
-    let css = this.source;
-    if (color == null) color = pico$1.isColorSupported;
-    if (terminalHighlight$1$1) {
-      if (color) css = terminalHighlight$1$1(css);
-    }
-    let lines = css.split(/\r?\n/);
-    let start = Math.max(this.line - 3, 0);
-    let end = Math.min(this.line + 2, lines.length);
-    let maxWidth = String(end).length;
-    let mark, aside;
-    if (color) {
-      let { bold, gray, red } = pico$1.createColors(true);
-      mark = (text) => bold(red(text));
-      aside = (text) => gray(text);
-    } else {
-      mark = aside = (str) => str;
-    }
-    return lines.slice(start, end).map((line, index2) => {
-      let number = start + 1 + index2;
-      let gutter = " " + (" " + number).slice(-maxWidth) + " | ";
-      if (number === this.line) {
-        let spacing = aside(gutter.replace(/\d/g, " ")) + line.slice(0, this.column - 1).replace(/[^\t]/g, " ");
-        return mark(">") + aside(gutter) + line + "\n " + spacing + mark("^");
+    setMessage() {
+      this.message = this.plugin ? this.plugin + ": " : "";
+      this.message += this.file ? this.file : "<css input>";
+      if (typeof this.line !== "undefined") {
+        this.message += ":" + this.line + ":" + this.column;
       }
-      return " " + aside(gutter) + line;
-    }).join("\n");
-  }
-  toString() {
-    let code = this.showSourceCode();
-    if (code) {
-      code = "\n\n" + code + "\n";
+      this.message += ": " + this.reason;
     }
-    return this.name + ": " + this.message + code;
-  }
-};
-var cssSyntaxError$1 = CssSyntaxError$3$1;
-CssSyntaxError$3$1.default = CssSyntaxError$3$1;
-var symbols$1 = {};
-symbols$1.isClean = Symbol("isClean");
-symbols$1.my = Symbol("my");
-const DEFAULT_RAW$1 = {
-  after: "\n",
-  beforeClose: "\n",
-  beforeComment: "\n",
-  beforeDecl: "\n",
-  beforeOpen: " ",
-  beforeRule: "\n",
-  colon: ": ",
-  commentLeft: " ",
-  commentRight: " ",
-  emptyBody: "",
-  indent: "    ",
-  semicolon: false
-};
-function capitalize$1(str) {
-  return str[0].toUpperCase() + str.slice(1);
-}
-let Stringifier$2$1 = class Stringifier {
-  constructor(builder) {
-    this.builder = builder;
-  }
-  atrule(node2, semicolon) {
-    let name = "@" + node2.name;
-    let params = node2.params ? this.rawValue(node2, "params") : "";
-    if (typeof node2.raws.afterName !== "undefined") {
-      name += node2.raws.afterName;
-    } else if (params) {
-      name += " ";
-    }
-    if (node2.nodes) {
-      this.block(node2, name + params);
-    } else {
-      let end = (node2.raws.between || "") + (semicolon ? ";" : "");
-      this.builder(name + params + end, node2);
-    }
-  }
-  beforeAfter(node2, detect) {
-    let value;
-    if (node2.type === "decl") {
-      value = this.raw(node2, null, "beforeDecl");
-    } else if (node2.type === "comment") {
-      value = this.raw(node2, null, "beforeComment");
-    } else if (detect === "before") {
-      value = this.raw(node2, null, "beforeRule");
-    } else {
-      value = this.raw(node2, null, "beforeClose");
-    }
-    let buf = node2.parent;
-    let depth = 0;
-    while (buf && buf.type !== "root") {
-      depth += 1;
-      buf = buf.parent;
-    }
-    if (value.includes("\n")) {
-      let indent = this.raw(node2, null, "indent");
-      if (indent.length) {
-        for (let step = 0; step < depth; step++) value += indent;
+    showSourceCode(color) {
+      if (!this.source) return "";
+      let css = this.source;
+      if (color == null) color = pico.isColorSupported;
+      let aside = (text) => text;
+      let mark = (text) => text;
+      let highlight = (text) => text;
+      if (color) {
+        let { bold, gray, red } = pico.createColors(true);
+        mark = (text) => bold(red(text));
+        aside = (text) => gray(text);
+        if (terminalHighlight) {
+          highlight = (text) => terminalHighlight(text);
+        }
       }
-    }
-    return value;
-  }
-  block(node2, start) {
-    let between = this.raw(node2, "between", "beforeOpen");
-    this.builder(start + between + "{", node2, "start");
-    let after;
-    if (node2.nodes && node2.nodes.length) {
-      this.body(node2);
-      after = this.raw(node2, "after");
-    } else {
-      after = this.raw(node2, "after", "emptyBody");
-    }
-    if (after) this.builder(after);
-    this.builder("}", node2, "end");
-  }
-  body(node2) {
-    let last = node2.nodes.length - 1;
-    while (last > 0) {
-      if (node2.nodes[last].type !== "comment") break;
-      last -= 1;
-    }
-    let semicolon = this.raw(node2, "semicolon");
-    for (let i2 = 0; i2 < node2.nodes.length; i2++) {
-      let child = node2.nodes[i2];
-      let before = this.raw(child, "before");
-      if (before) this.builder(before);
-      this.stringify(child, last !== i2 || semicolon);
-    }
-  }
-  comment(node2) {
-    let left = this.raw(node2, "left", "commentLeft");
-    let right = this.raw(node2, "right", "commentRight");
-    this.builder("/*" + left + node2.text + right + "*/", node2);
-  }
-  decl(node2, semicolon) {
-    let between = this.raw(node2, "between", "colon");
-    let string = node2.prop + between + this.rawValue(node2, "value");
-    if (node2.important) {
-      string += node2.raws.important || " !important";
-    }
-    if (semicolon) string += ";";
-    this.builder(string, node2);
-  }
-  document(node2) {
-    this.body(node2);
-  }
-  raw(node2, own, detect) {
-    let value;
-    if (!detect) detect = own;
-    if (own) {
-      value = node2.raws[own];
-      if (typeof value !== "undefined") return value;
-    }
-    let parent = node2.parent;
-    if (detect === "before") {
-      if (!parent || parent.type === "root" && parent.first === node2) {
-        return "";
-      }
-      if (parent && parent.type === "document") {
-        return "";
-      }
-    }
-    if (!parent) return DEFAULT_RAW$1[detect];
-    let root2 = node2.root();
-    if (!root2.rawCache) root2.rawCache = {};
-    if (typeof root2.rawCache[detect] !== "undefined") {
-      return root2.rawCache[detect];
-    }
-    if (detect === "before" || detect === "after") {
-      return this.beforeAfter(node2, detect);
-    } else {
-      let method = "raw" + capitalize$1(detect);
-      if (this[method]) {
-        value = this[method](root2, node2);
-      } else {
-        root2.walk((i2) => {
-          value = i2.raws[own];
-          if (typeof value !== "undefined") return false;
-        });
-      }
-    }
-    if (typeof value === "undefined") value = DEFAULT_RAW$1[detect];
-    root2.rawCache[detect] = value;
-    return value;
-  }
-  rawBeforeClose(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length > 0) {
-        if (typeof i2.raws.after !== "undefined") {
-          value = i2.raws.after;
-          if (value.includes("\n")) {
-            value = value.replace(/[^\n]+$/, "");
+      let lines = css.split(/\r?\n/);
+      let start = Math.max(this.line - 3, 0);
+      let end = Math.min(this.line + 2, lines.length);
+      let maxWidth = String(end).length;
+      return lines.slice(start, end).map((line, index2) => {
+        let number = start + 1 + index2;
+        let gutter = " " + (" " + number).slice(-maxWidth) + " | ";
+        if (number === this.line) {
+          if (line.length > 160) {
+            let padding = 20;
+            let subLineStart = Math.max(0, this.column - padding);
+            let subLineEnd = Math.max(
+              this.column + padding,
+              this.endColumn + padding
+            );
+            let subLine = line.slice(subLineStart, subLineEnd);
+            let spacing2 = aside(gutter.replace(/\d/g, " ")) + line.slice(0, Math.min(this.column - 1, padding - 1)).replace(/[^\t]/g, " ");
+            return mark(">") + aside(gutter) + highlight(subLine) + "\n " + spacing2 + mark("^");
           }
-          return false;
+          let spacing = aside(gutter.replace(/\d/g, " ")) + line.slice(0, this.column - 1).replace(/[^\t]/g, " ");
+          return mark(">") + aside(gutter) + highlight(line) + "\n " + spacing + mark("^");
         }
-      }
-    });
-    if (value) value = value.replace(/\S/g, "");
-    return value;
-  }
-  rawBeforeComment(root2, node2) {
-    let value;
-    root2.walkComments((i2) => {
-      if (typeof i2.raws.before !== "undefined") {
-        value = i2.raws.before;
-        if (value.includes("\n")) {
-          value = value.replace(/[^\n]+$/, "");
-        }
-        return false;
-      }
-    });
-    if (typeof value === "undefined") {
-      value = this.raw(node2, null, "beforeDecl");
-    } else if (value) {
-      value = value.replace(/\S/g, "");
+        return " " + aside(gutter) + highlight(line);
+      }).join("\n");
     }
-    return value;
-  }
-  rawBeforeDecl(root2, node2) {
-    let value;
-    root2.walkDecls((i2) => {
-      if (typeof i2.raws.before !== "undefined") {
-        value = i2.raws.before;
-        if (value.includes("\n")) {
-          value = value.replace(/[^\n]+$/, "");
-        }
-        return false;
+    toString() {
+      let code = this.showSourceCode();
+      if (code) {
+        code = "\n\n" + code + "\n";
       }
-    });
-    if (typeof value === "undefined") {
-      value = this.raw(node2, null, "beforeRule");
-    } else if (value) {
-      value = value.replace(/\S/g, "");
+      return this.name + ": " + this.message + code;
     }
-    return value;
   }
-  rawBeforeOpen(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.type !== "decl") {
-        value = i2.raws.between;
-        if (typeof value !== "undefined") return false;
+  cssSyntaxError$1 = CssSyntaxError;
+  CssSyntaxError.default = CssSyntaxError;
+  return cssSyntaxError$1;
+}
+var stringifier$1;
+var hasRequiredStringifier$1;
+function requireStringifier$1() {
+  if (hasRequiredStringifier$1) return stringifier$1;
+  hasRequiredStringifier$1 = 1;
+  const DEFAULT_RAW = {
+    after: "\n",
+    beforeClose: "\n",
+    beforeComment: "\n",
+    beforeDecl: "\n",
+    beforeOpen: " ",
+    beforeRule: "\n",
+    colon: ": ",
+    commentLeft: " ",
+    commentRight: " ",
+    emptyBody: "",
+    indent: "    ",
+    semicolon: false
+  };
+  function capitalize(str) {
+    return str[0].toUpperCase() + str.slice(1);
+  }
+  class Stringifier {
+    constructor(builder) {
+      this.builder = builder;
+    }
+    atrule(node2, semicolon) {
+      let name = "@" + node2.name;
+      let params = node2.params ? this.rawValue(node2, "params") : "";
+      if (typeof node2.raws.afterName !== "undefined") {
+        name += node2.raws.afterName;
+      } else if (params) {
+        name += " ";
       }
-    });
-    return value;
-  }
-  rawBeforeRule(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && (i2.parent !== root2 || root2.first !== i2)) {
+      if (node2.nodes) {
+        this.block(node2, name + params);
+      } else {
+        let end = (node2.raws.between || "") + (semicolon ? ";" : "");
+        this.builder(name + params + end, node2);
+      }
+    }
+    beforeAfter(node2, detect) {
+      let value;
+      if (node2.type === "decl") {
+        value = this.raw(node2, null, "beforeDecl");
+      } else if (node2.type === "comment") {
+        value = this.raw(node2, null, "beforeComment");
+      } else if (detect === "before") {
+        value = this.raw(node2, null, "beforeRule");
+      } else {
+        value = this.raw(node2, null, "beforeClose");
+      }
+      let buf = node2.parent;
+      let depth = 0;
+      while (buf && buf.type !== "root") {
+        depth += 1;
+        buf = buf.parent;
+      }
+      if (value.includes("\n")) {
+        let indent = this.raw(node2, null, "indent");
+        if (indent.length) {
+          for (let step = 0; step < depth; step++) value += indent;
+        }
+      }
+      return value;
+    }
+    block(node2, start) {
+      let between = this.raw(node2, "between", "beforeOpen");
+      this.builder(start + between + "{", node2, "start");
+      let after;
+      if (node2.nodes && node2.nodes.length) {
+        this.body(node2);
+        after = this.raw(node2, "after");
+      } else {
+        after = this.raw(node2, "after", "emptyBody");
+      }
+      if (after) this.builder(after);
+      this.builder("}", node2, "end");
+    }
+    body(node2) {
+      let last = node2.nodes.length - 1;
+      while (last > 0) {
+        if (node2.nodes[last].type !== "comment") break;
+        last -= 1;
+      }
+      let semicolon = this.raw(node2, "semicolon");
+      for (let i2 = 0; i2 < node2.nodes.length; i2++) {
+        let child = node2.nodes[i2];
+        let before = this.raw(child, "before");
+        if (before) this.builder(before);
+        this.stringify(child, last !== i2 || semicolon);
+      }
+    }
+    comment(node2) {
+      let left = this.raw(node2, "left", "commentLeft");
+      let right = this.raw(node2, "right", "commentRight");
+      this.builder("/*" + left + node2.text + right + "*/", node2);
+    }
+    decl(node2, semicolon) {
+      let between = this.raw(node2, "between", "colon");
+      let string = node2.prop + between + this.rawValue(node2, "value");
+      if (node2.important) {
+        string += node2.raws.important || " !important";
+      }
+      if (semicolon) string += ";";
+      this.builder(string, node2);
+    }
+    document(node2) {
+      this.body(node2);
+    }
+    raw(node2, own, detect) {
+      let value;
+      if (!detect) detect = own;
+      if (own) {
+        value = node2.raws[own];
+        if (typeof value !== "undefined") return value;
+      }
+      let parent = node2.parent;
+      if (detect === "before") {
+        if (!parent || parent.type === "root" && parent.first === node2) {
+          return "";
+        }
+        if (parent && parent.type === "document") {
+          return "";
+        }
+      }
+      if (!parent) return DEFAULT_RAW[detect];
+      let root2 = node2.root();
+      if (!root2.rawCache) root2.rawCache = {};
+      if (typeof root2.rawCache[detect] !== "undefined") {
+        return root2.rawCache[detect];
+      }
+      if (detect === "before" || detect === "after") {
+        return this.beforeAfter(node2, detect);
+      } else {
+        let method = "raw" + capitalize(detect);
+        if (this[method]) {
+          value = this[method](root2, node2);
+        } else {
+          root2.walk((i2) => {
+            value = i2.raws[own];
+            if (typeof value !== "undefined") return false;
+          });
+        }
+      }
+      if (typeof value === "undefined") value = DEFAULT_RAW[detect];
+      root2.rawCache[detect] = value;
+      return value;
+    }
+    rawBeforeClose(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length > 0) {
+          if (typeof i2.raws.after !== "undefined") {
+            value = i2.raws.after;
+            if (value.includes("\n")) {
+              value = value.replace(/[^\n]+$/, "");
+            }
+            return false;
+          }
+        }
+      });
+      if (value) value = value.replace(/\S/g, "");
+      return value;
+    }
+    rawBeforeComment(root2, node2) {
+      let value;
+      root2.walkComments((i2) => {
         if (typeof i2.raws.before !== "undefined") {
           value = i2.raws.before;
           if (value.includes("\n")) {
@@ -1782,3219 +1866,3630 @@ let Stringifier$2$1 = class Stringifier {
           }
           return false;
         }
+      });
+      if (typeof value === "undefined") {
+        value = this.raw(node2, null, "beforeDecl");
+      } else if (value) {
+        value = value.replace(/\S/g, "");
       }
-    });
-    if (value) value = value.replace(/\S/g, "");
-    return value;
-  }
-  rawColon(root2) {
-    let value;
-    root2.walkDecls((i2) => {
-      if (typeof i2.raws.between !== "undefined") {
-        value = i2.raws.between.replace(/[^\s:]/g, "");
-        return false;
-      }
-    });
-    return value;
-  }
-  rawEmptyBody(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length === 0) {
-        value = i2.raws.after;
-        if (typeof value !== "undefined") return false;
-      }
-    });
-    return value;
-  }
-  rawIndent(root2) {
-    if (root2.raws.indent) return root2.raws.indent;
-    let value;
-    root2.walk((i2) => {
-      let p = i2.parent;
-      if (p && p !== root2 && p.parent && p.parent === root2) {
+      return value;
+    }
+    rawBeforeDecl(root2, node2) {
+      let value;
+      root2.walkDecls((i2) => {
         if (typeof i2.raws.before !== "undefined") {
-          let parts = i2.raws.before.split("\n");
-          value = parts[parts.length - 1];
-          value = value.replace(/\S/g, "");
+          value = i2.raws.before;
+          if (value.includes("\n")) {
+            value = value.replace(/[^\n]+$/, "");
+          }
           return false;
         }
+      });
+      if (typeof value === "undefined") {
+        value = this.raw(node2, null, "beforeRule");
+      } else if (value) {
+        value = value.replace(/\S/g, "");
       }
-    });
-    return value;
-  }
-  rawSemicolon(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length && i2.last.type === "decl") {
-        value = i2.raws.semicolon;
-        if (typeof value !== "undefined") return false;
-      }
-    });
-    return value;
-  }
-  rawValue(node2, prop) {
-    let value = node2[prop];
-    let raw = node2.raws[prop];
-    if (raw && raw.value === value) {
-      return raw.raw;
+      return value;
     }
-    return value;
-  }
-  root(node2) {
-    this.body(node2);
-    if (node2.raws.after) this.builder(node2.raws.after);
-  }
-  rule(node2) {
-    this.block(node2, this.rawValue(node2, "selector"));
-    if (node2.raws.ownSemicolon) {
-      this.builder(node2.raws.ownSemicolon, node2, "end");
+    rawBeforeOpen(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.type !== "decl") {
+          value = i2.raws.between;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
     }
-  }
-  stringify(node2, semicolon) {
-    if (!this[node2.type]) {
-      throw new Error(
-        "Unknown AST node type " + node2.type + ". Maybe you need to change PostCSS stringifier."
-      );
-    }
-    this[node2.type](node2, semicolon);
-  }
-};
-var stringifier$1 = Stringifier$2$1;
-Stringifier$2$1.default = Stringifier$2$1;
-let Stringifier$1$1 = stringifier$1;
-function stringify$4$1(node2, builder) {
-  let str = new Stringifier$1$1(builder);
-  str.stringify(node2);
-}
-var stringify_1$1 = stringify$4$1;
-stringify$4$1.default = stringify$4$1;
-let { isClean: isClean$2$1, my: my$2$1 } = symbols$1;
-let CssSyntaxError$2$1 = cssSyntaxError$1;
-let Stringifier2$1 = stringifier$1;
-let stringify$3$1 = stringify_1$1;
-function cloneNode$1(obj, parent) {
-  let cloned = new obj.constructor();
-  for (let i2 in obj) {
-    if (!Object.prototype.hasOwnProperty.call(obj, i2)) {
-      continue;
-    }
-    if (i2 === "proxyCache") continue;
-    let value = obj[i2];
-    let type = typeof value;
-    if (i2 === "parent" && type === "object") {
-      if (parent) cloned[i2] = parent;
-    } else if (i2 === "source") {
-      cloned[i2] = value;
-    } else if (Array.isArray(value)) {
-      cloned[i2] = value.map((j) => cloneNode$1(j, cloned));
-    } else {
-      if (type === "object" && value !== null) value = cloneNode$1(value);
-      cloned[i2] = value;
-    }
-  }
-  return cloned;
-}
-let Node$4$1 = class Node2 {
-  constructor(defaults = {}) {
-    this.raws = {};
-    this[isClean$2$1] = false;
-    this[my$2$1] = true;
-    for (let name in defaults) {
-      if (name === "nodes") {
-        this.nodes = [];
-        for (let node2 of defaults[name]) {
-          if (typeof node2.clone === "function") {
-            this.append(node2.clone());
-          } else {
-            this.append(node2);
+    rawBeforeRule(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && (i2.parent !== root2 || root2.first !== i2)) {
+          if (typeof i2.raws.before !== "undefined") {
+            value = i2.raws.before;
+            if (value.includes("\n")) {
+              value = value.replace(/[^\n]+$/, "");
+            }
+            return false;
           }
         }
+      });
+      if (value) value = value.replace(/\S/g, "");
+      return value;
+    }
+    rawColon(root2) {
+      let value;
+      root2.walkDecls((i2) => {
+        if (typeof i2.raws.between !== "undefined") {
+          value = i2.raws.between.replace(/[^\s:]/g, "");
+          return false;
+        }
+      });
+      return value;
+    }
+    rawEmptyBody(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length === 0) {
+          value = i2.raws.after;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
+    }
+    rawIndent(root2) {
+      if (root2.raws.indent) return root2.raws.indent;
+      let value;
+      root2.walk((i2) => {
+        let p2 = i2.parent;
+        if (p2 && p2 !== root2 && p2.parent && p2.parent === root2) {
+          if (typeof i2.raws.before !== "undefined") {
+            let parts = i2.raws.before.split("\n");
+            value = parts[parts.length - 1];
+            value = value.replace(/\S/g, "");
+            return false;
+          }
+        }
+      });
+      return value;
+    }
+    rawSemicolon(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length && i2.last.type === "decl") {
+          value = i2.raws.semicolon;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
+    }
+    rawValue(node2, prop) {
+      let value = node2[prop];
+      let raw = node2.raws[prop];
+      if (raw && raw.value === value) {
+        return raw.raw;
+      }
+      return value;
+    }
+    root(node2) {
+      this.body(node2);
+      if (node2.raws.after) this.builder(node2.raws.after);
+    }
+    rule(node2) {
+      this.block(node2, this.rawValue(node2, "selector"));
+      if (node2.raws.ownSemicolon) {
+        this.builder(node2.raws.ownSemicolon, node2, "end");
+      }
+    }
+    stringify(node2, semicolon) {
+      if (!this[node2.type]) {
+        throw new Error(
+          "Unknown AST node type " + node2.type + ". Maybe you need to change PostCSS stringifier."
+        );
+      }
+      this[node2.type](node2, semicolon);
+    }
+  }
+  stringifier$1 = Stringifier;
+  Stringifier.default = Stringifier;
+  return stringifier$1;
+}
+var stringify_1$1;
+var hasRequiredStringify$1;
+function requireStringify$1() {
+  if (hasRequiredStringify$1) return stringify_1$1;
+  hasRequiredStringify$1 = 1;
+  let Stringifier = requireStringifier$1();
+  function stringify(node2, builder) {
+    let str = new Stringifier(builder);
+    str.stringify(node2);
+  }
+  stringify_1$1 = stringify;
+  stringify.default = stringify;
+  return stringify_1$1;
+}
+var symbols$1 = {};
+var hasRequiredSymbols$1;
+function requireSymbols$1() {
+  if (hasRequiredSymbols$1) return symbols$1;
+  hasRequiredSymbols$1 = 1;
+  symbols$1.isClean = Symbol("isClean");
+  symbols$1.my = Symbol("my");
+  return symbols$1;
+}
+var node$1;
+var hasRequiredNode$1;
+function requireNode$1() {
+  if (hasRequiredNode$1) return node$1;
+  hasRequiredNode$1 = 1;
+  let CssSyntaxError = requireCssSyntaxError$1();
+  let Stringifier = requireStringifier$1();
+  let stringify = requireStringify$1();
+  let { isClean, my } = requireSymbols$1();
+  function cloneNode(obj, parent) {
+    let cloned = new obj.constructor();
+    for (let i2 in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, i2)) {
+        continue;
+      }
+      if (i2 === "proxyCache") continue;
+      let value = obj[i2];
+      let type = typeof value;
+      if (i2 === "parent" && type === "object") {
+        if (parent) cloned[i2] = parent;
+      } else if (i2 === "source") {
+        cloned[i2] = value;
+      } else if (Array.isArray(value)) {
+        cloned[i2] = value.map((j2) => cloneNode(j2, cloned));
       } else {
-        this[name] = defaults[name];
+        if (type === "object" && value !== null) value = cloneNode(value);
+        cloned[i2] = value;
       }
-    }
-  }
-  addToError(error) {
-    error.postcssNode = this;
-    if (error.stack && this.source && /\n\s{4}at /.test(error.stack)) {
-      let s2 = this.source;
-      error.stack = error.stack.replace(
-        /\n\s{4}at /,
-        `$&${s2.input.from}:${s2.start.line}:${s2.start.column}$&`
-      );
-    }
-    return error;
-  }
-  after(add) {
-    this.parent.insertAfter(this, add);
-    return this;
-  }
-  assign(overrides = {}) {
-    for (let name in overrides) {
-      this[name] = overrides[name];
-    }
-    return this;
-  }
-  before(add) {
-    this.parent.insertBefore(this, add);
-    return this;
-  }
-  cleanRaws(keepBetween) {
-    delete this.raws.before;
-    delete this.raws.after;
-    if (!keepBetween) delete this.raws.between;
-  }
-  clone(overrides = {}) {
-    let cloned = cloneNode$1(this);
-    for (let name in overrides) {
-      cloned[name] = overrides[name];
     }
     return cloned;
   }
-  cloneAfter(overrides = {}) {
-    let cloned = this.clone(overrides);
-    this.parent.insertAfter(this, cloned);
-    return cloned;
-  }
-  cloneBefore(overrides = {}) {
-    let cloned = this.clone(overrides);
-    this.parent.insertBefore(this, cloned);
-    return cloned;
-  }
-  error(message, opts = {}) {
-    if (this.source) {
-      let { end, start } = this.rangeBy(opts);
-      return this.source.input.error(
-        message,
-        { column: start.column, line: start.line },
-        { column: end.column, line: end.line },
-        opts
-      );
+  function sourceOffset(inputCSS, position) {
+    if (position && typeof position.offset !== "undefined") {
+      return position.offset;
     }
-    return new CssSyntaxError$2$1(message);
-  }
-  getProxyProcessor() {
-    return {
-      get(node2, prop) {
-        if (prop === "proxyOf") {
-          return node2;
-        } else if (prop === "root") {
-          return () => node2.root().toProxy();
-        } else {
-          return node2[prop];
-        }
-      },
-      set(node2, prop, value) {
-        if (node2[prop] === value) return true;
-        node2[prop] = value;
-        if (prop === "prop" || prop === "value" || prop === "name" || prop === "params" || prop === "important" || /* c8 ignore next */
-        prop === "text") {
-          node2.markDirty();
-        }
-        return true;
+    let column = 1;
+    let line = 1;
+    let offset = 0;
+    for (let i2 = 0; i2 < inputCSS.length; i2++) {
+      if (line === position.line && column === position.column) {
+        offset = i2;
+        break;
       }
-    };
-  }
-  markDirty() {
-    if (this[isClean$2$1]) {
-      this[isClean$2$1] = false;
-      let next = this;
-      while (next = next.parent) {
-        next[isClean$2$1] = false;
-      }
-    }
-  }
-  next() {
-    if (!this.parent) return void 0;
-    let index2 = this.parent.index(this);
-    return this.parent.nodes[index2 + 1];
-  }
-  positionBy(opts, stringRepresentation) {
-    let pos = this.source.start;
-    if (opts.index) {
-      pos = this.positionInside(opts.index, stringRepresentation);
-    } else if (opts.word) {
-      stringRepresentation = this.toString();
-      let index2 = stringRepresentation.indexOf(opts.word);
-      if (index2 !== -1) pos = this.positionInside(index2, stringRepresentation);
-    }
-    return pos;
-  }
-  positionInside(index2, stringRepresentation) {
-    let string = stringRepresentation || this.toString();
-    let column = this.source.start.column;
-    let line = this.source.start.line;
-    for (let i2 = 0; i2 < index2; i2++) {
-      if (string[i2] === "\n") {
+      if (inputCSS[i2] === "\n") {
         column = 1;
         line += 1;
       } else {
         column += 1;
       }
     }
-    return { column, line };
+    return offset;
   }
-  prev() {
-    if (!this.parent) return void 0;
-    let index2 = this.parent.index(this);
-    return this.parent.nodes[index2 - 1];
-  }
-  rangeBy(opts) {
-    let start = {
-      column: this.source.start.column,
-      line: this.source.start.line
-    };
-    let end = this.source.end ? {
-      column: this.source.end.column + 1,
-      line: this.source.end.line
-    } : {
-      column: start.column + 1,
-      line: start.line
-    };
-    if (opts.word) {
-      let stringRepresentation = this.toString();
-      let index2 = stringRepresentation.indexOf(opts.word);
-      if (index2 !== -1) {
-        start = this.positionInside(index2, stringRepresentation);
-        end = this.positionInside(index2 + opts.word.length, stringRepresentation);
-      }
-    } else {
-      if (opts.start) {
-        start = {
-          column: opts.start.column,
-          line: opts.start.line
-        };
-      } else if (opts.index) {
-        start = this.positionInside(opts.index);
-      }
-      if (opts.end) {
-        end = {
-          column: opts.end.column,
-          line: opts.end.line
-        };
-      } else if (typeof opts.endIndex === "number") {
-        end = this.positionInside(opts.endIndex);
-      } else if (opts.index) {
-        end = this.positionInside(opts.index + 1);
-      }
+  class Node2 {
+    get proxyOf() {
+      return this;
     }
-    if (end.line < start.line || end.line === start.line && end.column <= start.column) {
-      end = { column: start.column + 1, line: start.line };
-    }
-    return { end, start };
-  }
-  raw(prop, defaultType) {
-    let str = new Stringifier2$1();
-    return str.raw(this, prop, defaultType);
-  }
-  remove() {
-    if (this.parent) {
-      this.parent.removeChild(this);
-    }
-    this.parent = void 0;
-    return this;
-  }
-  replaceWith(...nodes) {
-    if (this.parent) {
-      let bookmark = this;
-      let foundSelf = false;
-      for (let node2 of nodes) {
-        if (node2 === this) {
-          foundSelf = true;
-        } else if (foundSelf) {
-          this.parent.insertAfter(bookmark, node2);
-          bookmark = node2;
+    constructor(defaults = {}) {
+      this.raws = {};
+      this[isClean] = false;
+      this[my] = true;
+      for (let name in defaults) {
+        if (name === "nodes") {
+          this.nodes = [];
+          for (let node2 of defaults[name]) {
+            if (typeof node2.clone === "function") {
+              this.append(node2.clone());
+            } else {
+              this.append(node2);
+            }
+          }
         } else {
-          this.parent.insertBefore(bookmark, node2);
+          this[name] = defaults[name];
         }
       }
-      if (!foundSelf) {
-        this.remove();
-      }
     }
-    return this;
-  }
-  root() {
-    let result2 = this;
-    while (result2.parent && result2.parent.type !== "document") {
-      result2 = result2.parent;
-    }
-    return result2;
-  }
-  toJSON(_, inputs) {
-    let fixed = {};
-    let emitInputs = inputs == null;
-    inputs = inputs || /* @__PURE__ */ new Map();
-    let inputsNextIndex = 0;
-    for (let name in this) {
-      if (!Object.prototype.hasOwnProperty.call(this, name)) {
-        continue;
+    addToError(error) {
+      error.postcssNode = this;
+      if (error.stack && this.source && /\n\s{4}at /.test(error.stack)) {
+        let s2 = this.source;
+        error.stack = error.stack.replace(
+          /\n\s{4}at /,
+          `$&${s2.input.from}:${s2.start.line}:${s2.start.column}$&`
+        );
       }
-      if (name === "parent" || name === "proxyCache") continue;
-      let value = this[name];
-      if (Array.isArray(value)) {
-        fixed[name] = value.map((i2) => {
-          if (typeof i2 === "object" && i2.toJSON) {
-            return i2.toJSON(null, inputs);
+      return error;
+    }
+    after(add) {
+      this.parent.insertAfter(this, add);
+      return this;
+    }
+    assign(overrides = {}) {
+      for (let name in overrides) {
+        this[name] = overrides[name];
+      }
+      return this;
+    }
+    before(add) {
+      this.parent.insertBefore(this, add);
+      return this;
+    }
+    cleanRaws(keepBetween) {
+      delete this.raws.before;
+      delete this.raws.after;
+      if (!keepBetween) delete this.raws.between;
+    }
+    clone(overrides = {}) {
+      let cloned = cloneNode(this);
+      for (let name in overrides) {
+        cloned[name] = overrides[name];
+      }
+      return cloned;
+    }
+    cloneAfter(overrides = {}) {
+      let cloned = this.clone(overrides);
+      this.parent.insertAfter(this, cloned);
+      return cloned;
+    }
+    cloneBefore(overrides = {}) {
+      let cloned = this.clone(overrides);
+      this.parent.insertBefore(this, cloned);
+      return cloned;
+    }
+    error(message, opts = {}) {
+      if (this.source) {
+        let { end, start } = this.rangeBy(opts);
+        return this.source.input.error(
+          message,
+          { column: start.column, line: start.line },
+          { column: end.column, line: end.line },
+          opts
+        );
+      }
+      return new CssSyntaxError(message);
+    }
+    getProxyProcessor() {
+      return {
+        get(node2, prop) {
+          if (prop === "proxyOf") {
+            return node2;
+          } else if (prop === "root") {
+            return () => node2.root().toProxy();
           } else {
-            return i2;
+            return node2[prop];
+          }
+        },
+        set(node2, prop, value) {
+          if (node2[prop] === value) return true;
+          node2[prop] = value;
+          if (prop === "prop" || prop === "value" || prop === "name" || prop === "params" || prop === "important" || /* c8 ignore next */
+          prop === "text") {
+            node2.markDirty();
+          }
+          return true;
+        }
+      };
+    }
+    /* c8 ignore next 3 */
+    markClean() {
+      this[isClean] = true;
+    }
+    markDirty() {
+      if (this[isClean]) {
+        this[isClean] = false;
+        let next = this;
+        while (next = next.parent) {
+          next[isClean] = false;
+        }
+      }
+    }
+    next() {
+      if (!this.parent) return void 0;
+      let index2 = this.parent.index(this);
+      return this.parent.nodes[index2 + 1];
+    }
+    positionBy(opts = {}) {
+      let pos = this.source.start;
+      if (opts.index) {
+        pos = this.positionInside(opts.index);
+      } else if (opts.word) {
+        let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+        let stringRepresentation = inputString.slice(
+          sourceOffset(inputString, this.source.start),
+          sourceOffset(inputString, this.source.end)
+        );
+        let index2 = stringRepresentation.indexOf(opts.word);
+        if (index2 !== -1) pos = this.positionInside(index2);
+      }
+      return pos;
+    }
+    positionInside(index2) {
+      let column = this.source.start.column;
+      let line = this.source.start.line;
+      let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+      let offset = sourceOffset(inputString, this.source.start);
+      let end = offset + index2;
+      for (let i2 = offset; i2 < end; i2++) {
+        if (inputString[i2] === "\n") {
+          column = 1;
+          line += 1;
+        } else {
+          column += 1;
+        }
+      }
+      return { column, line, offset: end };
+    }
+    prev() {
+      if (!this.parent) return void 0;
+      let index2 = this.parent.index(this);
+      return this.parent.nodes[index2 - 1];
+    }
+    rangeBy(opts = {}) {
+      let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+      let start = {
+        column: this.source.start.column,
+        line: this.source.start.line,
+        offset: sourceOffset(inputString, this.source.start)
+      };
+      let end = this.source.end ? {
+        column: this.source.end.column + 1,
+        line: this.source.end.line,
+        offset: typeof this.source.end.offset === "number" ? (
+          // `source.end.offset` is exclusive, so we don't need to add 1
+          this.source.end.offset
+        ) : (
+          // Since line/column in this.source.end is inclusive,
+          // the `sourceOffset(... , this.source.end)` returns an inclusive offset.
+          // So, we add 1 to convert it to exclusive.
+          sourceOffset(inputString, this.source.end) + 1
+        )
+      } : {
+        column: start.column + 1,
+        line: start.line,
+        offset: start.offset + 1
+      };
+      if (opts.word) {
+        let stringRepresentation = inputString.slice(
+          sourceOffset(inputString, this.source.start),
+          sourceOffset(inputString, this.source.end)
+        );
+        let index2 = stringRepresentation.indexOf(opts.word);
+        if (index2 !== -1) {
+          start = this.positionInside(index2);
+          end = this.positionInside(index2 + opts.word.length);
+        }
+      } else {
+        if (opts.start) {
+          start = {
+            column: opts.start.column,
+            line: opts.start.line,
+            offset: sourceOffset(inputString, opts.start)
+          };
+        } else if (opts.index) {
+          start = this.positionInside(opts.index);
+        }
+        if (opts.end) {
+          end = {
+            column: opts.end.column,
+            line: opts.end.line,
+            offset: sourceOffset(inputString, opts.end)
+          };
+        } else if (typeof opts.endIndex === "number") {
+          end = this.positionInside(opts.endIndex);
+        } else if (opts.index) {
+          end = this.positionInside(opts.index + 1);
+        }
+      }
+      if (end.line < start.line || end.line === start.line && end.column <= start.column) {
+        end = {
+          column: start.column + 1,
+          line: start.line,
+          offset: start.offset + 1
+        };
+      }
+      return { end, start };
+    }
+    raw(prop, defaultType) {
+      let str = new Stringifier();
+      return str.raw(this, prop, defaultType);
+    }
+    remove() {
+      if (this.parent) {
+        this.parent.removeChild(this);
+      }
+      this.parent = void 0;
+      return this;
+    }
+    replaceWith(...nodes) {
+      if (this.parent) {
+        let bookmark = this;
+        let foundSelf = false;
+        for (let node2 of nodes) {
+          if (node2 === this) {
+            foundSelf = true;
+          } else if (foundSelf) {
+            this.parent.insertAfter(bookmark, node2);
+            bookmark = node2;
+          } else {
+            this.parent.insertBefore(bookmark, node2);
+          }
+        }
+        if (!foundSelf) {
+          this.remove();
+        }
+      }
+      return this;
+    }
+    root() {
+      let result2 = this;
+      while (result2.parent && result2.parent.type !== "document") {
+        result2 = result2.parent;
+      }
+      return result2;
+    }
+    toJSON(_, inputs) {
+      let fixed = {};
+      let emitInputs = inputs == null;
+      inputs = inputs || /* @__PURE__ */ new Map();
+      let inputsNextIndex = 0;
+      for (let name in this) {
+        if (!Object.prototype.hasOwnProperty.call(this, name)) {
+          continue;
+        }
+        if (name === "parent" || name === "proxyCache") continue;
+        let value = this[name];
+        if (Array.isArray(value)) {
+          fixed[name] = value.map((i2) => {
+            if (typeof i2 === "object" && i2.toJSON) {
+              return i2.toJSON(null, inputs);
+            } else {
+              return i2;
+            }
+          });
+        } else if (typeof value === "object" && value.toJSON) {
+          fixed[name] = value.toJSON(null, inputs);
+        } else if (name === "source") {
+          if (value == null) continue;
+          let inputId = inputs.get(value.input);
+          if (inputId == null) {
+            inputId = inputsNextIndex;
+            inputs.set(value.input, inputsNextIndex);
+            inputsNextIndex++;
+          }
+          fixed[name] = {
+            end: value.end,
+            inputId,
+            start: value.start
+          };
+        } else {
+          fixed[name] = value;
+        }
+      }
+      if (emitInputs) {
+        fixed.inputs = [...inputs.keys()].map((input2) => input2.toJSON());
+      }
+      return fixed;
+    }
+    toProxy() {
+      if (!this.proxyCache) {
+        this.proxyCache = new Proxy(this, this.getProxyProcessor());
+      }
+      return this.proxyCache;
+    }
+    toString(stringifier2 = stringify) {
+      if (stringifier2.stringify) stringifier2 = stringifier2.stringify;
+      let result2 = "";
+      stringifier2(this, (i2) => {
+        result2 += i2;
+      });
+      return result2;
+    }
+    warn(result2, text, opts = {}) {
+      let data = { node: this };
+      for (let i2 in opts) data[i2] = opts[i2];
+      return result2.warn(text, data);
+    }
+  }
+  node$1 = Node2;
+  Node2.default = Node2;
+  return node$1;
+}
+var comment$1;
+var hasRequiredComment$1;
+function requireComment$1() {
+  if (hasRequiredComment$1) return comment$1;
+  hasRequiredComment$1 = 1;
+  let Node2 = requireNode$1();
+  class Comment extends Node2 {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "comment";
+    }
+  }
+  comment$1 = Comment;
+  Comment.default = Comment;
+  return comment$1;
+}
+var declaration$1;
+var hasRequiredDeclaration$1;
+function requireDeclaration$1() {
+  if (hasRequiredDeclaration$1) return declaration$1;
+  hasRequiredDeclaration$1 = 1;
+  let Node2 = requireNode$1();
+  class Declaration extends Node2 {
+    get variable() {
+      return this.prop.startsWith("--") || this.prop[0] === "$";
+    }
+    constructor(defaults) {
+      if (defaults && typeof defaults.value !== "undefined" && typeof defaults.value !== "string") {
+        defaults = __spreadProps(__spreadValues({}, defaults), { value: String(defaults.value) });
+      }
+      super(defaults);
+      this.type = "decl";
+    }
+  }
+  declaration$1 = Declaration;
+  Declaration.default = Declaration;
+  return declaration$1;
+}
+var container$1;
+var hasRequiredContainer$1;
+function requireContainer$1() {
+  if (hasRequiredContainer$1) return container$1;
+  hasRequiredContainer$1 = 1;
+  let Comment = requireComment$1();
+  let Declaration = requireDeclaration$1();
+  let Node2 = requireNode$1();
+  let { isClean, my } = requireSymbols$1();
+  let AtRule, parse, Root, Rule;
+  function cleanSource(nodes) {
+    return nodes.map((i2) => {
+      if (i2.nodes) i2.nodes = cleanSource(i2.nodes);
+      delete i2.source;
+      return i2;
+    });
+  }
+  function markTreeDirty(node2) {
+    node2[isClean] = false;
+    if (node2.proxyOf.nodes) {
+      for (let i2 of node2.proxyOf.nodes) {
+        markTreeDirty(i2);
+      }
+    }
+  }
+  class Container extends Node2 {
+    get first() {
+      if (!this.proxyOf.nodes) return void 0;
+      return this.proxyOf.nodes[0];
+    }
+    get last() {
+      if (!this.proxyOf.nodes) return void 0;
+      return this.proxyOf.nodes[this.proxyOf.nodes.length - 1];
+    }
+    append(...children) {
+      for (let child of children) {
+        let nodes = this.normalize(child, this.last);
+        for (let node2 of nodes) this.proxyOf.nodes.push(node2);
+      }
+      this.markDirty();
+      return this;
+    }
+    cleanRaws(keepBetween) {
+      super.cleanRaws(keepBetween);
+      if (this.nodes) {
+        for (let node2 of this.nodes) node2.cleanRaws(keepBetween);
+      }
+    }
+    each(callback) {
+      if (!this.proxyOf.nodes) return void 0;
+      let iterator = this.getIterator();
+      let index2, result2;
+      while (this.indexes[iterator] < this.proxyOf.nodes.length) {
+        index2 = this.indexes[iterator];
+        result2 = callback(this.proxyOf.nodes[index2], index2);
+        if (result2 === false) break;
+        this.indexes[iterator] += 1;
+      }
+      delete this.indexes[iterator];
+      return result2;
+    }
+    every(condition) {
+      return this.nodes.every(condition);
+    }
+    getIterator() {
+      if (!this.lastEach) this.lastEach = 0;
+      if (!this.indexes) this.indexes = {};
+      this.lastEach += 1;
+      let iterator = this.lastEach;
+      this.indexes[iterator] = 0;
+      return iterator;
+    }
+    getProxyProcessor() {
+      return {
+        get(node2, prop) {
+          if (prop === "proxyOf") {
+            return node2;
+          } else if (!node2[prop]) {
+            return node2[prop];
+          } else if (prop === "each" || typeof prop === "string" && prop.startsWith("walk")) {
+            return (...args) => {
+              return node2[prop](
+                ...args.map((i2) => {
+                  if (typeof i2 === "function") {
+                    return (child, index2) => i2(child.toProxy(), index2);
+                  } else {
+                    return i2;
+                  }
+                })
+              );
+            };
+          } else if (prop === "every" || prop === "some") {
+            return (cb) => {
+              return node2[prop](
+                (child, ...other) => cb(child.toProxy(), ...other)
+              );
+            };
+          } else if (prop === "root") {
+            return () => node2.root().toProxy();
+          } else if (prop === "nodes") {
+            return node2.nodes.map((i2) => i2.toProxy());
+          } else if (prop === "first" || prop === "last") {
+            return node2[prop].toProxy();
+          } else {
+            return node2[prop];
+          }
+        },
+        set(node2, prop, value) {
+          if (node2[prop] === value) return true;
+          node2[prop] = value;
+          if (prop === "name" || prop === "params" || prop === "selector") {
+            node2.markDirty();
+          }
+          return true;
+        }
+      };
+    }
+    index(child) {
+      if (typeof child === "number") return child;
+      if (child.proxyOf) child = child.proxyOf;
+      return this.proxyOf.nodes.indexOf(child);
+    }
+    insertAfter(exist, add) {
+      let existIndex = this.index(exist);
+      let nodes = this.normalize(add, this.proxyOf.nodes[existIndex]).reverse();
+      existIndex = this.index(exist);
+      for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex + 1, 0, node2);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (existIndex < index2) {
+          this.indexes[id] = index2 + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    insertBefore(exist, add) {
+      let existIndex = this.index(exist);
+      let type = existIndex === 0 ? "prepend" : false;
+      let nodes = this.normalize(
+        add,
+        this.proxyOf.nodes[existIndex],
+        type
+      ).reverse();
+      existIndex = this.index(exist);
+      for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex, 0, node2);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (existIndex <= index2) {
+          this.indexes[id] = index2 + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    normalize(nodes, sample) {
+      if (typeof nodes === "string") {
+        nodes = cleanSource(parse(nodes).nodes);
+      } else if (typeof nodes === "undefined") {
+        nodes = [];
+      } else if (Array.isArray(nodes)) {
+        nodes = nodes.slice(0);
+        for (let i2 of nodes) {
+          if (i2.parent) i2.parent.removeChild(i2, "ignore");
+        }
+      } else if (nodes.type === "root" && this.type !== "document") {
+        nodes = nodes.nodes.slice(0);
+        for (let i2 of nodes) {
+          if (i2.parent) i2.parent.removeChild(i2, "ignore");
+        }
+      } else if (nodes.type) {
+        nodes = [nodes];
+      } else if (nodes.prop) {
+        if (typeof nodes.value === "undefined") {
+          throw new Error("Value field is missed in node creation");
+        } else if (typeof nodes.value !== "string") {
+          nodes.value = String(nodes.value);
+        }
+        nodes = [new Declaration(nodes)];
+      } else if (nodes.selector || nodes.selectors) {
+        nodes = [new Rule(nodes)];
+      } else if (nodes.name) {
+        nodes = [new AtRule(nodes)];
+      } else if (nodes.text) {
+        nodes = [new Comment(nodes)];
+      } else {
+        throw new Error("Unknown node type in node creation");
+      }
+      let processed = nodes.map((i2) => {
+        if (!i2[my]) Container.rebuild(i2);
+        i2 = i2.proxyOf;
+        if (i2.parent) i2.parent.removeChild(i2);
+        if (i2[isClean]) markTreeDirty(i2);
+        if (!i2.raws) i2.raws = {};
+        if (typeof i2.raws.before === "undefined") {
+          if (sample && typeof sample.raws.before !== "undefined") {
+            i2.raws.before = sample.raws.before.replace(/\S/g, "");
+          }
+        }
+        i2.parent = this.proxyOf;
+        return i2;
+      });
+      return processed;
+    }
+    prepend(...children) {
+      children = children.reverse();
+      for (let child of children) {
+        let nodes = this.normalize(child, this.first, "prepend").reverse();
+        for (let node2 of nodes) this.proxyOf.nodes.unshift(node2);
+        for (let id in this.indexes) {
+          this.indexes[id] = this.indexes[id] + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    push(child) {
+      child.parent = this;
+      this.proxyOf.nodes.push(child);
+      return this;
+    }
+    removeAll() {
+      for (let node2 of this.proxyOf.nodes) node2.parent = void 0;
+      this.proxyOf.nodes = [];
+      this.markDirty();
+      return this;
+    }
+    removeChild(child) {
+      child = this.index(child);
+      this.proxyOf.nodes[child].parent = void 0;
+      this.proxyOf.nodes.splice(child, 1);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (index2 >= child) {
+          this.indexes[id] = index2 - 1;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    replaceValues(pattern, opts, callback) {
+      if (!callback) {
+        callback = opts;
+        opts = {};
+      }
+      this.walkDecls((decl) => {
+        if (opts.props && !opts.props.includes(decl.prop)) return;
+        if (opts.fast && !decl.value.includes(opts.fast)) return;
+        decl.value = decl.value.replace(pattern, callback);
+      });
+      this.markDirty();
+      return this;
+    }
+    some(condition) {
+      return this.nodes.some(condition);
+    }
+    walk(callback) {
+      return this.each((child, i2) => {
+        let result2;
+        try {
+          result2 = callback(child, i2);
+        } catch (e2) {
+          throw child.addToError(e2);
+        }
+        if (result2 !== false && child.walk) {
+          result2 = child.walk(callback);
+        }
+        return result2;
+      });
+    }
+    walkAtRules(name, callback) {
+      if (!callback) {
+        callback = name;
+        return this.walk((child, i2) => {
+          if (child.type === "atrule") {
+            return callback(child, i2);
           }
         });
-      } else if (typeof value === "object" && value.toJSON) {
-        fixed[name] = value.toJSON(null, inputs);
-      } else if (name === "source") {
-        let inputId = inputs.get(value.input);
-        if (inputId == null) {
-          inputId = inputsNextIndex;
-          inputs.set(value.input, inputsNextIndex);
-          inputsNextIndex++;
+      }
+      if (name instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "atrule" && name.test(child.name)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "atrule" && child.name === name) {
+          return callback(child, i2);
         }
-        fixed[name] = {
-          end: value.end,
-          inputId,
-          start: value.start
-        };
-      } else {
-        fixed[name] = value;
+      });
+    }
+    walkComments(callback) {
+      return this.walk((child, i2) => {
+        if (child.type === "comment") {
+          return callback(child, i2);
+        }
+      });
+    }
+    walkDecls(prop, callback) {
+      if (!callback) {
+        callback = prop;
+        return this.walk((child, i2) => {
+          if (child.type === "decl") {
+            return callback(child, i2);
+          }
+        });
+      }
+      if (prop instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "decl" && prop.test(child.prop)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "decl" && child.prop === prop) {
+          return callback(child, i2);
+        }
+      });
+    }
+    walkRules(selector, callback) {
+      if (!callback) {
+        callback = selector;
+        return this.walk((child, i2) => {
+          if (child.type === "rule") {
+            return callback(child, i2);
+          }
+        });
+      }
+      if (selector instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "rule" && selector.test(child.selector)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "rule" && child.selector === selector) {
+          return callback(child, i2);
+        }
+      });
+    }
+  }
+  Container.registerParse = (dependant) => {
+    parse = dependant;
+  };
+  Container.registerRule = (dependant) => {
+    Rule = dependant;
+  };
+  Container.registerAtRule = (dependant) => {
+    AtRule = dependant;
+  };
+  Container.registerRoot = (dependant) => {
+    Root = dependant;
+  };
+  container$1 = Container;
+  Container.default = Container;
+  Container.rebuild = (node2) => {
+    if (node2.type === "atrule") {
+      Object.setPrototypeOf(node2, AtRule.prototype);
+    } else if (node2.type === "rule") {
+      Object.setPrototypeOf(node2, Rule.prototype);
+    } else if (node2.type === "decl") {
+      Object.setPrototypeOf(node2, Declaration.prototype);
+    } else if (node2.type === "comment") {
+      Object.setPrototypeOf(node2, Comment.prototype);
+    } else if (node2.type === "root") {
+      Object.setPrototypeOf(node2, Root.prototype);
+    }
+    node2[my] = true;
+    if (node2.nodes) {
+      node2.nodes.forEach((child) => {
+        Container.rebuild(child);
+      });
+    }
+  };
+  return container$1;
+}
+var atRule$1;
+var hasRequiredAtRule$1;
+function requireAtRule$1() {
+  if (hasRequiredAtRule$1) return atRule$1;
+  hasRequiredAtRule$1 = 1;
+  let Container = requireContainer$1();
+  class AtRule extends Container {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "atrule";
+    }
+    append(...children) {
+      if (!this.proxyOf.nodes) this.nodes = [];
+      return super.append(...children);
+    }
+    prepend(...children) {
+      if (!this.proxyOf.nodes) this.nodes = [];
+      return super.prepend(...children);
+    }
+  }
+  atRule$1 = AtRule;
+  AtRule.default = AtRule;
+  Container.registerAtRule(AtRule);
+  return atRule$1;
+}
+var document$2;
+var hasRequiredDocument$1;
+function requireDocument$1() {
+  if (hasRequiredDocument$1) return document$2;
+  hasRequiredDocument$1 = 1;
+  let Container = requireContainer$1();
+  let LazyResult, Processor;
+  class Document2 extends Container {
+    constructor(defaults) {
+      super(__spreadValues({ type: "document" }, defaults));
+      if (!this.nodes) {
+        this.nodes = [];
       }
     }
-    if (emitInputs) {
-      fixed.inputs = [...inputs.keys()].map((input2) => input2.toJSON());
+    toResult(opts = {}) {
+      let lazy = new LazyResult(new Processor(), this, opts);
+      return lazy.stringify();
     }
-    return fixed;
   }
-  toProxy() {
-    if (!this.proxyCache) {
-      this.proxyCache = new Proxy(this, this.getProxyProcessor());
-    }
-    return this.proxyCache;
-  }
-  toString(stringifier2 = stringify$3$1) {
-    if (stringifier2.stringify) stringifier2 = stringifier2.stringify;
-    let result2 = "";
-    stringifier2(this, (i2) => {
-      result2 += i2;
-    });
-    return result2;
-  }
-  warn(result2, text, opts) {
-    let data = { node: this };
-    for (let i2 in opts) data[i2] = opts[i2];
-    return result2.warn(text, data);
-  }
-  get proxyOf() {
-    return this;
-  }
-};
-var node$1 = Node$4$1;
-Node$4$1.default = Node$4$1;
-let Node$3$1 = node$1;
-let Declaration$4$1 = class Declaration extends Node$3$1 {
-  constructor(defaults) {
-    if (defaults && typeof defaults.value !== "undefined" && typeof defaults.value !== "string") {
-      defaults = __spreadProps(__spreadValues({}, defaults), { value: String(defaults.value) });
-    }
-    super(defaults);
-    this.type = "decl";
-  }
-  get variable() {
-    return this.prop.startsWith("--") || this.prop[0] === "$";
-  }
-};
-var declaration$1 = Declaration$4$1;
-Declaration$4$1.default = Declaration$4$1;
-let urlAlphabet$1 = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
-let customAlphabet$1 = (alphabet, defaultSize = 21) => {
-  return (size = defaultSize) => {
+  Document2.registerLazyResult = (dependant) => {
+    LazyResult = dependant;
+  };
+  Document2.registerProcessor = (dependant) => {
+    Processor = dependant;
+  };
+  document$2 = Document2;
+  Document2.default = Document2;
+  return document$2;
+}
+var nonSecure$1;
+var hasRequiredNonSecure$1;
+function requireNonSecure$1() {
+  if (hasRequiredNonSecure$1) return nonSecure$1;
+  hasRequiredNonSecure$1 = 1;
+  let urlAlphabet = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
+  let customAlphabet = (alphabet, defaultSize = 21) => {
+    return (size = defaultSize) => {
+      let id = "";
+      let i2 = size | 0;
+      while (i2--) {
+        id += alphabet[Math.random() * alphabet.length | 0];
+      }
+      return id;
+    };
+  };
+  let nanoid = (size = 21) => {
     let id = "";
-    let i2 = size;
+    let i2 = size | 0;
     while (i2--) {
-      id += alphabet[Math.random() * alphabet.length | 0];
+      id += urlAlphabet[Math.random() * 64 | 0];
     }
     return id;
   };
-};
-let nanoid$1$1 = (size = 21) => {
-  let id = "";
-  let i2 = size;
-  while (i2--) {
-    id += urlAlphabet$1[Math.random() * 64 | 0];
-  }
-  return id;
-};
-var nonSecure$1 = { nanoid: nanoid$1$1, customAlphabet: customAlphabet$1 };
-let { SourceMapConsumer: SourceMapConsumer$2$1, SourceMapGenerator: SourceMapGenerator$2$1 } = require$$2$1;
-let { existsSync: existsSync$1, readFileSync: readFileSync$1 } = require$$2$1;
-let { dirname: dirname$1$1, join: join$1 } = require$$2$1;
-function fromBase64$1(str) {
-  if (Buffer) {
-    return Buffer.from(str, "base64").toString();
-  } else {
-    return window.atob(str);
-  }
+  nonSecure$1 = { nanoid, customAlphabet };
+  return nonSecure$1;
 }
-let PreviousMap$2$1 = class PreviousMap {
-  constructor(css, opts) {
-    if (opts.map === false) return;
-    this.loadAnnotation(css);
-    this.inline = this.startWith(this.annotation, "data:");
-    let prev = opts.map ? opts.map.prev : void 0;
-    let text = this.loadMap(opts.from, prev);
-    if (!this.mapFile && opts.from) {
-      this.mapFile = opts.from;
-    }
-    if (this.mapFile) this.root = dirname$1$1(this.mapFile);
-    if (text) this.text = text;
-  }
-  consumer() {
-    if (!this.consumerCache) {
-      this.consumerCache = new SourceMapConsumer$2$1(this.text);
-    }
-    return this.consumerCache;
-  }
-  decodeInline(text) {
-    let baseCharsetUri = /^data:application\/json;charset=utf-?8;base64,/;
-    let baseUri = /^data:application\/json;base64,/;
-    let charsetUri = /^data:application\/json;charset=utf-?8,/;
-    let uri = /^data:application\/json,/;
-    if (charsetUri.test(text) || uri.test(text)) {
-      return decodeURIComponent(text.substr(RegExp.lastMatch.length));
-    }
-    if (baseCharsetUri.test(text) || baseUri.test(text)) {
-      return fromBase64$1(text.substr(RegExp.lastMatch.length));
-    }
-    let encoding = text.match(/data:application\/json;([^,]+),/)[1];
-    throw new Error("Unsupported source map encoding " + encoding);
-  }
-  getAnnotationURL(sourceMapString) {
-    return sourceMapString.replace(/^\/\*\s*# sourceMappingURL=/, "").trim();
-  }
-  isMap(map) {
-    if (typeof map !== "object") return false;
-    return typeof map.mappings === "string" || typeof map._mappings === "string" || Array.isArray(map.sections);
-  }
-  loadAnnotation(css) {
-    let comments = css.match(/\/\*\s*# sourceMappingURL=/gm);
-    if (!comments) return;
-    let start = css.lastIndexOf(comments.pop());
-    let end = css.indexOf("*/", start);
-    if (start > -1 && end > -1) {
-      this.annotation = this.getAnnotationURL(css.substring(start, end));
-    }
-  }
-  loadFile(path) {
-    this.root = dirname$1$1(path);
-    if (existsSync$1(path)) {
-      this.mapFile = path;
-      return readFileSync$1(path, "utf-8").toString().trim();
-    }
-  }
-  loadMap(file, prev) {
-    if (prev === false) return false;
-    if (prev) {
-      if (typeof prev === "string") {
-        return prev;
-      } else if (typeof prev === "function") {
-        let prevPath = prev(file);
-        if (prevPath) {
-          let map = this.loadFile(prevPath);
-          if (!map) {
-            throw new Error(
-              "Unable to load previous source map: " + prevPath.toString()
-            );
-          }
-          return map;
-        }
-      } else if (prev instanceof SourceMapConsumer$2$1) {
-        return SourceMapGenerator$2$1.fromSourceMap(prev).toString();
-      } else if (prev instanceof SourceMapGenerator$2$1) {
-        return prev.toString();
-      } else if (this.isMap(prev)) {
-        return JSON.stringify(prev);
-      } else {
-        throw new Error(
-          "Unsupported previous source map format: " + prev.toString()
-        );
-      }
-    } else if (this.inline) {
-      return this.decodeInline(this.annotation);
-    } else if (this.annotation) {
-      let map = this.annotation;
-      if (file) map = join$1(dirname$1$1(file), map);
-      return this.loadFile(map);
-    }
-  }
-  startWith(string, start) {
-    if (!string) return false;
-    return string.substr(0, start.length) === start;
-  }
-  withContent() {
-    return !!(this.consumer().sourcesContent && this.consumer().sourcesContent.length > 0);
-  }
-};
-var previousMap$1 = PreviousMap$2$1;
-PreviousMap$2$1.default = PreviousMap$2$1;
-let { SourceMapConsumer: SourceMapConsumer$1$1, SourceMapGenerator: SourceMapGenerator$1$1 } = require$$2$1;
-let { fileURLToPath: fileURLToPath$1, pathToFileURL: pathToFileURL$1$1 } = require$$2$1;
-let { isAbsolute: isAbsolute$1, resolve: resolve$1$1 } = require$$2$1;
-let { nanoid: nanoid$2 } = nonSecure$1;
-let terminalHighlight$2 = require$$2$1;
-let CssSyntaxError$1$1 = cssSyntaxError$1;
-let PreviousMap$1$1 = previousMap$1;
-let fromOffsetCache$1 = Symbol("fromOffsetCache");
-let sourceMapAvailable$1$1 = Boolean(SourceMapConsumer$1$1 && SourceMapGenerator$1$1);
-let pathAvailable$1$1 = Boolean(resolve$1$1 && isAbsolute$1);
-let Input$4$1 = class Input {
-  constructor(css, opts = {}) {
-    if (css === null || typeof css === "undefined" || typeof css === "object" && !css.toString) {
-      throw new Error(`PostCSS received ${css} instead of CSS string`);
-    }
-    this.css = css.toString();
-    if (this.css[0] === "\uFEFF" || this.css[0] === "\uFFFE") {
-      this.hasBOM = true;
-      this.css = this.css.slice(1);
+var previousMap$1;
+var hasRequiredPreviousMap$1;
+function requirePreviousMap$1() {
+  if (hasRequiredPreviousMap$1) return previousMap$1;
+  hasRequiredPreviousMap$1 = 1;
+  let { existsSync, readFileSync } = require$$2$1;
+  let { dirname, join } = require$$2$1;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2$1;
+  function fromBase64(str) {
+    if (Buffer) {
+      return Buffer.from(str, "base64").toString();
     } else {
-      this.hasBOM = false;
+      return window.atob(str);
     }
-    if (opts.from) {
-      if (!pathAvailable$1$1 || /^\w+:\/\//.test(opts.from) || isAbsolute$1(opts.from)) {
-        this.file = opts.from;
-      } else {
-        this.file = resolve$1$1(opts.from);
-      }
-    }
-    if (pathAvailable$1$1 && sourceMapAvailable$1$1) {
-      let map = new PreviousMap$1$1(this.css, opts);
-      if (map.text) {
-        this.map = map;
-        let file = map.consumer().file;
-        if (!this.file && file) this.file = this.mapResolve(file);
-      }
-    }
-    if (!this.file) {
-      this.id = "<input css " + nanoid$2(6) + ">";
-    }
-    if (this.map) this.map.file = this.from;
   }
-  error(message, line, column, opts = {}) {
-    let result2, endLine, endColumn;
-    if (line && typeof line === "object") {
-      let start = line;
-      let end = column;
-      if (typeof start.offset === "number") {
-        let pos = this.fromOffset(start.offset);
+  class PreviousMap {
+    constructor(css, opts) {
+      if (opts.map === false) return;
+      this.loadAnnotation(css);
+      this.inline = this.startWith(this.annotation, "data:");
+      let prev = opts.map ? opts.map.prev : void 0;
+      let text = this.loadMap(opts.from, prev);
+      if (!this.mapFile && opts.from) {
+        this.mapFile = opts.from;
+      }
+      if (this.mapFile) this.root = dirname(this.mapFile);
+      if (text) this.text = text;
+    }
+    consumer() {
+      if (!this.consumerCache) {
+        this.consumerCache = new SourceMapConsumer(this.text);
+      }
+      return this.consumerCache;
+    }
+    decodeInline(text) {
+      let baseCharsetUri = /^data:application\/json;charset=utf-?8;base64,/;
+      let baseUri = /^data:application\/json;base64,/;
+      let charsetUri = /^data:application\/json;charset=utf-?8,/;
+      let uri = /^data:application\/json,/;
+      let uriMatch = text.match(charsetUri) || text.match(uri);
+      if (uriMatch) {
+        return decodeURIComponent(text.substr(uriMatch[0].length));
+      }
+      let baseUriMatch = text.match(baseCharsetUri) || text.match(baseUri);
+      if (baseUriMatch) {
+        return fromBase64(text.substr(baseUriMatch[0].length));
+      }
+      let encoding = text.match(/data:application\/json;([^,]+),/)[1];
+      throw new Error("Unsupported source map encoding " + encoding);
+    }
+    getAnnotationURL(sourceMapString) {
+      return sourceMapString.replace(/^\/\*\s*# sourceMappingURL=/, "").trim();
+    }
+    isMap(map) {
+      if (typeof map !== "object") return false;
+      return typeof map.mappings === "string" || typeof map._mappings === "string" || Array.isArray(map.sections);
+    }
+    loadAnnotation(css) {
+      let comments = css.match(/\/\*\s*# sourceMappingURL=/g);
+      if (!comments) return;
+      let start = css.lastIndexOf(comments.pop());
+      let end = css.indexOf("*/", start);
+      if (start > -1 && end > -1) {
+        this.annotation = this.getAnnotationURL(css.substring(start, end));
+      }
+    }
+    loadFile(path) {
+      this.root = dirname(path);
+      if (existsSync(path)) {
+        this.mapFile = path;
+        return readFileSync(path, "utf-8").toString().trim();
+      }
+    }
+    loadMap(file, prev) {
+      if (prev === false) return false;
+      if (prev) {
+        if (typeof prev === "string") {
+          return prev;
+        } else if (typeof prev === "function") {
+          let prevPath = prev(file);
+          if (prevPath) {
+            let map = this.loadFile(prevPath);
+            if (!map) {
+              throw new Error(
+                "Unable to load previous source map: " + prevPath.toString()
+              );
+            }
+            return map;
+          }
+        } else if (prev instanceof SourceMapConsumer) {
+          return SourceMapGenerator.fromSourceMap(prev).toString();
+        } else if (prev instanceof SourceMapGenerator) {
+          return prev.toString();
+        } else if (this.isMap(prev)) {
+          return JSON.stringify(prev);
+        } else {
+          throw new Error(
+            "Unsupported previous source map format: " + prev.toString()
+          );
+        }
+      } else if (this.inline) {
+        return this.decodeInline(this.annotation);
+      } else if (this.annotation) {
+        let map = this.annotation;
+        if (file) map = join(dirname(file), map);
+        return this.loadFile(map);
+      }
+    }
+    startWith(string, start) {
+      if (!string) return false;
+      return string.substr(0, start.length) === start;
+    }
+    withContent() {
+      return !!(this.consumer().sourcesContent && this.consumer().sourcesContent.length > 0);
+    }
+  }
+  previousMap$1 = PreviousMap;
+  PreviousMap.default = PreviousMap;
+  return previousMap$1;
+}
+var input$1;
+var hasRequiredInput$1;
+function requireInput$1() {
+  if (hasRequiredInput$1) return input$1;
+  hasRequiredInput$1 = 1;
+  let { nanoid } = /* @__PURE__ */ requireNonSecure$1();
+  let { isAbsolute, resolve } = require$$2$1;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2$1;
+  let { fileURLToPath, pathToFileURL } = require$$2$1;
+  let CssSyntaxError = requireCssSyntaxError$1();
+  let PreviousMap = requirePreviousMap$1();
+  let terminalHighlight = require$$2$1;
+  let lineToIndexCache = Symbol("lineToIndexCache");
+  let sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
+  let pathAvailable = Boolean(resolve && isAbsolute);
+  function getLineToIndex(input2) {
+    if (input2[lineToIndexCache]) return input2[lineToIndexCache];
+    let lines = input2.css.split("\n");
+    let lineToIndex = new Array(lines.length);
+    let prevIndex = 0;
+    for (let i2 = 0, l2 = lines.length; i2 < l2; i2++) {
+      lineToIndex[i2] = prevIndex;
+      prevIndex += lines[i2].length + 1;
+    }
+    input2[lineToIndexCache] = lineToIndex;
+    return lineToIndex;
+  }
+  class Input {
+    get from() {
+      return this.file || this.id;
+    }
+    constructor(css, opts = {}) {
+      if (css === null || typeof css === "undefined" || typeof css === "object" && !css.toString) {
+        throw new Error(`PostCSS received ${css} instead of CSS string`);
+      }
+      this.css = css.toString();
+      if (this.css[0] === "\uFEFF" || this.css[0] === "\uFFFE") {
+        this.hasBOM = true;
+        this.css = this.css.slice(1);
+      } else {
+        this.hasBOM = false;
+      }
+      this.document = this.css;
+      if (opts.document) this.document = opts.document.toString();
+      if (opts.from) {
+        if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute(opts.from)) {
+          this.file = opts.from;
+        } else {
+          this.file = resolve(opts.from);
+        }
+      }
+      if (pathAvailable && sourceMapAvailable) {
+        let map = new PreviousMap(this.css, opts);
+        if (map.text) {
+          this.map = map;
+          let file = map.consumer().file;
+          if (!this.file && file) this.file = this.mapResolve(file);
+        }
+      }
+      if (!this.file) {
+        this.id = "<input css " + nanoid(6) + ">";
+      }
+      if (this.map) this.map.file = this.from;
+    }
+    error(message, line, column, opts = {}) {
+      let endColumn, endLine, endOffset, offset, result2;
+      if (line && typeof line === "object") {
+        let start = line;
+        let end = column;
+        if (typeof start.offset === "number") {
+          offset = start.offset;
+          let pos = this.fromOffset(offset);
+          line = pos.line;
+          column = pos.col;
+        } else {
+          line = start.line;
+          column = start.column;
+          offset = this.fromLineAndColumn(line, column);
+        }
+        if (typeof end.offset === "number") {
+          endOffset = end.offset;
+          let pos = this.fromOffset(endOffset);
+          endLine = pos.line;
+          endColumn = pos.col;
+        } else {
+          endLine = end.line;
+          endColumn = end.column;
+          endOffset = this.fromLineAndColumn(end.line, end.column);
+        }
+      } else if (!column) {
+        offset = line;
+        let pos = this.fromOffset(offset);
         line = pos.line;
         column = pos.col;
       } else {
-        line = start.line;
-        column = start.column;
+        offset = this.fromLineAndColumn(line, column);
       }
-      if (typeof end.offset === "number") {
-        let pos = this.fromOffset(end.offset);
-        endLine = pos.line;
-        endColumn = pos.col;
+      let origin = this.origin(line, column, endLine, endColumn);
+      if (origin) {
+        result2 = new CssSyntaxError(
+          message,
+          origin.endLine === void 0 ? origin.line : { column: origin.column, line: origin.line },
+          origin.endLine === void 0 ? origin.column : { column: origin.endColumn, line: origin.endLine },
+          origin.source,
+          origin.file,
+          opts.plugin
+        );
       } else {
-        endLine = end.line;
-        endColumn = end.column;
+        result2 = new CssSyntaxError(
+          message,
+          endLine === void 0 ? line : { column, line },
+          endLine === void 0 ? column : { column: endColumn, line: endLine },
+          this.css,
+          this.file,
+          opts.plugin
+        );
       }
-    } else if (!column) {
-      let pos = this.fromOffset(line);
-      line = pos.line;
-      column = pos.col;
-    }
-    let origin = this.origin(line, column, endLine, endColumn);
-    if (origin) {
-      result2 = new CssSyntaxError$1$1(
-        message,
-        origin.endLine === void 0 ? origin.line : { column: origin.column, line: origin.line },
-        origin.endLine === void 0 ? origin.column : { column: origin.endColumn, line: origin.endLine },
-        origin.source,
-        origin.file,
-        opts.plugin
-      );
-    } else {
-      result2 = new CssSyntaxError$1$1(
-        message,
-        endLine === void 0 ? line : { column, line },
-        endLine === void 0 ? column : { column: endColumn, line: endLine },
-        this.css,
-        this.file,
-        opts.plugin
-      );
-    }
-    result2.input = { column, endColumn, endLine, line, source: this.css };
-    if (this.file) {
-      if (pathToFileURL$1$1) {
-        result2.input.url = pathToFileURL$1$1(this.file).toString();
+      result2.input = { column, endColumn, endLine, endOffset, line, offset, source: this.css };
+      if (this.file) {
+        if (pathToFileURL) {
+          result2.input.url = pathToFileURL(this.file).toString();
+        }
+        result2.input.file = this.file;
       }
-      result2.input.file = this.file;
+      return result2;
     }
-    return result2;
-  }
-  fromOffset(offset) {
-    let lastLine, lineToIndex;
-    if (!this[fromOffsetCache$1]) {
-      let lines = this.css.split("\n");
-      lineToIndex = new Array(lines.length);
-      let prevIndex = 0;
-      for (let i2 = 0, l2 = lines.length; i2 < l2; i2++) {
-        lineToIndex[i2] = prevIndex;
-        prevIndex += lines[i2].length + 1;
+    fromLineAndColumn(line, column) {
+      let lineToIndex = getLineToIndex(this);
+      let index2 = lineToIndex[line - 1];
+      return index2 + column - 1;
+    }
+    fromOffset(offset) {
+      let lineToIndex = getLineToIndex(this);
+      let lastLine = lineToIndex[lineToIndex.length - 1];
+      let min = 0;
+      if (offset >= lastLine) {
+        min = lineToIndex.length - 1;
+      } else {
+        let max = lineToIndex.length - 2;
+        let mid;
+        while (min < max) {
+          mid = min + (max - min >> 1);
+          if (offset < lineToIndex[mid]) {
+            max = mid - 1;
+          } else if (offset >= lineToIndex[mid + 1]) {
+            min = mid + 1;
+          } else {
+            min = mid;
+            break;
+          }
+        }
       }
-      this[fromOffsetCache$1] = lineToIndex;
-    } else {
-      lineToIndex = this[fromOffsetCache$1];
+      return {
+        col: offset - lineToIndex[min] + 1,
+        line: min + 1
+      };
     }
-    lastLine = lineToIndex[lineToIndex.length - 1];
-    let min = 0;
-    if (offset >= lastLine) {
-      min = lineToIndex.length - 1;
-    } else {
-      let max = lineToIndex.length - 2;
-      let mid;
-      while (min < max) {
-        mid = min + (max - min >> 1);
-        if (offset < lineToIndex[mid]) {
-          max = mid - 1;
-        } else if (offset >= lineToIndex[mid + 1]) {
-          min = mid + 1;
+    mapResolve(file) {
+      if (/^\w+:\/\//.test(file)) {
+        return file;
+      }
+      return resolve(this.map.consumer().sourceRoot || this.map.root || ".", file);
+    }
+    origin(line, column, endLine, endColumn) {
+      if (!this.map) return false;
+      let consumer = this.map.consumer();
+      let from = consumer.originalPositionFor({ column, line });
+      if (!from.source) return false;
+      let to;
+      if (typeof endLine === "number") {
+        to = consumer.originalPositionFor({ column: endColumn, line: endLine });
+      }
+      let fromUrl;
+      if (isAbsolute(from.source)) {
+        fromUrl = pathToFileURL(from.source);
+      } else {
+        fromUrl = new URL(
+          from.source,
+          this.map.consumer().sourceRoot || pathToFileURL(this.map.mapFile)
+        );
+      }
+      let result2 = {
+        column: from.column,
+        endColumn: to && to.column,
+        endLine: to && to.line,
+        line: from.line,
+        url: fromUrl.toString()
+      };
+      if (fromUrl.protocol === "file:") {
+        if (fileURLToPath) {
+          result2.file = fileURLToPath(fromUrl);
         } else {
-          min = mid;
-          break;
+          throw new Error(`file: protocol is not available in this PostCSS build`);
         }
       }
+      let source = consumer.sourceContentFor(from.source);
+      if (source) result2.source = source;
+      return result2;
     }
-    return {
-      col: offset - lineToIndex[min] + 1,
-      line: min + 1
-    };
-  }
-  mapResolve(file) {
-    if (/^\w+:\/\//.test(file)) {
-      return file;
-    }
-    return resolve$1$1(this.map.consumer().sourceRoot || this.map.root || ".", file);
-  }
-  origin(line, column, endLine, endColumn) {
-    if (!this.map) return false;
-    let consumer = this.map.consumer();
-    let from = consumer.originalPositionFor({ column, line });
-    if (!from.source) return false;
-    let to;
-    if (typeof endLine === "number") {
-      to = consumer.originalPositionFor({ column: endColumn, line: endLine });
-    }
-    let fromUrl;
-    if (isAbsolute$1(from.source)) {
-      fromUrl = pathToFileURL$1$1(from.source);
-    } else {
-      fromUrl = new URL(
-        from.source,
-        this.map.consumer().sourceRoot || pathToFileURL$1$1(this.map.mapFile)
-      );
-    }
-    let result2 = {
-      column: from.column,
-      endColumn: to && to.column,
-      endLine: to && to.line,
-      line: from.line,
-      url: fromUrl.toString()
-    };
-    if (fromUrl.protocol === "file:") {
-      if (fileURLToPath$1) {
-        result2.file = fileURLToPath$1(fromUrl);
-      } else {
-        throw new Error(`file: protocol is not available in this PostCSS build`);
+    toJSON() {
+      let json = {};
+      for (let name of ["hasBOM", "css", "file", "id"]) {
+        if (this[name] != null) {
+          json[name] = this[name];
+        }
       }
-    }
-    let source = consumer.sourceContentFor(from.source);
-    if (source) result2.source = source;
-    return result2;
-  }
-  toJSON() {
-    let json = {};
-    for (let name of ["hasBOM", "css", "file", "id"]) {
-      if (this[name] != null) {
-        json[name] = this[name];
+      if (this.map) {
+        json.map = __spreadValues({}, this.map);
+        if (json.map.consumerCache) {
+          json.map.consumerCache = void 0;
+        }
       }
+      return json;
     }
-    if (this.map) {
-      json.map = __spreadValues({}, this.map);
-      if (json.map.consumerCache) {
-        json.map.consumerCache = void 0;
-      }
-    }
-    return json;
   }
-  get from() {
-    return this.file || this.id;
+  input$1 = Input;
+  Input.default = Input;
+  if (terminalHighlight && terminalHighlight.registerInput) {
+    terminalHighlight.registerInput(Input);
   }
-};
-var input$1 = Input$4$1;
-Input$4$1.default = Input$4$1;
-if (terminalHighlight$2 && terminalHighlight$2.registerInput) {
-  terminalHighlight$2.registerInput(Input$4$1);
+  return input$1;
 }
-let { SourceMapConsumer: SourceMapConsumer$3, SourceMapGenerator: SourceMapGenerator$3 } = require$$2$1;
-let { dirname: dirname$2, relative: relative$1, resolve: resolve$2, sep: sep$1 } = require$$2$1;
-let { pathToFileURL: pathToFileURL$2 } = require$$2$1;
-let Input$3$1 = input$1;
-let sourceMapAvailable$2 = Boolean(SourceMapConsumer$3 && SourceMapGenerator$3);
-let pathAvailable$2 = Boolean(dirname$2 && resolve$2 && relative$1 && sep$1);
-let MapGenerator$2$1 = class MapGenerator {
-  constructor(stringify2, root2, opts, cssString) {
-    this.stringify = stringify2;
-    this.mapOpts = opts.map || {};
-    this.root = root2;
-    this.opts = opts;
-    this.css = cssString;
-    this.originalCSS = cssString;
-    this.usesFileUrls = !this.mapOpts.from && this.mapOpts.absolute;
-    this.memoizedFileURLs = /* @__PURE__ */ new Map();
-    this.memoizedPaths = /* @__PURE__ */ new Map();
-    this.memoizedURLs = /* @__PURE__ */ new Map();
-  }
-  addAnnotation() {
-    let content;
-    if (this.isInline()) {
-      content = "data:application/json;base64," + this.toBase64(this.map.toString());
-    } else if (typeof this.mapOpts.annotation === "string") {
-      content = this.mapOpts.annotation;
-    } else if (typeof this.mapOpts.annotation === "function") {
-      content = this.mapOpts.annotation(this.opts.to, this.root);
-    } else {
-      content = this.outputFile() + ".map";
+var root$1;
+var hasRequiredRoot$1;
+function requireRoot$1() {
+  if (hasRequiredRoot$1) return root$1;
+  hasRequiredRoot$1 = 1;
+  let Container = requireContainer$1();
+  let LazyResult, Processor;
+  class Root extends Container {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "root";
+      if (!this.nodes) this.nodes = [];
     }
-    let eol = "\n";
-    if (this.css.includes("\r\n")) eol = "\r\n";
-    this.css += eol + "/*# sourceMappingURL=" + content + " */";
-  }
-  applyPrevMaps() {
-    for (let prev of this.previous()) {
-      let from = this.toUrl(this.path(prev.file));
-      let root2 = prev.root || dirname$2(prev.file);
-      let map;
-      if (this.mapOpts.sourcesContent === false) {
-        map = new SourceMapConsumer$3(prev.text);
-        if (map.sourcesContent) {
-          map.sourcesContent = null;
+    normalize(child, sample, type) {
+      let nodes = super.normalize(child);
+      if (sample) {
+        if (type === "prepend") {
+          if (this.nodes.length > 1) {
+            sample.raws.before = this.nodes[1].raws.before;
+          } else {
+            delete sample.raws.before;
+          }
+        } else if (this.first !== sample) {
+          for (let node2 of nodes) {
+            node2.raws.before = sample.raws.before;
+          }
         }
+      }
+      return nodes;
+    }
+    removeChild(child, ignore) {
+      let index2 = this.index(child);
+      if (!ignore && index2 === 0 && this.nodes.length > 1) {
+        this.nodes[1].raws.before = this.nodes[index2].raws.before;
+      }
+      return super.removeChild(child);
+    }
+    toResult(opts = {}) {
+      let lazy = new LazyResult(new Processor(), this, opts);
+      return lazy.stringify();
+    }
+  }
+  Root.registerLazyResult = (dependant) => {
+    LazyResult = dependant;
+  };
+  Root.registerProcessor = (dependant) => {
+    Processor = dependant;
+  };
+  root$1 = Root;
+  Root.default = Root;
+  Container.registerRoot(Root);
+  return root$1;
+}
+var list_1$1;
+var hasRequiredList$1;
+function requireList$1() {
+  if (hasRequiredList$1) return list_1$1;
+  hasRequiredList$1 = 1;
+  let list = {
+    comma(string) {
+      return list.split(string, [","], true);
+    },
+    space(string) {
+      let spaces = [" ", "\n", "	"];
+      return list.split(string, spaces);
+    },
+    split(string, separators, last) {
+      let array = [];
+      let current = "";
+      let split = false;
+      let func = 0;
+      let inQuote = false;
+      let prevQuote = "";
+      let escape = false;
+      for (let letter of string) {
+        if (escape) {
+          escape = false;
+        } else if (letter === "\\") {
+          escape = true;
+        } else if (inQuote) {
+          if (letter === prevQuote) {
+            inQuote = false;
+          }
+        } else if (letter === '"' || letter === "'") {
+          inQuote = true;
+          prevQuote = letter;
+        } else if (letter === "(") {
+          func += 1;
+        } else if (letter === ")") {
+          if (func > 0) func -= 1;
+        } else if (func === 0) {
+          if (separators.includes(letter)) split = true;
+        }
+        if (split) {
+          if (current !== "") array.push(current.trim());
+          current = "";
+          split = false;
+        } else {
+          current += letter;
+        }
+      }
+      if (last || current !== "") array.push(current.trim());
+      return array;
+    }
+  };
+  list_1$1 = list;
+  list.default = list;
+  return list_1$1;
+}
+var rule$1;
+var hasRequiredRule$1;
+function requireRule$1() {
+  if (hasRequiredRule$1) return rule$1;
+  hasRequiredRule$1 = 1;
+  let Container = requireContainer$1();
+  let list = requireList$1();
+  class Rule extends Container {
+    get selectors() {
+      return list.comma(this.selector);
+    }
+    set selectors(values) {
+      let match = this.selector ? this.selector.match(/,\s*/) : null;
+      let sep = match ? match[0] : "," + this.raw("between", "beforeOpen");
+      this.selector = values.join(sep);
+    }
+    constructor(defaults) {
+      super(defaults);
+      this.type = "rule";
+      if (!this.nodes) this.nodes = [];
+    }
+  }
+  rule$1 = Rule;
+  Rule.default = Rule;
+  Container.registerRule(Rule);
+  return rule$1;
+}
+var fromJSON_1$1;
+var hasRequiredFromJSON$1;
+function requireFromJSON$1() {
+  if (hasRequiredFromJSON$1) return fromJSON_1$1;
+  hasRequiredFromJSON$1 = 1;
+  let AtRule = requireAtRule$1();
+  let Comment = requireComment$1();
+  let Declaration = requireDeclaration$1();
+  let Input = requireInput$1();
+  let PreviousMap = requirePreviousMap$1();
+  let Root = requireRoot$1();
+  let Rule = requireRule$1();
+  function fromJSON(json, inputs) {
+    if (Array.isArray(json)) return json.map((n2) => fromJSON(n2));
+    let _a2 = json, { inputs: ownInputs } = _a2, defaults = __objRest(_a2, ["inputs"]);
+    if (ownInputs) {
+      inputs = [];
+      for (let input2 of ownInputs) {
+        let inputHydrated = __spreadProps(__spreadValues({}, input2), { __proto__: Input.prototype });
+        if (inputHydrated.map) {
+          inputHydrated.map = __spreadProps(__spreadValues({}, inputHydrated.map), {
+            __proto__: PreviousMap.prototype
+          });
+        }
+        inputs.push(inputHydrated);
+      }
+    }
+    if (defaults.nodes) {
+      defaults.nodes = json.nodes.map((n2) => fromJSON(n2, inputs));
+    }
+    if (defaults.source) {
+      let _b = defaults.source, { inputId } = _b, source = __objRest(_b, ["inputId"]);
+      defaults.source = source;
+      if (inputId != null) {
+        defaults.source.input = inputs[inputId];
+      }
+    }
+    if (defaults.type === "root") {
+      return new Root(defaults);
+    } else if (defaults.type === "decl") {
+      return new Declaration(defaults);
+    } else if (defaults.type === "rule") {
+      return new Rule(defaults);
+    } else if (defaults.type === "comment") {
+      return new Comment(defaults);
+    } else if (defaults.type === "atrule") {
+      return new AtRule(defaults);
+    } else {
+      throw new Error("Unknown node type: " + json.type);
+    }
+  }
+  fromJSON_1$1 = fromJSON;
+  fromJSON.default = fromJSON;
+  return fromJSON_1$1;
+}
+var mapGenerator$1;
+var hasRequiredMapGenerator$1;
+function requireMapGenerator$1() {
+  if (hasRequiredMapGenerator$1) return mapGenerator$1;
+  hasRequiredMapGenerator$1 = 1;
+  let { dirname, relative, resolve, sep } = require$$2$1;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2$1;
+  let { pathToFileURL } = require$$2$1;
+  let Input = requireInput$1();
+  let sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
+  let pathAvailable = Boolean(dirname && resolve && relative && sep);
+  class MapGenerator {
+    constructor(stringify, root2, opts, cssString) {
+      this.stringify = stringify;
+      this.mapOpts = opts.map || {};
+      this.root = root2;
+      this.opts = opts;
+      this.css = cssString;
+      this.originalCSS = cssString;
+      this.usesFileUrls = !this.mapOpts.from && this.mapOpts.absolute;
+      this.memoizedFileURLs = /* @__PURE__ */ new Map();
+      this.memoizedPaths = /* @__PURE__ */ new Map();
+      this.memoizedURLs = /* @__PURE__ */ new Map();
+    }
+    addAnnotation() {
+      let content;
+      if (this.isInline()) {
+        content = "data:application/json;base64," + this.toBase64(this.map.toString());
+      } else if (typeof this.mapOpts.annotation === "string") {
+        content = this.mapOpts.annotation;
+      } else if (typeof this.mapOpts.annotation === "function") {
+        content = this.mapOpts.annotation(this.opts.to, this.root);
       } else {
-        map = prev.consumer();
+        content = this.outputFile() + ".map";
       }
-      this.map.applySourceMap(map, from, this.toUrl(this.path(root2)));
+      let eol = "\n";
+      if (this.css.includes("\r\n")) eol = "\r\n";
+      this.css += eol + "/*# sourceMappingURL=" + content + " */";
     }
-  }
-  clearAnnotation() {
-    if (this.mapOpts.annotation === false) return;
-    if (this.root) {
-      let node2;
-      for (let i2 = this.root.nodes.length - 1; i2 >= 0; i2--) {
-        node2 = this.root.nodes[i2];
-        if (node2.type !== "comment") continue;
-        if (node2.text.indexOf("# sourceMappingURL=") === 0) {
-          this.root.removeChild(i2);
+    applyPrevMaps() {
+      for (let prev of this.previous()) {
+        let from = this.toUrl(this.path(prev.file));
+        let root2 = prev.root || dirname(prev.file);
+        let map;
+        if (this.mapOpts.sourcesContent === false) {
+          map = new SourceMapConsumer(prev.text);
+          if (map.sourcesContent) {
+            map.sourcesContent = null;
+          }
+        } else {
+          map = prev.consumer();
         }
+        this.map.applySourceMap(map, from, this.toUrl(this.path(root2)));
       }
-    } else if (this.css) {
-      this.css = this.css.replace(/\n*?\/\*#[\S\s]*?\*\/$/gm, "");
     }
-  }
-  generate() {
-    this.clearAnnotation();
-    if (pathAvailable$2 && sourceMapAvailable$2 && this.isMap()) {
-      return this.generateMap();
-    } else {
-      let result2 = "";
-      this.stringify(this.root, (i2) => {
-        result2 += i2;
-      });
-      return [result2];
+    clearAnnotation() {
+      if (this.mapOpts.annotation === false) return;
+      if (this.root) {
+        let node2;
+        for (let i2 = this.root.nodes.length - 1; i2 >= 0; i2--) {
+          node2 = this.root.nodes[i2];
+          if (node2.type !== "comment") continue;
+          if (node2.text.startsWith("# sourceMappingURL=")) {
+            this.root.removeChild(i2);
+          }
+        }
+      } else if (this.css) {
+        this.css = this.css.replace(/\n*\/\*#[\S\s]*?\*\/$/gm, "");
+      }
     }
-  }
-  generateMap() {
-    if (this.root) {
-      this.generateString();
-    } else if (this.previous().length === 1) {
-      let prev = this.previous()[0].consumer();
-      prev.file = this.outputFile();
-      this.map = SourceMapGenerator$3.fromSourceMap(prev, {
-        ignoreInvalidMapping: true
-      });
-    } else {
-      this.map = new SourceMapGenerator$3({
+    generate() {
+      this.clearAnnotation();
+      if (pathAvailable && sourceMapAvailable && this.isMap()) {
+        return this.generateMap();
+      } else {
+        let result2 = "";
+        this.stringify(this.root, (i2) => {
+          result2 += i2;
+        });
+        return [result2];
+      }
+    }
+    generateMap() {
+      if (this.root) {
+        this.generateString();
+      } else if (this.previous().length === 1) {
+        let prev = this.previous()[0].consumer();
+        prev.file = this.outputFile();
+        this.map = SourceMapGenerator.fromSourceMap(prev, {
+          ignoreInvalidMapping: true
+        });
+      } else {
+        this.map = new SourceMapGenerator({
+          file: this.outputFile(),
+          ignoreInvalidMapping: true
+        });
+        this.map.addMapping({
+          generated: { column: 0, line: 1 },
+          original: { column: 0, line: 1 },
+          source: this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>"
+        });
+      }
+      if (this.isSourcesContent()) this.setSourcesContent();
+      if (this.root && this.previous().length > 0) this.applyPrevMaps();
+      if (this.isAnnotation()) this.addAnnotation();
+      if (this.isInline()) {
+        return [this.css];
+      } else {
+        return [this.css, this.map];
+      }
+    }
+    generateString() {
+      this.css = "";
+      this.map = new SourceMapGenerator({
         file: this.outputFile(),
         ignoreInvalidMapping: true
       });
-      this.map.addMapping({
-        generated: { column: 0, line: 1 },
-        original: { column: 0, line: 1 },
-        source: this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>"
-      });
-    }
-    if (this.isSourcesContent()) this.setSourcesContent();
-    if (this.root && this.previous().length > 0) this.applyPrevMaps();
-    if (this.isAnnotation()) this.addAnnotation();
-    if (this.isInline()) {
-      return [this.css];
-    } else {
-      return [this.css, this.map];
-    }
-  }
-  generateString() {
-    this.css = "";
-    this.map = new SourceMapGenerator$3({
-      file: this.outputFile(),
-      ignoreInvalidMapping: true
-    });
-    let line = 1;
-    let column = 1;
-    let noSource = "<no source>";
-    let mapping = {
-      generated: { column: 0, line: 0 },
-      original: { column: 0, line: 0 },
-      source: ""
-    };
-    let lines, last;
-    this.stringify(this.root, (str, node2, type) => {
-      this.css += str;
-      if (node2 && type !== "end") {
-        mapping.generated.line = line;
-        mapping.generated.column = column - 1;
-        if (node2.source && node2.source.start) {
-          mapping.source = this.sourcePath(node2);
-          mapping.original.line = node2.source.start.line;
-          mapping.original.column = node2.source.start.column - 1;
-          this.map.addMapping(mapping);
-        } else {
-          mapping.source = noSource;
-          mapping.original.line = 1;
-          mapping.original.column = 0;
-          this.map.addMapping(mapping);
-        }
-      }
-      lines = str.match(/\n/g);
-      if (lines) {
-        line += lines.length;
-        last = str.lastIndexOf("\n");
-        column = str.length - last;
-      } else {
-        column += str.length;
-      }
-      if (node2 && type !== "start") {
-        let p = node2.parent || { raws: {} };
-        let childless = node2.type === "decl" || node2.type === "atrule" && !node2.nodes;
-        if (!childless || node2 !== p.last || p.raws.semicolon) {
-          if (node2.source && node2.source.end) {
+      let line = 1;
+      let column = 1;
+      let noSource = "<no source>";
+      let mapping = {
+        generated: { column: 0, line: 0 },
+        original: { column: 0, line: 0 },
+        source: ""
+      };
+      let last, lines;
+      this.stringify(this.root, (str, node2, type) => {
+        this.css += str;
+        if (node2 && type !== "end") {
+          mapping.generated.line = line;
+          mapping.generated.column = column - 1;
+          if (node2.source && node2.source.start) {
             mapping.source = this.sourcePath(node2);
-            mapping.original.line = node2.source.end.line;
-            mapping.original.column = node2.source.end.column - 1;
-            mapping.generated.line = line;
-            mapping.generated.column = column - 2;
+            mapping.original.line = node2.source.start.line;
+            mapping.original.column = node2.source.start.column - 1;
             this.map.addMapping(mapping);
           } else {
             mapping.source = noSource;
             mapping.original.line = 1;
             mapping.original.column = 0;
-            mapping.generated.line = line;
-            mapping.generated.column = column - 1;
             this.map.addMapping(mapping);
           }
         }
+        lines = str.match(/\n/g);
+        if (lines) {
+          line += lines.length;
+          last = str.lastIndexOf("\n");
+          column = str.length - last;
+        } else {
+          column += str.length;
+        }
+        if (node2 && type !== "start") {
+          let p2 = node2.parent || { raws: {} };
+          let childless = node2.type === "decl" || node2.type === "atrule" && !node2.nodes;
+          if (!childless || node2 !== p2.last || p2.raws.semicolon) {
+            if (node2.source && node2.source.end) {
+              mapping.source = this.sourcePath(node2);
+              mapping.original.line = node2.source.end.line;
+              mapping.original.column = node2.source.end.column - 1;
+              mapping.generated.line = line;
+              mapping.generated.column = column - 2;
+              this.map.addMapping(mapping);
+            } else {
+              mapping.source = noSource;
+              mapping.original.line = 1;
+              mapping.original.column = 0;
+              mapping.generated.line = line;
+              mapping.generated.column = column - 1;
+              this.map.addMapping(mapping);
+            }
+          }
+        }
+      });
+    }
+    isAnnotation() {
+      if (this.isInline()) {
+        return true;
       }
-    });
-  }
-  isAnnotation() {
-    if (this.isInline()) {
+      if (typeof this.mapOpts.annotation !== "undefined") {
+        return this.mapOpts.annotation;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.annotation);
+      }
       return true;
     }
-    if (typeof this.mapOpts.annotation !== "undefined") {
-      return this.mapOpts.annotation;
+    isInline() {
+      if (typeof this.mapOpts.inline !== "undefined") {
+        return this.mapOpts.inline;
+      }
+      let annotation = this.mapOpts.annotation;
+      if (typeof annotation !== "undefined" && annotation !== true) {
+        return false;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.inline);
+      }
+      return true;
     }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.annotation);
+    isMap() {
+      if (typeof this.opts.map !== "undefined") {
+        return !!this.opts.map;
+      }
+      return this.previous().length > 0;
     }
-    return true;
-  }
-  isInline() {
-    if (typeof this.mapOpts.inline !== "undefined") {
-      return this.mapOpts.inline;
+    isSourcesContent() {
+      if (typeof this.mapOpts.sourcesContent !== "undefined") {
+        return this.mapOpts.sourcesContent;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.withContent());
+      }
+      return true;
     }
-    let annotation = this.mapOpts.annotation;
-    if (typeof annotation !== "undefined" && annotation !== true) {
-      return false;
+    outputFile() {
+      if (this.opts.to) {
+        return this.path(this.opts.to);
+      } else if (this.opts.from) {
+        return this.path(this.opts.from);
+      } else {
+        return "to.css";
+      }
     }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.inline);
+    path(file) {
+      if (this.mapOpts.absolute) return file;
+      if (file.charCodeAt(0) === 60) return file;
+      if (/^\w+:\/\//.test(file)) return file;
+      let cached = this.memoizedPaths.get(file);
+      if (cached) return cached;
+      let from = this.opts.to ? dirname(this.opts.to) : ".";
+      if (typeof this.mapOpts.annotation === "string") {
+        from = dirname(resolve(from, this.mapOpts.annotation));
+      }
+      let path = relative(from, file);
+      this.memoizedPaths.set(file, path);
+      return path;
     }
-    return true;
-  }
-  isMap() {
-    if (typeof this.opts.map !== "undefined") {
-      return !!this.opts.map;
+    previous() {
+      if (!this.previousMaps) {
+        this.previousMaps = [];
+        if (this.root) {
+          this.root.walk((node2) => {
+            if (node2.source && node2.source.input.map) {
+              let map = node2.source.input.map;
+              if (!this.previousMaps.includes(map)) {
+                this.previousMaps.push(map);
+              }
+            }
+          });
+        } else {
+          let input2 = new Input(this.originalCSS, this.opts);
+          if (input2.map) this.previousMaps.push(input2.map);
+        }
+      }
+      return this.previousMaps;
     }
-    return this.previous().length > 0;
-  }
-  isSourcesContent() {
-    if (typeof this.mapOpts.sourcesContent !== "undefined") {
-      return this.mapOpts.sourcesContent;
-    }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.withContent());
-    }
-    return true;
-  }
-  outputFile() {
-    if (this.opts.to) {
-      return this.path(this.opts.to);
-    } else if (this.opts.from) {
-      return this.path(this.opts.from);
-    } else {
-      return "to.css";
-    }
-  }
-  path(file) {
-    if (this.mapOpts.absolute) return file;
-    if (file.charCodeAt(0) === 60) return file;
-    if (/^\w+:\/\//.test(file)) return file;
-    let cached = this.memoizedPaths.get(file);
-    if (cached) return cached;
-    let from = this.opts.to ? dirname$2(this.opts.to) : ".";
-    if (typeof this.mapOpts.annotation === "string") {
-      from = dirname$2(resolve$2(from, this.mapOpts.annotation));
-    }
-    let path = relative$1(from, file);
-    this.memoizedPaths.set(file, path);
-    return path;
-  }
-  previous() {
-    if (!this.previousMaps) {
-      this.previousMaps = [];
+    setSourcesContent() {
+      let already = {};
       if (this.root) {
         this.root.walk((node2) => {
-          if (node2.source && node2.source.input.map) {
-            let map = node2.source.input.map;
-            if (!this.previousMaps.includes(map)) {
-              this.previousMaps.push(map);
+          if (node2.source) {
+            let from = node2.source.input.from;
+            if (from && !already[from]) {
+              already[from] = true;
+              let fromUrl = this.usesFileUrls ? this.toFileUrl(from) : this.toUrl(this.path(from));
+              this.map.setSourceContent(fromUrl, node2.source.input.css);
             }
           }
         });
+      } else if (this.css) {
+        let from = this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>";
+        this.map.setSourceContent(from, this.css);
+      }
+    }
+    sourcePath(node2) {
+      if (this.mapOpts.from) {
+        return this.toUrl(this.mapOpts.from);
+      } else if (this.usesFileUrls) {
+        return this.toFileUrl(node2.source.input.from);
       } else {
-        let input2 = new Input$3$1(this.originalCSS, this.opts);
-        if (input2.map) this.previousMaps.push(input2.map);
+        return this.toUrl(this.path(node2.source.input.from));
       }
     }
-    return this.previousMaps;
+    toBase64(str) {
+      if (Buffer) {
+        return Buffer.from(str).toString("base64");
+      } else {
+        return window.btoa(unescape(encodeURIComponent(str)));
+      }
+    }
+    toFileUrl(path) {
+      let cached = this.memoizedFileURLs.get(path);
+      if (cached) return cached;
+      if (pathToFileURL) {
+        let fileURL = pathToFileURL(path).toString();
+        this.memoizedFileURLs.set(path, fileURL);
+        return fileURL;
+      } else {
+        throw new Error(
+          "`map.absolute` option is not available in this PostCSS build"
+        );
+      }
+    }
+    toUrl(path) {
+      let cached = this.memoizedURLs.get(path);
+      if (cached) return cached;
+      if (sep === "\\") {
+        path = path.replace(/\\/g, "/");
+      }
+      let url = encodeURI(path).replace(/[#?]/g, encodeURIComponent);
+      this.memoizedURLs.set(path, url);
+      return url;
+    }
   }
-  setSourcesContent() {
-    let already = {};
-    if (this.root) {
-      this.root.walk((node2) => {
-        if (node2.source) {
-          let from = node2.source.input.from;
-          if (from && !already[from]) {
-            already[from] = true;
-            let fromUrl = this.usesFileUrls ? this.toFileUrl(from) : this.toUrl(this.path(from));
-            this.map.setSourceContent(fromUrl, node2.source.input.css);
-          }
+  mapGenerator$1 = MapGenerator;
+  return mapGenerator$1;
+}
+var tokenize$1;
+var hasRequiredTokenize$1;
+function requireTokenize$1() {
+  if (hasRequiredTokenize$1) return tokenize$1;
+  hasRequiredTokenize$1 = 1;
+  const SINGLE_QUOTE = "'".charCodeAt(0);
+  const DOUBLE_QUOTE = '"'.charCodeAt(0);
+  const BACKSLASH = "\\".charCodeAt(0);
+  const SLASH = "/".charCodeAt(0);
+  const NEWLINE = "\n".charCodeAt(0);
+  const SPACE = " ".charCodeAt(0);
+  const FEED = "\f".charCodeAt(0);
+  const TAB = "	".charCodeAt(0);
+  const CR = "\r".charCodeAt(0);
+  const OPEN_SQUARE = "[".charCodeAt(0);
+  const CLOSE_SQUARE = "]".charCodeAt(0);
+  const OPEN_PARENTHESES = "(".charCodeAt(0);
+  const CLOSE_PARENTHESES = ")".charCodeAt(0);
+  const OPEN_CURLY = "{".charCodeAt(0);
+  const CLOSE_CURLY = "}".charCodeAt(0);
+  const SEMICOLON = ";".charCodeAt(0);
+  const ASTERISK = "*".charCodeAt(0);
+  const COLON = ":".charCodeAt(0);
+  const AT = "@".charCodeAt(0);
+  const RE_AT_END = /[\t\n\f\r "#'()/;[\\\]{}]/g;
+  const RE_WORD_END = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g;
+  const RE_BAD_BRACKET = /.[\r\n"'(/\\]/;
+  const RE_HEX_ESCAPE = /[\da-f]/i;
+  tokenize$1 = function tokenizer(input2, options = {}) {
+    let css = input2.css.valueOf();
+    let ignore = options.ignoreErrors;
+    let code, content, escape, next, quote;
+    let currentToken, escaped, escapePos, n2, prev;
+    let length = css.length;
+    let pos = 0;
+    let buffer = [];
+    let returned = [];
+    function position() {
+      return pos;
+    }
+    function unclosed(what) {
+      throw input2.error("Unclosed " + what, pos);
+    }
+    function endOfFile() {
+      return returned.length === 0 && pos >= length;
+    }
+    function nextToken(opts) {
+      if (returned.length) return returned.pop();
+      if (pos >= length) return;
+      let ignoreUnclosed = opts ? opts.ignoreUnclosed : false;
+      code = css.charCodeAt(pos);
+      switch (code) {
+        case NEWLINE:
+        case SPACE:
+        case TAB:
+        case CR:
+        case FEED: {
+          next = pos;
+          do {
+            next += 1;
+            code = css.charCodeAt(next);
+          } while (code === SPACE || code === NEWLINE || code === TAB || code === CR || code === FEED);
+          currentToken = ["space", css.slice(pos, next)];
+          pos = next - 1;
+          break;
         }
-      });
-    } else if (this.css) {
-      let from = this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>";
-      this.map.setSourceContent(from, this.css);
-    }
-  }
-  sourcePath(node2) {
-    if (this.mapOpts.from) {
-      return this.toUrl(this.mapOpts.from);
-    } else if (this.usesFileUrls) {
-      return this.toFileUrl(node2.source.input.from);
-    } else {
-      return this.toUrl(this.path(node2.source.input.from));
-    }
-  }
-  toBase64(str) {
-    if (Buffer) {
-      return Buffer.from(str).toString("base64");
-    } else {
-      return window.btoa(unescape(encodeURIComponent(str)));
-    }
-  }
-  toFileUrl(path) {
-    let cached = this.memoizedFileURLs.get(path);
-    if (cached) return cached;
-    if (pathToFileURL$2) {
-      let fileURL = pathToFileURL$2(path).toString();
-      this.memoizedFileURLs.set(path, fileURL);
-      return fileURL;
-    } else {
-      throw new Error(
-        "`map.absolute` option is not available in this PostCSS build"
-      );
-    }
-  }
-  toUrl(path) {
-    let cached = this.memoizedURLs.get(path);
-    if (cached) return cached;
-    if (sep$1 === "\\") {
-      path = path.replace(/\\/g, "/");
-    }
-    let url = encodeURI(path).replace(/[#?]/g, encodeURIComponent);
-    this.memoizedURLs.set(path, url);
-    return url;
-  }
-};
-var mapGenerator$1 = MapGenerator$2$1;
-let Node$2$1 = node$1;
-let Comment$4$1 = class Comment extends Node$2$1 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "comment";
-  }
-};
-var comment$1 = Comment$4$1;
-Comment$4$1.default = Comment$4$1;
-let { isClean: isClean$1$1, my: my$1$1 } = symbols$1;
-let Declaration$3$1 = declaration$1;
-let Comment$3$1 = comment$1;
-let Node$1$1 = node$1;
-let parse$4$1;
-let Rule$4$1;
-let AtRule$4$1;
-let Root$6$1;
-function cleanSource$1(nodes) {
-  return nodes.map((i2) => {
-    if (i2.nodes) i2.nodes = cleanSource$1(i2.nodes);
-    delete i2.source;
-    return i2;
-  });
-}
-function markDirtyUp$1(node2) {
-  node2[isClean$1$1] = false;
-  if (node2.proxyOf.nodes) {
-    for (let i2 of node2.proxyOf.nodes) {
-      markDirtyUp$1(i2);
-    }
-  }
-}
-let Container$7$1 = class Container extends Node$1$1 {
-  append(...children) {
-    for (let child of children) {
-      let nodes = this.normalize(child, this.last);
-      for (let node2 of nodes) this.proxyOf.nodes.push(node2);
-    }
-    this.markDirty();
-    return this;
-  }
-  cleanRaws(keepBetween) {
-    super.cleanRaws(keepBetween);
-    if (this.nodes) {
-      for (let node2 of this.nodes) node2.cleanRaws(keepBetween);
-    }
-  }
-  each(callback) {
-    if (!this.proxyOf.nodes) return void 0;
-    let iterator = this.getIterator();
-    let index2, result2;
-    while (this.indexes[iterator] < this.proxyOf.nodes.length) {
-      index2 = this.indexes[iterator];
-      result2 = callback(this.proxyOf.nodes[index2], index2);
-      if (result2 === false) break;
-      this.indexes[iterator] += 1;
-    }
-    delete this.indexes[iterator];
-    return result2;
-  }
-  every(condition) {
-    return this.nodes.every(condition);
-  }
-  getIterator() {
-    if (!this.lastEach) this.lastEach = 0;
-    if (!this.indexes) this.indexes = {};
-    this.lastEach += 1;
-    let iterator = this.lastEach;
-    this.indexes[iterator] = 0;
-    return iterator;
-  }
-  getProxyProcessor() {
-    return {
-      get(node2, prop) {
-        if (prop === "proxyOf") {
-          return node2;
-        } else if (!node2[prop]) {
-          return node2[prop];
-        } else if (prop === "each" || typeof prop === "string" && prop.startsWith("walk")) {
-          return (...args) => {
-            return node2[prop](
-              ...args.map((i2) => {
-                if (typeof i2 === "function") {
-                  return (child, index2) => i2(child.toProxy(), index2);
+        case OPEN_SQUARE:
+        case CLOSE_SQUARE:
+        case OPEN_CURLY:
+        case CLOSE_CURLY:
+        case COLON:
+        case SEMICOLON:
+        case CLOSE_PARENTHESES: {
+          let controlChar = String.fromCharCode(code);
+          currentToken = [controlChar, controlChar, pos];
+          break;
+        }
+        case OPEN_PARENTHESES: {
+          prev = buffer.length ? buffer.pop()[1] : "";
+          n2 = css.charCodeAt(pos + 1);
+          if (prev === "url" && n2 !== SINGLE_QUOTE && n2 !== DOUBLE_QUOTE && n2 !== SPACE && n2 !== NEWLINE && n2 !== TAB && n2 !== FEED && n2 !== CR) {
+            next = pos;
+            do {
+              escaped = false;
+              next = css.indexOf(")", next + 1);
+              if (next === -1) {
+                if (ignore || ignoreUnclosed) {
+                  next = pos;
+                  break;
                 } else {
-                  return i2;
+                  unclosed("bracket");
                 }
-              })
-            );
-          };
-        } else if (prop === "every" || prop === "some") {
-          return (cb) => {
-            return node2[prop](
-              (child, ...other) => cb(child.toProxy(), ...other)
-            );
-          };
-        } else if (prop === "root") {
-          return () => node2.root().toProxy();
-        } else if (prop === "nodes") {
-          return node2.nodes.map((i2) => i2.toProxy());
-        } else if (prop === "first" || prop === "last") {
-          return node2[prop].toProxy();
-        } else {
-          return node2[prop];
+              }
+              escapePos = next;
+              while (css.charCodeAt(escapePos - 1) === BACKSLASH) {
+                escapePos -= 1;
+                escaped = !escaped;
+              }
+            } while (escaped);
+            currentToken = ["brackets", css.slice(pos, next + 1), pos, next];
+            pos = next;
+          } else {
+            next = css.indexOf(")", pos + 1);
+            content = css.slice(pos, next + 1);
+            if (next === -1 || RE_BAD_BRACKET.test(content)) {
+              currentToken = ["(", "(", pos];
+            } else {
+              currentToken = ["brackets", content, pos, next];
+              pos = next;
+            }
+          }
+          break;
         }
-      },
-      set(node2, prop, value) {
-        if (node2[prop] === value) return true;
-        node2[prop] = value;
-        if (prop === "name" || prop === "params" || prop === "selector") {
-          node2.markDirty();
-        }
-        return true;
-      }
-    };
-  }
-  index(child) {
-    if (typeof child === "number") return child;
-    if (child.proxyOf) child = child.proxyOf;
-    return this.proxyOf.nodes.indexOf(child);
-  }
-  insertAfter(exist, add) {
-    let existIndex = this.index(exist);
-    let nodes = this.normalize(add, this.proxyOf.nodes[existIndex]).reverse();
-    existIndex = this.index(exist);
-    for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex + 1, 0, node2);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (existIndex < index2) {
-        this.indexes[id] = index2 + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  insertBefore(exist, add) {
-    let existIndex = this.index(exist);
-    let type = existIndex === 0 ? "prepend" : false;
-    let nodes = this.normalize(add, this.proxyOf.nodes[existIndex], type).reverse();
-    existIndex = this.index(exist);
-    for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex, 0, node2);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (existIndex <= index2) {
-        this.indexes[id] = index2 + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  normalize(nodes, sample) {
-    if (typeof nodes === "string") {
-      nodes = cleanSource$1(parse$4$1(nodes).nodes);
-    } else if (typeof nodes === "undefined") {
-      nodes = [];
-    } else if (Array.isArray(nodes)) {
-      nodes = nodes.slice(0);
-      for (let i2 of nodes) {
-        if (i2.parent) i2.parent.removeChild(i2, "ignore");
-      }
-    } else if (nodes.type === "root" && this.type !== "document") {
-      nodes = nodes.nodes.slice(0);
-      for (let i2 of nodes) {
-        if (i2.parent) i2.parent.removeChild(i2, "ignore");
-      }
-    } else if (nodes.type) {
-      nodes = [nodes];
-    } else if (nodes.prop) {
-      if (typeof nodes.value === "undefined") {
-        throw new Error("Value field is missed in node creation");
-      } else if (typeof nodes.value !== "string") {
-        nodes.value = String(nodes.value);
-      }
-      nodes = [new Declaration$3$1(nodes)];
-    } else if (nodes.selector) {
-      nodes = [new Rule$4$1(nodes)];
-    } else if (nodes.name) {
-      nodes = [new AtRule$4$1(nodes)];
-    } else if (nodes.text) {
-      nodes = [new Comment$3$1(nodes)];
-    } else {
-      throw new Error("Unknown node type in node creation");
-    }
-    let processed = nodes.map((i2) => {
-      if (!i2[my$1$1]) Container.rebuild(i2);
-      i2 = i2.proxyOf;
-      if (i2.parent) i2.parent.removeChild(i2);
-      if (i2[isClean$1$1]) markDirtyUp$1(i2);
-      if (typeof i2.raws.before === "undefined") {
-        if (sample && typeof sample.raws.before !== "undefined") {
-          i2.raws.before = sample.raws.before.replace(/\S/g, "");
-        }
-      }
-      i2.parent = this.proxyOf;
-      return i2;
-    });
-    return processed;
-  }
-  prepend(...children) {
-    children = children.reverse();
-    for (let child of children) {
-      let nodes = this.normalize(child, this.first, "prepend").reverse();
-      for (let node2 of nodes) this.proxyOf.nodes.unshift(node2);
-      for (let id in this.indexes) {
-        this.indexes[id] = this.indexes[id] + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  push(child) {
-    child.parent = this;
-    this.proxyOf.nodes.push(child);
-    return this;
-  }
-  removeAll() {
-    for (let node2 of this.proxyOf.nodes) node2.parent = void 0;
-    this.proxyOf.nodes = [];
-    this.markDirty();
-    return this;
-  }
-  removeChild(child) {
-    child = this.index(child);
-    this.proxyOf.nodes[child].parent = void 0;
-    this.proxyOf.nodes.splice(child, 1);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (index2 >= child) {
-        this.indexes[id] = index2 - 1;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  replaceValues(pattern, opts, callback) {
-    if (!callback) {
-      callback = opts;
-      opts = {};
-    }
-    this.walkDecls((decl) => {
-      if (opts.props && !opts.props.includes(decl.prop)) return;
-      if (opts.fast && !decl.value.includes(opts.fast)) return;
-      decl.value = decl.value.replace(pattern, callback);
-    });
-    this.markDirty();
-    return this;
-  }
-  some(condition) {
-    return this.nodes.some(condition);
-  }
-  walk(callback) {
-    return this.each((child, i2) => {
-      let result2;
-      try {
-        result2 = callback(child, i2);
-      } catch (e2) {
-        throw child.addToError(e2);
-      }
-      if (result2 !== false && child.walk) {
-        result2 = child.walk(callback);
-      }
-      return result2;
-    });
-  }
-  walkAtRules(name, callback) {
-    if (!callback) {
-      callback = name;
-      return this.walk((child, i2) => {
-        if (child.type === "atrule") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (name instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "atrule" && name.test(child.name)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "atrule" && child.name === name) {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkComments(callback) {
-    return this.walk((child, i2) => {
-      if (child.type === "comment") {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkDecls(prop, callback) {
-    if (!callback) {
-      callback = prop;
-      return this.walk((child, i2) => {
-        if (child.type === "decl") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (prop instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "decl" && prop.test(child.prop)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "decl" && child.prop === prop) {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkRules(selector, callback) {
-    if (!callback) {
-      callback = selector;
-      return this.walk((child, i2) => {
-        if (child.type === "rule") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (selector instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "rule" && selector.test(child.selector)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "rule" && child.selector === selector) {
-        return callback(child, i2);
-      }
-    });
-  }
-  get first() {
-    if (!this.proxyOf.nodes) return void 0;
-    return this.proxyOf.nodes[0];
-  }
-  get last() {
-    if (!this.proxyOf.nodes) return void 0;
-    return this.proxyOf.nodes[this.proxyOf.nodes.length - 1];
-  }
-};
-Container$7$1.registerParse = (dependant) => {
-  parse$4$1 = dependant;
-};
-Container$7$1.registerRule = (dependant) => {
-  Rule$4$1 = dependant;
-};
-Container$7$1.registerAtRule = (dependant) => {
-  AtRule$4$1 = dependant;
-};
-Container$7$1.registerRoot = (dependant) => {
-  Root$6$1 = dependant;
-};
-var container$1 = Container$7$1;
-Container$7$1.default = Container$7$1;
-Container$7$1.rebuild = (node2) => {
-  if (node2.type === "atrule") {
-    Object.setPrototypeOf(node2, AtRule$4$1.prototype);
-  } else if (node2.type === "rule") {
-    Object.setPrototypeOf(node2, Rule$4$1.prototype);
-  } else if (node2.type === "decl") {
-    Object.setPrototypeOf(node2, Declaration$3$1.prototype);
-  } else if (node2.type === "comment") {
-    Object.setPrototypeOf(node2, Comment$3$1.prototype);
-  } else if (node2.type === "root") {
-    Object.setPrototypeOf(node2, Root$6$1.prototype);
-  }
-  node2[my$1$1] = true;
-  if (node2.nodes) {
-    node2.nodes.forEach((child) => {
-      Container$7$1.rebuild(child);
-    });
-  }
-};
-let Container$6$1 = container$1;
-let LazyResult$4$1;
-let Processor$3$1;
-let Document$3$1 = class Document2 extends Container$6$1 {
-  constructor(defaults) {
-    super(__spreadValues({ type: "document" }, defaults));
-    if (!this.nodes) {
-      this.nodes = [];
-    }
-  }
-  toResult(opts = {}) {
-    let lazy = new LazyResult$4$1(new Processor$3$1(), this, opts);
-    return lazy.stringify();
-  }
-};
-Document$3$1.registerLazyResult = (dependant) => {
-  LazyResult$4$1 = dependant;
-};
-Document$3$1.registerProcessor = (dependant) => {
-  Processor$3$1 = dependant;
-};
-var document$1$1 = Document$3$1;
-Document$3$1.default = Document$3$1;
-let printed$1 = {};
-var warnOnce$2$1 = function warnOnce(message) {
-  if (printed$1[message]) return;
-  printed$1[message] = true;
-  if (typeof console !== "undefined" && console.warn) {
-    console.warn(message);
-  }
-};
-let Warning$2$1 = class Warning {
-  constructor(text, opts = {}) {
-    this.type = "warning";
-    this.text = text;
-    if (opts.node && opts.node.source) {
-      let range = opts.node.rangeBy(opts);
-      this.line = range.start.line;
-      this.column = range.start.column;
-      this.endLine = range.end.line;
-      this.endColumn = range.end.column;
-    }
-    for (let opt in opts) this[opt] = opts[opt];
-  }
-  toString() {
-    if (this.node) {
-      return this.node.error(this.text, {
-        index: this.index,
-        plugin: this.plugin,
-        word: this.word
-      }).message;
-    }
-    if (this.plugin) {
-      return this.plugin + ": " + this.text;
-    }
-    return this.text;
-  }
-};
-var warning$1 = Warning$2$1;
-Warning$2$1.default = Warning$2$1;
-let Warning$1$1 = warning$1;
-let Result$3$1 = class Result {
-  constructor(processor2, root2, opts) {
-    this.processor = processor2;
-    this.messages = [];
-    this.root = root2;
-    this.opts = opts;
-    this.css = void 0;
-    this.map = void 0;
-  }
-  toString() {
-    return this.css;
-  }
-  warn(text, opts = {}) {
-    if (!opts.plugin) {
-      if (this.lastPlugin && this.lastPlugin.postcssPlugin) {
-        opts.plugin = this.lastPlugin.postcssPlugin;
-      }
-    }
-    let warning2 = new Warning$1$1(text, opts);
-    this.messages.push(warning2);
-    return warning2;
-  }
-  warnings() {
-    return this.messages.filter((i2) => i2.type === "warning");
-  }
-  get content() {
-    return this.css;
-  }
-};
-var result$1 = Result$3$1;
-Result$3$1.default = Result$3$1;
-const SINGLE_QUOTE$1 = "'".charCodeAt(0);
-const DOUBLE_QUOTE$1 = '"'.charCodeAt(0);
-const BACKSLASH$1 = "\\".charCodeAt(0);
-const SLASH$1 = "/".charCodeAt(0);
-const NEWLINE$1 = "\n".charCodeAt(0);
-const SPACE$1 = " ".charCodeAt(0);
-const FEED$1 = "\f".charCodeAt(0);
-const TAB$1 = "	".charCodeAt(0);
-const CR$1 = "\r".charCodeAt(0);
-const OPEN_SQUARE$1 = "[".charCodeAt(0);
-const CLOSE_SQUARE$1 = "]".charCodeAt(0);
-const OPEN_PARENTHESES$1 = "(".charCodeAt(0);
-const CLOSE_PARENTHESES$1 = ")".charCodeAt(0);
-const OPEN_CURLY$1 = "{".charCodeAt(0);
-const CLOSE_CURLY$1 = "}".charCodeAt(0);
-const SEMICOLON$1 = ";".charCodeAt(0);
-const ASTERISK$1 = "*".charCodeAt(0);
-const COLON$1 = ":".charCodeAt(0);
-const AT$1 = "@".charCodeAt(0);
-const RE_AT_END$1 = /[\t\n\f\r "#'()/;[\\\]{}]/g;
-const RE_WORD_END$1 = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g;
-const RE_BAD_BRACKET$1 = /.[\r\n"'(/\\]/;
-const RE_HEX_ESCAPE$1 = /[\da-f]/i;
-var tokenize$1 = function tokenizer(input2, options = {}) {
-  let css = input2.css.valueOf();
-  let ignore = options.ignoreErrors;
-  let code, next, quote, content, escape;
-  let escaped, escapePos, prev, n2, currentToken;
-  let length = css.length;
-  let pos = 0;
-  let buffer = [];
-  let returned = [];
-  function position() {
-    return pos;
-  }
-  function unclosed(what) {
-    throw input2.error("Unclosed " + what, pos);
-  }
-  function endOfFile() {
-    return returned.length === 0 && pos >= length;
-  }
-  function nextToken(opts) {
-    if (returned.length) return returned.pop();
-    if (pos >= length) return;
-    let ignoreUnclosed = opts ? opts.ignoreUnclosed : false;
-    code = css.charCodeAt(pos);
-    switch (code) {
-      case NEWLINE$1:
-      case SPACE$1:
-      case TAB$1:
-      case CR$1:
-      case FEED$1: {
-        next = pos;
-        do {
-          next += 1;
-          code = css.charCodeAt(next);
-        } while (code === SPACE$1 || code === NEWLINE$1 || code === TAB$1 || code === CR$1 || code === FEED$1);
-        currentToken = ["space", css.slice(pos, next)];
-        pos = next - 1;
-        break;
-      }
-      case OPEN_SQUARE$1:
-      case CLOSE_SQUARE$1:
-      case OPEN_CURLY$1:
-      case CLOSE_CURLY$1:
-      case COLON$1:
-      case SEMICOLON$1:
-      case CLOSE_PARENTHESES$1: {
-        let controlChar = String.fromCharCode(code);
-        currentToken = [controlChar, controlChar, pos];
-        break;
-      }
-      case OPEN_PARENTHESES$1: {
-        prev = buffer.length ? buffer.pop()[1] : "";
-        n2 = css.charCodeAt(pos + 1);
-        if (prev === "url" && n2 !== SINGLE_QUOTE$1 && n2 !== DOUBLE_QUOTE$1 && n2 !== SPACE$1 && n2 !== NEWLINE$1 && n2 !== TAB$1 && n2 !== FEED$1 && n2 !== CR$1) {
+        case SINGLE_QUOTE:
+        case DOUBLE_QUOTE: {
+          quote = code === SINGLE_QUOTE ? "'" : '"';
           next = pos;
           do {
             escaped = false;
-            next = css.indexOf(")", next + 1);
+            next = css.indexOf(quote, next + 1);
             if (next === -1) {
               if (ignore || ignoreUnclosed) {
-                next = pos;
+                next = pos + 1;
                 break;
               } else {
-                unclosed("bracket");
+                unclosed("string");
               }
             }
             escapePos = next;
-            while (css.charCodeAt(escapePos - 1) === BACKSLASH$1) {
+            while (css.charCodeAt(escapePos - 1) === BACKSLASH) {
               escapePos -= 1;
               escaped = !escaped;
             }
           } while (escaped);
-          currentToken = ["brackets", css.slice(pos, next + 1), pos, next];
+          currentToken = ["string", css.slice(pos, next + 1), pos, next];
           pos = next;
-        } else {
-          next = css.indexOf(")", pos + 1);
-          content = css.slice(pos, next + 1);
-          if (next === -1 || RE_BAD_BRACKET$1.test(content)) {
-            currentToken = ["(", "(", pos];
-          } else {
-            currentToken = ["brackets", content, pos, next];
-            pos = next;
-          }
+          break;
         }
-        break;
-      }
-      case SINGLE_QUOTE$1:
-      case DOUBLE_QUOTE$1: {
-        quote = code === SINGLE_QUOTE$1 ? "'" : '"';
-        next = pos;
-        do {
-          escaped = false;
-          next = css.indexOf(quote, next + 1);
-          if (next === -1) {
-            if (ignore || ignoreUnclosed) {
-              next = pos + 1;
-              break;
-            } else {
-              unclosed("string");
-            }
-          }
-          escapePos = next;
-          while (css.charCodeAt(escapePos - 1) === BACKSLASH$1) {
-            escapePos -= 1;
-            escaped = !escaped;
-          }
-        } while (escaped);
-        currentToken = ["string", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      case AT$1: {
-        RE_AT_END$1.lastIndex = pos + 1;
-        RE_AT_END$1.test(css);
-        if (RE_AT_END$1.lastIndex === 0) {
-          next = css.length - 1;
-        } else {
-          next = RE_AT_END$1.lastIndex - 2;
-        }
-        currentToken = ["at-word", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      case BACKSLASH$1: {
-        next = pos;
-        escape = true;
-        while (css.charCodeAt(next + 1) === BACKSLASH$1) {
-          next += 1;
-          escape = !escape;
-        }
-        code = css.charCodeAt(next + 1);
-        if (escape && code !== SLASH$1 && code !== SPACE$1 && code !== NEWLINE$1 && code !== TAB$1 && code !== CR$1 && code !== FEED$1) {
-          next += 1;
-          if (RE_HEX_ESCAPE$1.test(css.charAt(next))) {
-            while (RE_HEX_ESCAPE$1.test(css.charAt(next + 1))) {
-              next += 1;
-            }
-            if (css.charCodeAt(next + 1) === SPACE$1) {
-              next += 1;
-            }
-          }
-        }
-        currentToken = ["word", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      default: {
-        if (code === SLASH$1 && css.charCodeAt(pos + 1) === ASTERISK$1) {
-          next = css.indexOf("*/", pos + 2) + 1;
-          if (next === 0) {
-            if (ignore || ignoreUnclosed) {
-              next = css.length;
-            } else {
-              unclosed("comment");
-            }
-          }
-          currentToken = ["comment", css.slice(pos, next + 1), pos, next];
-          pos = next;
-        } else {
-          RE_WORD_END$1.lastIndex = pos + 1;
-          RE_WORD_END$1.test(css);
-          if (RE_WORD_END$1.lastIndex === 0) {
+        case AT: {
+          RE_AT_END.lastIndex = pos + 1;
+          RE_AT_END.test(css);
+          if (RE_AT_END.lastIndex === 0) {
             next = css.length - 1;
           } else {
-            next = RE_WORD_END$1.lastIndex - 2;
+            next = RE_AT_END.lastIndex - 2;
+          }
+          currentToken = ["at-word", css.slice(pos, next + 1), pos, next];
+          pos = next;
+          break;
+        }
+        case BACKSLASH: {
+          next = pos;
+          escape = true;
+          while (css.charCodeAt(next + 1) === BACKSLASH) {
+            next += 1;
+            escape = !escape;
+          }
+          code = css.charCodeAt(next + 1);
+          if (escape && code !== SLASH && code !== SPACE && code !== NEWLINE && code !== TAB && code !== CR && code !== FEED) {
+            next += 1;
+            if (RE_HEX_ESCAPE.test(css.charAt(next))) {
+              while (RE_HEX_ESCAPE.test(css.charAt(next + 1))) {
+                next += 1;
+              }
+              if (css.charCodeAt(next + 1) === SPACE) {
+                next += 1;
+              }
+            }
           }
           currentToken = ["word", css.slice(pos, next + 1), pos, next];
-          buffer.push(currentToken);
           pos = next;
-        }
-        break;
-      }
-    }
-    pos++;
-    return currentToken;
-  }
-  function back(token) {
-    returned.push(token);
-  }
-  return {
-    back,
-    endOfFile,
-    nextToken,
-    position
-  };
-};
-let Container$5$1 = container$1;
-let AtRule$3$1 = class AtRule extends Container$5$1 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "atrule";
-  }
-  append(...children) {
-    if (!this.proxyOf.nodes) this.nodes = [];
-    return super.append(...children);
-  }
-  prepend(...children) {
-    if (!this.proxyOf.nodes) this.nodes = [];
-    return super.prepend(...children);
-  }
-};
-var atRule$1 = AtRule$3$1;
-AtRule$3$1.default = AtRule$3$1;
-Container$5$1.registerAtRule(AtRule$3$1);
-let Container$4$1 = container$1;
-let LazyResult$3$1;
-let Processor$2$1;
-let Root$5$1 = class Root extends Container$4$1 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "root";
-    if (!this.nodes) this.nodes = [];
-  }
-  normalize(child, sample, type) {
-    let nodes = super.normalize(child);
-    if (sample) {
-      if (type === "prepend") {
-        if (this.nodes.length > 1) {
-          sample.raws.before = this.nodes[1].raws.before;
-        } else {
-          delete sample.raws.before;
-        }
-      } else if (this.first !== sample) {
-        for (let node2 of nodes) {
-          node2.raws.before = sample.raws.before;
-        }
-      }
-    }
-    return nodes;
-  }
-  removeChild(child, ignore) {
-    let index2 = this.index(child);
-    if (!ignore && index2 === 0 && this.nodes.length > 1) {
-      this.nodes[1].raws.before = this.nodes[index2].raws.before;
-    }
-    return super.removeChild(child);
-  }
-  toResult(opts = {}) {
-    let lazy = new LazyResult$3$1(new Processor$2$1(), this, opts);
-    return lazy.stringify();
-  }
-};
-Root$5$1.registerLazyResult = (dependant) => {
-  LazyResult$3$1 = dependant;
-};
-Root$5$1.registerProcessor = (dependant) => {
-  Processor$2$1 = dependant;
-};
-var root$1 = Root$5$1;
-Root$5$1.default = Root$5$1;
-Container$4$1.registerRoot(Root$5$1);
-let list$2$1 = {
-  comma(string) {
-    return list$2$1.split(string, [","], true);
-  },
-  space(string) {
-    let spaces = [" ", "\n", "	"];
-    return list$2$1.split(string, spaces);
-  },
-  split(string, separators, last) {
-    let array = [];
-    let current = "";
-    let split = false;
-    let func = 0;
-    let inQuote = false;
-    let prevQuote = "";
-    let escape = false;
-    for (let letter of string) {
-      if (escape) {
-        escape = false;
-      } else if (letter === "\\") {
-        escape = true;
-      } else if (inQuote) {
-        if (letter === prevQuote) {
-          inQuote = false;
-        }
-      } else if (letter === '"' || letter === "'") {
-        inQuote = true;
-        prevQuote = letter;
-      } else if (letter === "(") {
-        func += 1;
-      } else if (letter === ")") {
-        if (func > 0) func -= 1;
-      } else if (func === 0) {
-        if (separators.includes(letter)) split = true;
-      }
-      if (split) {
-        if (current !== "") array.push(current.trim());
-        current = "";
-        split = false;
-      } else {
-        current += letter;
-      }
-    }
-    if (last || current !== "") array.push(current.trim());
-    return array;
-  }
-};
-var list_1$1 = list$2$1;
-list$2$1.default = list$2$1;
-let Container$3$1 = container$1;
-let list$1$1 = list_1$1;
-let Rule$3$1 = class Rule extends Container$3$1 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "rule";
-    if (!this.nodes) this.nodes = [];
-  }
-  get selectors() {
-    return list$1$1.comma(this.selector);
-  }
-  set selectors(values) {
-    let match = this.selector ? this.selector.match(/,\s*/) : null;
-    let sep2 = match ? match[0] : "," + this.raw("between", "beforeOpen");
-    this.selector = values.join(sep2);
-  }
-};
-var rule$1 = Rule$3$1;
-Rule$3$1.default = Rule$3$1;
-Container$3$1.registerRule(Rule$3$1);
-let Declaration$2$1 = declaration$1;
-let tokenizer2$1 = tokenize$1;
-let Comment$2$1 = comment$1;
-let AtRule$2$1 = atRule$1;
-let Root$4$1 = root$1;
-let Rule$2$1 = rule$1;
-const SAFE_COMMENT_NEIGHBOR$1 = {
-  empty: true,
-  space: true
-};
-function findLastWithPosition$1(tokens) {
-  for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
-    let token = tokens[i2];
-    let pos = token[3] || token[2];
-    if (pos) return pos;
-  }
-}
-let Parser$1$1 = class Parser {
-  constructor(input2) {
-    this.input = input2;
-    this.root = new Root$4$1();
-    this.current = this.root;
-    this.spaces = "";
-    this.semicolon = false;
-    this.createTokenizer();
-    this.root.source = { input: input2, start: { column: 1, line: 1, offset: 0 } };
-  }
-  atrule(token) {
-    let node2 = new AtRule$2$1();
-    node2.name = token[1].slice(1);
-    if (node2.name === "") {
-      this.unnamedAtrule(node2, token);
-    }
-    this.init(node2, token[2]);
-    let type;
-    let prev;
-    let shift;
-    let last = false;
-    let open = false;
-    let params = [];
-    let brackets = [];
-    while (!this.tokenizer.endOfFile()) {
-      token = this.tokenizer.nextToken();
-      type = token[0];
-      if (type === "(" || type === "[") {
-        brackets.push(type === "(" ? ")" : "]");
-      } else if (type === "{" && brackets.length > 0) {
-        brackets.push("}");
-      } else if (type === brackets[brackets.length - 1]) {
-        brackets.pop();
-      }
-      if (brackets.length === 0) {
-        if (type === ";") {
-          node2.source.end = this.getPosition(token[2]);
-          node2.source.end.offset++;
-          this.semicolon = true;
           break;
-        } else if (type === "{") {
-          open = true;
-          break;
-        } else if (type === "}") {
-          if (params.length > 0) {
-            shift = params.length - 1;
-            prev = params[shift];
-            while (prev && prev[0] === "space") {
-              prev = params[--shift];
+        }
+        default: {
+          if (code === SLASH && css.charCodeAt(pos + 1) === ASTERISK) {
+            next = css.indexOf("*/", pos + 2) + 1;
+            if (next === 0) {
+              if (ignore || ignoreUnclosed) {
+                next = css.length;
+              } else {
+                unclosed("comment");
+              }
             }
-            if (prev) {
-              node2.source.end = this.getPosition(prev[3] || prev[2]);
-              node2.source.end.offset++;
+            currentToken = ["comment", css.slice(pos, next + 1), pos, next];
+            pos = next;
+          } else {
+            RE_WORD_END.lastIndex = pos + 1;
+            RE_WORD_END.test(css);
+            if (RE_WORD_END.lastIndex === 0) {
+              next = css.length - 1;
+            } else {
+              next = RE_WORD_END.lastIndex - 2;
             }
+            currentToken = ["word", css.slice(pos, next + 1), pos, next];
+            buffer.push(currentToken);
+            pos = next;
           }
-          this.end(token);
           break;
+        }
+      }
+      pos++;
+      return currentToken;
+    }
+    function back(token) {
+      returned.push(token);
+    }
+    return {
+      back,
+      endOfFile,
+      nextToken,
+      position
+    };
+  };
+  return tokenize$1;
+}
+var parser$1;
+var hasRequiredParser$1;
+function requireParser$1() {
+  if (hasRequiredParser$1) return parser$1;
+  hasRequiredParser$1 = 1;
+  let AtRule = requireAtRule$1();
+  let Comment = requireComment$1();
+  let Declaration = requireDeclaration$1();
+  let Root = requireRoot$1();
+  let Rule = requireRule$1();
+  let tokenizer = requireTokenize$1();
+  const SAFE_COMMENT_NEIGHBOR = {
+    empty: true,
+    space: true
+  };
+  function findLastWithPosition(tokens) {
+    for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
+      let token = tokens[i2];
+      let pos = token[3] || token[2];
+      if (pos) return pos;
+    }
+  }
+  class Parser {
+    constructor(input2) {
+      this.input = input2;
+      this.root = new Root();
+      this.current = this.root;
+      this.spaces = "";
+      this.semicolon = false;
+      this.createTokenizer();
+      this.root.source = { input: input2, start: { column: 1, line: 1, offset: 0 } };
+    }
+    atrule(token) {
+      let node2 = new AtRule();
+      node2.name = token[1].slice(1);
+      if (node2.name === "") {
+        this.unnamedAtrule(node2, token);
+      }
+      this.init(node2, token[2]);
+      let type;
+      let prev;
+      let shift;
+      let last = false;
+      let open = false;
+      let params = [];
+      let brackets = [];
+      while (!this.tokenizer.endOfFile()) {
+        token = this.tokenizer.nextToken();
+        type = token[0];
+        if (type === "(" || type === "[") {
+          brackets.push(type === "(" ? ")" : "]");
+        } else if (type === "{" && brackets.length > 0) {
+          brackets.push("}");
+        } else if (type === brackets[brackets.length - 1]) {
+          brackets.pop();
+        }
+        if (brackets.length === 0) {
+          if (type === ";") {
+            node2.source.end = this.getPosition(token[2]);
+            node2.source.end.offset++;
+            this.semicolon = true;
+            break;
+          } else if (type === "{") {
+            open = true;
+            break;
+          } else if (type === "}") {
+            if (params.length > 0) {
+              shift = params.length - 1;
+              prev = params[shift];
+              while (prev && prev[0] === "space") {
+                prev = params[--shift];
+              }
+              if (prev) {
+                node2.source.end = this.getPosition(prev[3] || prev[2]);
+                node2.source.end.offset++;
+              }
+            }
+            this.end(token);
+            break;
+          } else {
+            params.push(token);
+          }
         } else {
           params.push(token);
         }
+        if (this.tokenizer.endOfFile()) {
+          last = true;
+          break;
+        }
+      }
+      node2.raws.between = this.spacesAndCommentsFromEnd(params);
+      if (params.length) {
+        node2.raws.afterName = this.spacesAndCommentsFromStart(params);
+        this.raw(node2, "params", params);
+        if (last) {
+          token = params[params.length - 1];
+          node2.source.end = this.getPosition(token[3] || token[2]);
+          node2.source.end.offset++;
+          this.spaces = node2.raws.between;
+          node2.raws.between = "";
+        }
       } else {
-        params.push(token);
+        node2.raws.afterName = "";
+        node2.params = "";
       }
-      if (this.tokenizer.endOfFile()) {
-        last = true;
-        break;
+      if (open) {
+        node2.nodes = [];
+        this.current = node2;
       }
     }
-    node2.raws.between = this.spacesAndCommentsFromEnd(params);
-    if (params.length) {
-      node2.raws.afterName = this.spacesAndCommentsFromStart(params);
-      this.raw(node2, "params", params);
-      if (last) {
-        token = params[params.length - 1];
-        node2.source.end = this.getPosition(token[3] || token[2]);
-        node2.source.end.offset++;
-        this.spaces = node2.raws.between;
-        node2.raws.between = "";
+    checkMissedSemicolon(tokens) {
+      let colon = this.colon(tokens);
+      if (colon === false) return;
+      let founded = 0;
+      let token;
+      for (let j2 = colon - 1; j2 >= 0; j2--) {
+        token = tokens[j2];
+        if (token[0] !== "space") {
+          founded += 1;
+          if (founded === 2) break;
+        }
       }
-    } else {
-      node2.raws.afterName = "";
-      node2.params = "";
+      throw this.input.error(
+        "Missed semicolon",
+        token[0] === "word" ? token[3] + 1 : token[2]
+      );
     }
-    if (open) {
-      node2.nodes = [];
+    colon(tokens) {
+      let brackets = 0;
+      let prev, token, type;
+      for (let [i2, element] of tokens.entries()) {
+        token = element;
+        type = token[0];
+        if (type === "(") {
+          brackets += 1;
+        }
+        if (type === ")") {
+          brackets -= 1;
+        }
+        if (brackets === 0 && type === ":") {
+          if (!prev) {
+            this.doubleColon(token);
+          } else if (prev[0] === "word" && prev[1] === "progid") {
+            continue;
+          } else {
+            return i2;
+          }
+        }
+        prev = token;
+      }
+      return false;
+    }
+    comment(token) {
+      let node2 = new Comment();
+      this.init(node2, token[2]);
+      node2.source.end = this.getPosition(token[3] || token[2]);
+      node2.source.end.offset++;
+      let text = token[1].slice(2, -2);
+      if (/^\s*$/.test(text)) {
+        node2.text = "";
+        node2.raws.left = text;
+        node2.raws.right = "";
+      } else {
+        let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
+        node2.text = match[2];
+        node2.raws.left = match[1];
+        node2.raws.right = match[3];
+      }
+    }
+    createTokenizer() {
+      this.tokenizer = tokenizer(this.input);
+    }
+    decl(tokens, customProperty) {
+      let node2 = new Declaration();
+      this.init(node2, tokens[0][2]);
+      let last = tokens[tokens.length - 1];
+      if (last[0] === ";") {
+        this.semicolon = true;
+        tokens.pop();
+      }
+      node2.source.end = this.getPosition(
+        last[3] || last[2] || findLastWithPosition(tokens)
+      );
+      node2.source.end.offset++;
+      while (tokens[0][0] !== "word") {
+        if (tokens.length === 1) this.unknownWord(tokens);
+        node2.raws.before += tokens.shift()[1];
+      }
+      node2.source.start = this.getPosition(tokens[0][2]);
+      node2.prop = "";
+      while (tokens.length) {
+        let type = tokens[0][0];
+        if (type === ":" || type === "space" || type === "comment") {
+          break;
+        }
+        node2.prop += tokens.shift()[1];
+      }
+      node2.raws.between = "";
+      let token;
+      while (tokens.length) {
+        token = tokens.shift();
+        if (token[0] === ":") {
+          node2.raws.between += token[1];
+          break;
+        } else {
+          if (token[0] === "word" && /\w/.test(token[1])) {
+            this.unknownWord([token]);
+          }
+          node2.raws.between += token[1];
+        }
+      }
+      if (node2.prop[0] === "_" || node2.prop[0] === "*") {
+        node2.raws.before += node2.prop[0];
+        node2.prop = node2.prop.slice(1);
+      }
+      let firstSpaces = [];
+      let next;
+      while (tokens.length) {
+        next = tokens[0][0];
+        if (next !== "space" && next !== "comment") break;
+        firstSpaces.push(tokens.shift());
+      }
+      this.precheckMissedSemicolon(tokens);
+      for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
+        token = tokens[i2];
+        if (token[1].toLowerCase() === "!important") {
+          node2.important = true;
+          let string = this.stringFrom(tokens, i2);
+          string = this.spacesFromEnd(tokens) + string;
+          if (string !== " !important") node2.raws.important = string;
+          break;
+        } else if (token[1].toLowerCase() === "important") {
+          let cache = tokens.slice(0);
+          let str = "";
+          for (let j2 = i2; j2 > 0; j2--) {
+            let type = cache[j2][0];
+            if (str.trim().startsWith("!") && type !== "space") {
+              break;
+            }
+            str = cache.pop()[1] + str;
+          }
+          if (str.trim().startsWith("!")) {
+            node2.important = true;
+            node2.raws.important = str;
+            tokens = cache;
+          }
+        }
+        if (token[0] !== "space" && token[0] !== "comment") {
+          break;
+        }
+      }
+      let hasWord = tokens.some((i2) => i2[0] !== "space" && i2[0] !== "comment");
+      if (hasWord) {
+        node2.raws.between += firstSpaces.map((i2) => i2[1]).join("");
+        firstSpaces = [];
+      }
+      this.raw(node2, "value", firstSpaces.concat(tokens), customProperty);
+      if (node2.value.includes(":") && !customProperty) {
+        this.checkMissedSemicolon(tokens);
+      }
+    }
+    doubleColon(token) {
+      throw this.input.error(
+        "Double colon",
+        { offset: token[2] },
+        { offset: token[2] + token[1].length }
+      );
+    }
+    emptyRule(token) {
+      let node2 = new Rule();
+      this.init(node2, token[2]);
+      node2.selector = "";
+      node2.raws.between = "";
       this.current = node2;
     }
-  }
-  checkMissedSemicolon(tokens) {
-    let colon = this.colon(tokens);
-    if (colon === false) return;
-    let founded = 0;
-    let token;
-    for (let j = colon - 1; j >= 0; j--) {
-      token = tokens[j];
-      if (token[0] !== "space") {
-        founded += 1;
-        if (founded === 2) break;
+    end(token) {
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
       }
-    }
-    throw this.input.error(
-      "Missed semicolon",
-      token[0] === "word" ? token[3] + 1 : token[2]
-    );
-  }
-  colon(tokens) {
-    let brackets = 0;
-    let token, type, prev;
-    for (let [i2, element] of tokens.entries()) {
-      token = element;
-      type = token[0];
-      if (type === "(") {
-        brackets += 1;
-      }
-      if (type === ")") {
-        brackets -= 1;
-      }
-      if (brackets === 0 && type === ":") {
-        if (!prev) {
-          this.doubleColon(token);
-        } else if (prev[0] === "word" && prev[1] === "progid") {
-          continue;
-        } else {
-          return i2;
-        }
-      }
-      prev = token;
-    }
-    return false;
-  }
-  comment(token) {
-    let node2 = new Comment$2$1();
-    this.init(node2, token[2]);
-    node2.source.end = this.getPosition(token[3] || token[2]);
-    node2.source.end.offset++;
-    let text = token[1].slice(2, -2);
-    if (/^\s*$/.test(text)) {
-      node2.text = "";
-      node2.raws.left = text;
-      node2.raws.right = "";
-    } else {
-      let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
-      node2.text = match[2];
-      node2.raws.left = match[1];
-      node2.raws.right = match[3];
-    }
-  }
-  createTokenizer() {
-    this.tokenizer = tokenizer2$1(this.input);
-  }
-  decl(tokens, customProperty) {
-    let node2 = new Declaration$2$1();
-    this.init(node2, tokens[0][2]);
-    let last = tokens[tokens.length - 1];
-    if (last[0] === ";") {
-      this.semicolon = true;
-      tokens.pop();
-    }
-    node2.source.end = this.getPosition(
-      last[3] || last[2] || findLastWithPosition$1(tokens)
-    );
-    node2.source.end.offset++;
-    while (tokens[0][0] !== "word") {
-      if (tokens.length === 1) this.unknownWord(tokens);
-      node2.raws.before += tokens.shift()[1];
-    }
-    node2.source.start = this.getPosition(tokens[0][2]);
-    node2.prop = "";
-    while (tokens.length) {
-      let type = tokens[0][0];
-      if (type === ":" || type === "space" || type === "comment") {
-        break;
-      }
-      node2.prop += tokens.shift()[1];
-    }
-    node2.raws.between = "";
-    let token;
-    while (tokens.length) {
-      token = tokens.shift();
-      if (token[0] === ":") {
-        node2.raws.between += token[1];
-        break;
+      this.semicolon = false;
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      this.spaces = "";
+      if (this.current.parent) {
+        this.current.source.end = this.getPosition(token[2]);
+        this.current.source.end.offset++;
+        this.current = this.current.parent;
       } else {
-        if (token[0] === "word" && /\w/.test(token[1])) {
-          this.unknownWord([token]);
-        }
-        node2.raws.between += token[1];
+        this.unexpectedClose(token);
       }
     }
-    if (node2.prop[0] === "_" || node2.prop[0] === "*") {
-      node2.raws.before += node2.prop[0];
-      node2.prop = node2.prop.slice(1);
+    endFile() {
+      if (this.current.parent) this.unclosedBlock();
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
+      }
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      this.root.source.end = this.getPosition(this.tokenizer.position());
     }
-    let firstSpaces = [];
-    let next;
-    while (tokens.length) {
-      next = tokens[0][0];
-      if (next !== "space" && next !== "comment") break;
-      firstSpaces.push(tokens.shift());
-    }
-    this.precheckMissedSemicolon(tokens);
-    for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
-      token = tokens[i2];
-      if (token[1].toLowerCase() === "!important") {
-        node2.important = true;
-        let string = this.stringFrom(tokens, i2);
-        string = this.spacesFromEnd(tokens) + string;
-        if (string !== " !important") node2.raws.important = string;
-        break;
-      } else if (token[1].toLowerCase() === "important") {
-        let cache = tokens.slice(0);
-        let str = "";
-        for (let j = i2; j > 0; j--) {
-          let type = cache[j][0];
-          if (str.trim().indexOf("!") === 0 && type !== "space") {
-            break;
-          }
-          str = cache.pop()[1] + str;
-        }
-        if (str.trim().indexOf("!") === 0) {
-          node2.important = true;
-          node2.raws.important = str;
-          tokens = cache;
+    freeSemicolon(token) {
+      this.spaces += token[1];
+      if (this.current.nodes) {
+        let prev = this.current.nodes[this.current.nodes.length - 1];
+        if (prev && prev.type === "rule" && !prev.raws.ownSemicolon) {
+          prev.raws.ownSemicolon = this.spaces;
+          this.spaces = "";
+          prev.source.end = this.getPosition(token[2]);
+          prev.source.end.offset += prev.raws.ownSemicolon.length;
         }
       }
-      if (token[0] !== "space" && token[0] !== "comment") {
-        break;
-      }
     }
-    let hasWord = tokens.some((i2) => i2[0] !== "space" && i2[0] !== "comment");
-    if (hasWord) {
-      node2.raws.between += firstSpaces.map((i2) => i2[1]).join("");
-      firstSpaces = [];
+    // Helpers
+    getPosition(offset) {
+      let pos = this.input.fromOffset(offset);
+      return {
+        column: pos.col,
+        line: pos.line,
+        offset
+      };
     }
-    this.raw(node2, "value", firstSpaces.concat(tokens), customProperty);
-    if (node2.value.includes(":") && !customProperty) {
-      this.checkMissedSemicolon(tokens);
+    init(node2, offset) {
+      this.current.push(node2);
+      node2.source = {
+        input: this.input,
+        start: this.getPosition(offset)
+      };
+      node2.raws.before = this.spaces;
+      this.spaces = "";
+      if (node2.type !== "comment") this.semicolon = false;
     }
-  }
-  doubleColon(token) {
-    throw this.input.error(
-      "Double colon",
-      { offset: token[2] },
-      { offset: token[2] + token[1].length }
-    );
-  }
-  emptyRule(token) {
-    let node2 = new Rule$2$1();
-    this.init(node2, token[2]);
-    node2.selector = "";
-    node2.raws.between = "";
-    this.current = node2;
-  }
-  end(token) {
-    if (this.current.nodes && this.current.nodes.length) {
-      this.current.raws.semicolon = this.semicolon;
-    }
-    this.semicolon = false;
-    this.current.raws.after = (this.current.raws.after || "") + this.spaces;
-    this.spaces = "";
-    if (this.current.parent) {
-      this.current.source.end = this.getPosition(token[2]);
-      this.current.source.end.offset++;
-      this.current = this.current.parent;
-    } else {
-      this.unexpectedClose(token);
-    }
-  }
-  endFile() {
-    if (this.current.parent) this.unclosedBlock();
-    if (this.current.nodes && this.current.nodes.length) {
-      this.current.raws.semicolon = this.semicolon;
-    }
-    this.current.raws.after = (this.current.raws.after || "") + this.spaces;
-    this.root.source.end = this.getPosition(this.tokenizer.position());
-  }
-  freeSemicolon(token) {
-    this.spaces += token[1];
-    if (this.current.nodes) {
-      let prev = this.current.nodes[this.current.nodes.length - 1];
-      if (prev && prev.type === "rule" && !prev.raws.ownSemicolon) {
-        prev.raws.ownSemicolon = this.spaces;
-        this.spaces = "";
-      }
-    }
-  }
-  // Helpers
-  getPosition(offset) {
-    let pos = this.input.fromOffset(offset);
-    return {
-      column: pos.col,
-      line: pos.line,
-      offset
-    };
-  }
-  init(node2, offset) {
-    this.current.push(node2);
-    node2.source = {
-      input: this.input,
-      start: this.getPosition(offset)
-    };
-    node2.raws.before = this.spaces;
-    this.spaces = "";
-    if (node2.type !== "comment") this.semicolon = false;
-  }
-  other(start) {
-    let end = false;
-    let type = null;
-    let colon = false;
-    let bracket = null;
-    let brackets = [];
-    let customProperty = start[1].startsWith("--");
-    let tokens = [];
-    let token = start;
-    while (token) {
-      type = token[0];
-      tokens.push(token);
-      if (type === "(" || type === "[") {
-        if (!bracket) bracket = token;
-        brackets.push(type === "(" ? ")" : "]");
-      } else if (customProperty && colon && type === "{") {
-        if (!bracket) bracket = token;
-        brackets.push("}");
-      } else if (brackets.length === 0) {
-        if (type === ";") {
-          if (colon) {
-            this.decl(tokens, customProperty);
+    other(start) {
+      let end = false;
+      let type = null;
+      let colon = false;
+      let bracket = null;
+      let brackets = [];
+      let customProperty = start[1].startsWith("--");
+      let tokens = [];
+      let token = start;
+      while (token) {
+        type = token[0];
+        tokens.push(token);
+        if (type === "(" || type === "[") {
+          if (!bracket) bracket = token;
+          brackets.push(type === "(" ? ")" : "]");
+        } else if (customProperty && colon && type === "{") {
+          if (!bracket) bracket = token;
+          brackets.push("}");
+        } else if (brackets.length === 0) {
+          if (type === ";") {
+            if (colon) {
+              this.decl(tokens, customProperty);
+              return;
+            } else {
+              break;
+            }
+          } else if (type === "{") {
+            this.rule(tokens);
             return;
-          } else {
+          } else if (type === "}") {
+            this.tokenizer.back(tokens.pop());
+            end = true;
             break;
+          } else if (type === ":") {
+            colon = true;
           }
-        } else if (type === "{") {
-          this.rule(tokens);
-          return;
-        } else if (type === "}") {
-          this.tokenizer.back(tokens.pop());
-          end = true;
-          break;
-        } else if (type === ":") {
-          colon = true;
+        } else if (type === brackets[brackets.length - 1]) {
+          brackets.pop();
+          if (brackets.length === 0) bracket = null;
         }
-      } else if (type === brackets[brackets.length - 1]) {
-        brackets.pop();
-        if (brackets.length === 0) bracket = null;
+        token = this.tokenizer.nextToken();
       }
-      token = this.tokenizer.nextToken();
+      if (this.tokenizer.endOfFile()) end = true;
+      if (brackets.length > 0) this.unclosedBracket(bracket);
+      if (end && colon) {
+        if (!customProperty) {
+          while (tokens.length) {
+            token = tokens[tokens.length - 1][0];
+            if (token !== "space" && token !== "comment") break;
+            this.tokenizer.back(tokens.pop());
+          }
+        }
+        this.decl(tokens, customProperty);
+      } else {
+        this.unknownWord(tokens);
+      }
     }
-    if (this.tokenizer.endOfFile()) end = true;
-    if (brackets.length > 0) this.unclosedBracket(bracket);
-    if (end && colon) {
-      if (!customProperty) {
-        while (tokens.length) {
-          token = tokens[tokens.length - 1][0];
-          if (token !== "space" && token !== "comment") break;
-          this.tokenizer.back(tokens.pop());
+    parse() {
+      let token;
+      while (!this.tokenizer.endOfFile()) {
+        token = this.tokenizer.nextToken();
+        switch (token[0]) {
+          case "space":
+            this.spaces += token[1];
+            break;
+          case ";":
+            this.freeSemicolon(token);
+            break;
+          case "}":
+            this.end(token);
+            break;
+          case "comment":
+            this.comment(token);
+            break;
+          case "at-word":
+            this.atrule(token);
+            break;
+          case "{":
+            this.emptyRule(token);
+            break;
+          default:
+            this.other(token);
+            break;
         }
       }
-      this.decl(tokens, customProperty);
-    } else {
-      this.unknownWord(tokens);
+      this.endFile();
     }
-  }
-  parse() {
-    let token;
-    while (!this.tokenizer.endOfFile()) {
-      token = this.tokenizer.nextToken();
-      switch (token[0]) {
-        case "space":
-          this.spaces += token[1];
-          break;
-        case ";":
-          this.freeSemicolon(token);
-          break;
-        case "}":
-          this.end(token);
-          break;
-        case "comment":
-          this.comment(token);
-          break;
-        case "at-word":
-          this.atrule(token);
-          break;
-        case "{":
-          this.emptyRule(token);
-          break;
-        default:
-          this.other(token);
-          break;
-      }
+    precheckMissedSemicolon() {
     }
-    this.endFile();
-  }
-  precheckMissedSemicolon() {
-  }
-  raw(node2, prop, tokens, customProperty) {
-    let token, type;
-    let length = tokens.length;
-    let value = "";
-    let clean = true;
-    let next, prev;
-    for (let i2 = 0; i2 < length; i2 += 1) {
-      token = tokens[i2];
-      type = token[0];
-      if (type === "space" && i2 === length - 1 && !customProperty) {
-        clean = false;
-      } else if (type === "comment") {
-        prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
-        next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
-        if (!SAFE_COMMENT_NEIGHBOR$1[prev] && !SAFE_COMMENT_NEIGHBOR$1[next]) {
-          if (value.slice(-1) === ",") {
-            clean = false;
+    raw(node2, prop, tokens, customProperty) {
+      let token, type;
+      let length = tokens.length;
+      let value = "";
+      let clean = true;
+      let next, prev;
+      for (let i2 = 0; i2 < length; i2 += 1) {
+        token = tokens[i2];
+        type = token[0];
+        if (type === "space" && i2 === length - 1 && !customProperty) {
+          clean = false;
+        } else if (type === "comment") {
+          prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
+          next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
+          if (!SAFE_COMMENT_NEIGHBOR[prev] && !SAFE_COMMENT_NEIGHBOR[next]) {
+            if (value.slice(-1) === ",") {
+              clean = false;
+            } else {
+              value += token[1];
+            }
           } else {
-            value += token[1];
+            clean = false;
           }
         } else {
-          clean = false;
+          value += token[1];
+        }
+      }
+      if (!clean) {
+        let raw = tokens.reduce((all, i2) => all + i2[1], "");
+        node2.raws[prop] = { raw, value };
+      }
+      node2[prop] = value;
+    }
+    rule(tokens) {
+      tokens.pop();
+      let node2 = new Rule();
+      this.init(node2, tokens[0][2]);
+      node2.raws.between = this.spacesAndCommentsFromEnd(tokens);
+      this.raw(node2, "selector", tokens);
+      this.current = node2;
+    }
+    spacesAndCommentsFromEnd(tokens) {
+      let lastTokenType;
+      let spaces = "";
+      while (tokens.length) {
+        lastTokenType = tokens[tokens.length - 1][0];
+        if (lastTokenType !== "space" && lastTokenType !== "comment") break;
+        spaces = tokens.pop()[1] + spaces;
+      }
+      return spaces;
+    }
+    // Errors
+    spacesAndCommentsFromStart(tokens) {
+      let next;
+      let spaces = "";
+      while (tokens.length) {
+        next = tokens[0][0];
+        if (next !== "space" && next !== "comment") break;
+        spaces += tokens.shift()[1];
+      }
+      return spaces;
+    }
+    spacesFromEnd(tokens) {
+      let lastTokenType;
+      let spaces = "";
+      while (tokens.length) {
+        lastTokenType = tokens[tokens.length - 1][0];
+        if (lastTokenType !== "space") break;
+        spaces = tokens.pop()[1] + spaces;
+      }
+      return spaces;
+    }
+    stringFrom(tokens, from) {
+      let result2 = "";
+      for (let i2 = from; i2 < tokens.length; i2++) {
+        result2 += tokens[i2][1];
+      }
+      tokens.splice(from, tokens.length - from);
+      return result2;
+    }
+    unclosedBlock() {
+      let pos = this.current.source.start;
+      throw this.input.error("Unclosed block", pos.line, pos.column);
+    }
+    unclosedBracket(bracket) {
+      throw this.input.error(
+        "Unclosed bracket",
+        { offset: bracket[2] },
+        { offset: bracket[2] + 1 }
+      );
+    }
+    unexpectedClose(token) {
+      throw this.input.error(
+        "Unexpected }",
+        { offset: token[2] },
+        { offset: token[2] + 1 }
+      );
+    }
+    unknownWord(tokens) {
+      throw this.input.error(
+        "Unknown word " + tokens[0][1],
+        { offset: tokens[0][2] },
+        { offset: tokens[0][2] + tokens[0][1].length }
+      );
+    }
+    unnamedAtrule(node2, token) {
+      throw this.input.error(
+        "At-rule without name",
+        { offset: token[2] },
+        { offset: token[2] + token[1].length }
+      );
+    }
+  }
+  parser$1 = Parser;
+  return parser$1;
+}
+var parse_1$1;
+var hasRequiredParse$1;
+function requireParse$1() {
+  if (hasRequiredParse$1) return parse_1$1;
+  hasRequiredParse$1 = 1;
+  let Container = requireContainer$1();
+  let Input = requireInput$1();
+  let Parser = requireParser$1();
+  function parse(css, opts) {
+    let input2 = new Input(css, opts);
+    let parser2 = new Parser(input2);
+    try {
+      parser2.parse();
+    } catch (e2) {
+      if (true) {
+        if (e2.name === "CssSyntaxError" && opts && opts.from) {
+          if (/\.scss$/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse SCSS with the standard CSS parser; try again with the postcss-scss parser";
+          } else if (/\.sass/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse Sass with the standard CSS parser; try again with the postcss-sass parser";
+          } else if (/\.less$/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse Less with the standard CSS parser; try again with the postcss-less parser";
+          }
+        }
+      }
+      throw e2;
+    }
+    return parser2.root;
+  }
+  parse_1$1 = parse;
+  parse.default = parse;
+  Container.registerParse(parse);
+  return parse_1$1;
+}
+var warning$1;
+var hasRequiredWarning$1;
+function requireWarning$1() {
+  if (hasRequiredWarning$1) return warning$1;
+  hasRequiredWarning$1 = 1;
+  class Warning {
+    constructor(text, opts = {}) {
+      this.type = "warning";
+      this.text = text;
+      if (opts.node && opts.node.source) {
+        let range = opts.node.rangeBy(opts);
+        this.line = range.start.line;
+        this.column = range.start.column;
+        this.endLine = range.end.line;
+        this.endColumn = range.end.column;
+      }
+      for (let opt in opts) this[opt] = opts[opt];
+    }
+    toString() {
+      if (this.node) {
+        return this.node.error(this.text, {
+          index: this.index,
+          plugin: this.plugin,
+          word: this.word
+        }).message;
+      }
+      if (this.plugin) {
+        return this.plugin + ": " + this.text;
+      }
+      return this.text;
+    }
+  }
+  warning$1 = Warning;
+  Warning.default = Warning;
+  return warning$1;
+}
+var result$1;
+var hasRequiredResult$1;
+function requireResult$1() {
+  if (hasRequiredResult$1) return result$1;
+  hasRequiredResult$1 = 1;
+  let Warning = requireWarning$1();
+  class Result {
+    get content() {
+      return this.css;
+    }
+    constructor(processor2, root2, opts) {
+      this.processor = processor2;
+      this.messages = [];
+      this.root = root2;
+      this.opts = opts;
+      this.css = "";
+      this.map = void 0;
+    }
+    toString() {
+      return this.css;
+    }
+    warn(text, opts = {}) {
+      if (!opts.plugin) {
+        if (this.lastPlugin && this.lastPlugin.postcssPlugin) {
+          opts.plugin = this.lastPlugin.postcssPlugin;
+        }
+      }
+      let warning2 = new Warning(text, opts);
+      this.messages.push(warning2);
+      return warning2;
+    }
+    warnings() {
+      return this.messages.filter((i2) => i2.type === "warning");
+    }
+  }
+  result$1 = Result;
+  Result.default = Result;
+  return result$1;
+}
+var warnOnce$1;
+var hasRequiredWarnOnce$1;
+function requireWarnOnce$1() {
+  if (hasRequiredWarnOnce$1) return warnOnce$1;
+  hasRequiredWarnOnce$1 = 1;
+  let printed = {};
+  warnOnce$1 = function warnOnce2(message) {
+    if (printed[message]) return;
+    printed[message] = true;
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn(message);
+    }
+  };
+  return warnOnce$1;
+}
+var lazyResult$1;
+var hasRequiredLazyResult$1;
+function requireLazyResult$1() {
+  if (hasRequiredLazyResult$1) return lazyResult$1;
+  hasRequiredLazyResult$1 = 1;
+  let Container = requireContainer$1();
+  let Document2 = requireDocument$1();
+  let MapGenerator = requireMapGenerator$1();
+  let parse = requireParse$1();
+  let Result = requireResult$1();
+  let Root = requireRoot$1();
+  let stringify = requireStringify$1();
+  let { isClean, my } = requireSymbols$1();
+  let warnOnce2 = requireWarnOnce$1();
+  const TYPE_TO_CLASS_NAME = {
+    atrule: "AtRule",
+    comment: "Comment",
+    decl: "Declaration",
+    document: "Document",
+    root: "Root",
+    rule: "Rule"
+  };
+  const PLUGIN_PROPS = {
+    AtRule: true,
+    AtRuleExit: true,
+    Comment: true,
+    CommentExit: true,
+    Declaration: true,
+    DeclarationExit: true,
+    Document: true,
+    DocumentExit: true,
+    Once: true,
+    OnceExit: true,
+    postcssPlugin: true,
+    prepare: true,
+    Root: true,
+    RootExit: true,
+    Rule: true,
+    RuleExit: true
+  };
+  const NOT_VISITORS = {
+    Once: true,
+    postcssPlugin: true,
+    prepare: true
+  };
+  const CHILDREN = 0;
+  function isPromise(obj) {
+    return typeof obj === "object" && typeof obj.then === "function";
+  }
+  function getEvents(node2) {
+    let key = false;
+    let type = TYPE_TO_CLASS_NAME[node2.type];
+    if (node2.type === "decl") {
+      key = node2.prop.toLowerCase();
+    } else if (node2.type === "atrule") {
+      key = node2.name.toLowerCase();
+    }
+    if (key && node2.append) {
+      return [
+        type,
+        type + "-" + key,
+        CHILDREN,
+        type + "Exit",
+        type + "Exit-" + key
+      ];
+    } else if (key) {
+      return [type, type + "-" + key, type + "Exit", type + "Exit-" + key];
+    } else if (node2.append) {
+      return [type, CHILDREN, type + "Exit"];
+    } else {
+      return [type, type + "Exit"];
+    }
+  }
+  function toStack(node2) {
+    let events;
+    if (node2.type === "document") {
+      events = ["Document", CHILDREN, "DocumentExit"];
+    } else if (node2.type === "root") {
+      events = ["Root", CHILDREN, "RootExit"];
+    } else {
+      events = getEvents(node2);
+    }
+    return {
+      eventIndex: 0,
+      events,
+      iterator: 0,
+      node: node2,
+      visitorIndex: 0,
+      visitors: []
+    };
+  }
+  function cleanMarks(node2) {
+    node2[isClean] = false;
+    if (node2.nodes) node2.nodes.forEach((i2) => cleanMarks(i2));
+    return node2;
+  }
+  let postcss2 = {};
+  class LazyResult {
+    get content() {
+      return this.stringify().content;
+    }
+    get css() {
+      return this.stringify().css;
+    }
+    get map() {
+      return this.stringify().map;
+    }
+    get messages() {
+      return this.sync().messages;
+    }
+    get opts() {
+      return this.result.opts;
+    }
+    get processor() {
+      return this.result.processor;
+    }
+    get root() {
+      return this.sync().root;
+    }
+    get [Symbol.toStringTag]() {
+      return "LazyResult";
+    }
+    constructor(processor2, css, opts) {
+      this.stringified = false;
+      this.processed = false;
+      let root2;
+      if (typeof css === "object" && css !== null && (css.type === "root" || css.type === "document")) {
+        root2 = cleanMarks(css);
+      } else if (css instanceof LazyResult || css instanceof Result) {
+        root2 = cleanMarks(css.root);
+        if (css.map) {
+          if (typeof opts.map === "undefined") opts.map = {};
+          if (!opts.map.inline) opts.map.inline = false;
+          opts.map.prev = css.map;
         }
       } else {
-        value += token[1];
+        let parser2 = parse;
+        if (opts.syntax) parser2 = opts.syntax.parse;
+        if (opts.parser) parser2 = opts.parser;
+        if (parser2.parse) parser2 = parser2.parse;
+        try {
+          root2 = parser2(css, opts);
+        } catch (error) {
+          this.processed = true;
+          this.error = error;
+        }
+        if (root2 && !root2[my]) {
+          Container.rebuild(root2);
+        }
+      }
+      this.result = new Result(processor2, root2, opts);
+      this.helpers = __spreadProps(__spreadValues({}, postcss2), { postcss: postcss2, result: this.result });
+      this.plugins = this.processor.plugins.map((plugin) => {
+        if (typeof plugin === "object" && plugin.prepare) {
+          return __spreadValues(__spreadValues({}, plugin), plugin.prepare(this.result));
+        } else {
+          return plugin;
+        }
+      });
+    }
+    async() {
+      if (this.error) return Promise.reject(this.error);
+      if (this.processed) return Promise.resolve(this.result);
+      if (!this.processing) {
+        this.processing = this.runAsync();
+      }
+      return this.processing;
+    }
+    catch(onRejected) {
+      return this.async().catch(onRejected);
+    }
+    finally(onFinally) {
+      return this.async().then(onFinally, onFinally);
+    }
+    getAsyncError() {
+      throw new Error("Use process(css).then(cb) to work with async plugins");
+    }
+    handleError(error, node2) {
+      let plugin = this.result.lastPlugin;
+      try {
+        if (node2) node2.addToError(error);
+        this.error = error;
+        if (error.name === "CssSyntaxError" && !error.plugin) {
+          error.plugin = plugin.postcssPlugin;
+          error.setMessage();
+        } else if (plugin.postcssVersion) {
+          if (true) {
+            let pluginName = plugin.postcssPlugin;
+            let pluginVer = plugin.postcssVersion;
+            let runtimeVer = this.result.processor.version;
+            let a2 = pluginVer.split(".");
+            let b2 = runtimeVer.split(".");
+            if (a2[0] !== b2[0] || parseInt(a2[1]) > parseInt(b2[1])) {
+              console.error(
+                "Unknown error from PostCSS plugin. Your current PostCSS version is " + runtimeVer + ", but " + pluginName + " uses " + pluginVer + ". Perhaps this is the source of the error below."
+              );
+            }
+          }
+        }
+      } catch (err) {
+        if (console && console.error) console.error(err);
+      }
+      return error;
+    }
+    prepareVisitors() {
+      this.listeners = {};
+      let add = (plugin, type, cb) => {
+        if (!this.listeners[type]) this.listeners[type] = [];
+        this.listeners[type].push([plugin, cb]);
+      };
+      for (let plugin of this.plugins) {
+        if (typeof plugin === "object") {
+          for (let event in plugin) {
+            if (!PLUGIN_PROPS[event] && /^[A-Z]/.test(event)) {
+              throw new Error(
+                `Unknown event ${event} in ${plugin.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
+              );
+            }
+            if (!NOT_VISITORS[event]) {
+              if (typeof plugin[event] === "object") {
+                for (let filter in plugin[event]) {
+                  if (filter === "*") {
+                    add(plugin, event, plugin[event][filter]);
+                  } else {
+                    add(
+                      plugin,
+                      event + "-" + filter.toLowerCase(),
+                      plugin[event][filter]
+                    );
+                  }
+                }
+              } else if (typeof plugin[event] === "function") {
+                add(plugin, event, plugin[event]);
+              }
+            }
+          }
+        }
+      }
+      this.hasListener = Object.keys(this.listeners).length > 0;
+    }
+    async runAsync() {
+      this.plugin = 0;
+      for (let i2 = 0; i2 < this.plugins.length; i2++) {
+        let plugin = this.plugins[i2];
+        let promise = this.runOnRoot(plugin);
+        if (isPromise(promise)) {
+          try {
+            await promise;
+          } catch (error) {
+            throw this.handleError(error);
+          }
+        }
+      }
+      this.prepareVisitors();
+      if (this.hasListener) {
+        let root2 = this.result.root;
+        while (!root2[isClean]) {
+          root2[isClean] = true;
+          let stack = [toStack(root2)];
+          while (stack.length > 0) {
+            let promise = this.visitTick(stack);
+            if (isPromise(promise)) {
+              try {
+                await promise;
+              } catch (e2) {
+                let node2 = stack[stack.length - 1].node;
+                throw this.handleError(e2, node2);
+              }
+            }
+          }
+        }
+        if (this.listeners.OnceExit) {
+          for (let [plugin, visitor] of this.listeners.OnceExit) {
+            this.result.lastPlugin = plugin;
+            try {
+              if (root2.type === "document") {
+                let roots = root2.nodes.map(
+                  (subRoot) => visitor(subRoot, this.helpers)
+                );
+                await Promise.all(roots);
+              } else {
+                await visitor(root2, this.helpers);
+              }
+            } catch (e2) {
+              throw this.handleError(e2);
+            }
+          }
+        }
+      }
+      this.processed = true;
+      return this.stringify();
+    }
+    runOnRoot(plugin) {
+      this.result.lastPlugin = plugin;
+      try {
+        if (typeof plugin === "object" && plugin.Once) {
+          if (this.result.root.type === "document") {
+            let roots = this.result.root.nodes.map(
+              (root2) => plugin.Once(root2, this.helpers)
+            );
+            if (isPromise(roots[0])) {
+              return Promise.all(roots);
+            }
+            return roots;
+          }
+          return plugin.Once(this.result.root, this.helpers);
+        } else if (typeof plugin === "function") {
+          return plugin(this.result.root, this.result);
+        }
+      } catch (error) {
+        throw this.handleError(error);
       }
     }
-    if (!clean) {
-      let raw = tokens.reduce((all, i2) => all + i2[1], "");
-      node2.raws[prop] = { raw, value };
+    stringify() {
+      if (this.error) throw this.error;
+      if (this.stringified) return this.result;
+      this.stringified = true;
+      this.sync();
+      let opts = this.result.opts;
+      let str = stringify;
+      if (opts.syntax) str = opts.syntax.stringify;
+      if (opts.stringifier) str = opts.stringifier;
+      if (str.stringify) str = str.stringify;
+      let map = new MapGenerator(str, this.result.root, this.result.opts);
+      let data = map.generate();
+      this.result.css = data[0];
+      this.result.map = data[1];
+      return this.result;
     }
-    node2[prop] = value;
-  }
-  rule(tokens) {
-    tokens.pop();
-    let node2 = new Rule$2$1();
-    this.init(node2, tokens[0][2]);
-    node2.raws.between = this.spacesAndCommentsFromEnd(tokens);
-    this.raw(node2, "selector", tokens);
-    this.current = node2;
-  }
-  spacesAndCommentsFromEnd(tokens) {
-    let lastTokenType;
-    let spaces = "";
-    while (tokens.length) {
-      lastTokenType = tokens[tokens.length - 1][0];
-      if (lastTokenType !== "space" && lastTokenType !== "comment") break;
-      spaces = tokens.pop()[1] + spaces;
+    sync() {
+      if (this.error) throw this.error;
+      if (this.processed) return this.result;
+      this.processed = true;
+      if (this.processing) {
+        throw this.getAsyncError();
+      }
+      for (let plugin of this.plugins) {
+        let promise = this.runOnRoot(plugin);
+        if (isPromise(promise)) {
+          throw this.getAsyncError();
+        }
+      }
+      this.prepareVisitors();
+      if (this.hasListener) {
+        let root2 = this.result.root;
+        while (!root2[isClean]) {
+          root2[isClean] = true;
+          this.walkSync(root2);
+        }
+        if (this.listeners.OnceExit) {
+          if (root2.type === "document") {
+            for (let subRoot of root2.nodes) {
+              this.visitSync(this.listeners.OnceExit, subRoot);
+            }
+          } else {
+            this.visitSync(this.listeners.OnceExit, root2);
+          }
+        }
+      }
+      return this.result;
     }
-    return spaces;
-  }
-  // Errors
-  spacesAndCommentsFromStart(tokens) {
-    let next;
-    let spaces = "";
-    while (tokens.length) {
-      next = tokens[0][0];
-      if (next !== "space" && next !== "comment") break;
-      spaces += tokens.shift()[1];
+    then(onFulfilled, onRejected) {
+      if (true) {
+        if (!("from" in this.opts)) {
+          warnOnce2(
+            "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
+          );
+        }
+      }
+      return this.async().then(onFulfilled, onRejected);
     }
-    return spaces;
-  }
-  spacesFromEnd(tokens) {
-    let lastTokenType;
-    let spaces = "";
-    while (tokens.length) {
-      lastTokenType = tokens[tokens.length - 1][0];
-      if (lastTokenType !== "space") break;
-      spaces = tokens.pop()[1] + spaces;
+    toString() {
+      return this.css;
     }
-    return spaces;
-  }
-  stringFrom(tokens, from) {
-    let result2 = "";
-    for (let i2 = from; i2 < tokens.length; i2++) {
-      result2 += tokens[i2][1];
-    }
-    tokens.splice(from, tokens.length - from);
-    return result2;
-  }
-  unclosedBlock() {
-    let pos = this.current.source.start;
-    throw this.input.error("Unclosed block", pos.line, pos.column);
-  }
-  unclosedBracket(bracket) {
-    throw this.input.error(
-      "Unclosed bracket",
-      { offset: bracket[2] },
-      { offset: bracket[2] + 1 }
-    );
-  }
-  unexpectedClose(token) {
-    throw this.input.error(
-      "Unexpected }",
-      { offset: token[2] },
-      { offset: token[2] + 1 }
-    );
-  }
-  unknownWord(tokens) {
-    throw this.input.error(
-      "Unknown word",
-      { offset: tokens[0][2] },
-      { offset: tokens[0][2] + tokens[0][1].length }
-    );
-  }
-  unnamedAtrule(node2, token) {
-    throw this.input.error(
-      "At-rule without name",
-      { offset: token[2] },
-      { offset: token[2] + token[1].length }
-    );
-  }
-};
-var parser$1 = Parser$1$1;
-let Container$2$1 = container$1;
-let Parser2$1 = parser$1;
-let Input$2$1 = input$1;
-function parse$3$1(css, opts) {
-  let input2 = new Input$2$1(css, opts);
-  let parser2 = new Parser2$1(input2);
-  try {
-    parser2.parse();
-  } catch (e2) {
-    if (true) {
-      if (e2.name === "CssSyntaxError" && opts && opts.from) {
-        if (/\.scss$/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse SCSS with the standard CSS parser; try again with the postcss-scss parser";
-        } else if (/\.sass/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse Sass with the standard CSS parser; try again with the postcss-sass parser";
-        } else if (/\.less$/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse Less with the standard CSS parser; try again with the postcss-less parser";
+    visitSync(visitors, node2) {
+      for (let [plugin, visitor] of visitors) {
+        this.result.lastPlugin = plugin;
+        let promise;
+        try {
+          promise = visitor(node2, this.helpers);
+        } catch (e2) {
+          throw this.handleError(e2, node2.proxyOf);
+        }
+        if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
+          return true;
+        }
+        if (isPromise(promise)) {
+          throw this.getAsyncError();
         }
       }
     }
-    throw e2;
-  }
-  return parser2.root;
-}
-var parse_1$1 = parse$3$1;
-parse$3$1.default = parse$3$1;
-Container$2$1.registerParse(parse$3$1);
-let { isClean: isClean$3, my: my$3 } = symbols$1;
-let MapGenerator$1$1 = mapGenerator$1;
-let stringify$2$1 = stringify_1$1;
-let Container$1$1 = container$1;
-let Document$2$1 = document$1$1;
-let warnOnce$1$1 = warnOnce$2$1;
-let Result$2$1 = result$1;
-let parse$2$1 = parse_1$1;
-let Root$3$1 = root$1;
-const TYPE_TO_CLASS_NAME$1 = {
-  atrule: "AtRule",
-  comment: "Comment",
-  decl: "Declaration",
-  document: "Document",
-  root: "Root",
-  rule: "Rule"
-};
-const PLUGIN_PROPS$1 = {
-  AtRule: true,
-  AtRuleExit: true,
-  Comment: true,
-  CommentExit: true,
-  Declaration: true,
-  DeclarationExit: true,
-  Document: true,
-  DocumentExit: true,
-  Once: true,
-  OnceExit: true,
-  postcssPlugin: true,
-  prepare: true,
-  Root: true,
-  RootExit: true,
-  Rule: true,
-  RuleExit: true
-};
-const NOT_VISITORS$1 = {
-  Once: true,
-  postcssPlugin: true,
-  prepare: true
-};
-const CHILDREN$1 = 0;
-function isPromise$1(obj) {
-  return typeof obj === "object" && typeof obj.then === "function";
-}
-function getEvents$1(node2) {
-  let key = false;
-  let type = TYPE_TO_CLASS_NAME$1[node2.type];
-  if (node2.type === "decl") {
-    key = node2.prop.toLowerCase();
-  } else if (node2.type === "atrule") {
-    key = node2.name.toLowerCase();
-  }
-  if (key && node2.append) {
-    return [
-      type,
-      type + "-" + key,
-      CHILDREN$1,
-      type + "Exit",
-      type + "Exit-" + key
-    ];
-  } else if (key) {
-    return [type, type + "-" + key, type + "Exit", type + "Exit-" + key];
-  } else if (node2.append) {
-    return [type, CHILDREN$1, type + "Exit"];
-  } else {
-    return [type, type + "Exit"];
-  }
-}
-function toStack$1(node2) {
-  let events;
-  if (node2.type === "document") {
-    events = ["Document", CHILDREN$1, "DocumentExit"];
-  } else if (node2.type === "root") {
-    events = ["Root", CHILDREN$1, "RootExit"];
-  } else {
-    events = getEvents$1(node2);
-  }
-  return {
-    eventIndex: 0,
-    events,
-    iterator: 0,
-    node: node2,
-    visitorIndex: 0,
-    visitors: []
-  };
-}
-function cleanMarks$1(node2) {
-  node2[isClean$3] = false;
-  if (node2.nodes) node2.nodes.forEach((i2) => cleanMarks$1(i2));
-  return node2;
-}
-let postcss$2$1 = {};
-let LazyResult$2$1 = class LazyResult {
-  constructor(processor2, css, opts) {
-    this.stringified = false;
-    this.processed = false;
-    let root2;
-    if (typeof css === "object" && css !== null && (css.type === "root" || css.type === "document")) {
-      root2 = cleanMarks$1(css);
-    } else if (css instanceof LazyResult || css instanceof Result$2$1) {
-      root2 = cleanMarks$1(css.root);
-      if (css.map) {
-        if (typeof opts.map === "undefined") opts.map = {};
-        if (!opts.map.inline) opts.map.inline = false;
-        opts.map.prev = css.map;
+    visitTick(stack) {
+      let visit2 = stack[stack.length - 1];
+      let { node: node2, visitors } = visit2;
+      if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
+        stack.pop();
+        return;
       }
-    } else {
-      let parser2 = parse$2$1;
-      if (opts.syntax) parser2 = opts.syntax.parse;
-      if (opts.parser) parser2 = opts.parser;
-      if (parser2.parse) parser2 = parser2.parse;
+      if (visitors.length > 0 && visit2.visitorIndex < visitors.length) {
+        let [plugin, visitor] = visitors[visit2.visitorIndex];
+        visit2.visitorIndex += 1;
+        if (visit2.visitorIndex === visitors.length) {
+          visit2.visitors = [];
+          visit2.visitorIndex = 0;
+        }
+        this.result.lastPlugin = plugin;
+        try {
+          return visitor(node2.toProxy(), this.helpers);
+        } catch (e2) {
+          throw this.handleError(e2, node2);
+        }
+      }
+      if (visit2.iterator !== 0) {
+        let iterator = visit2.iterator;
+        let child;
+        while (child = node2.nodes[node2.indexes[iterator]]) {
+          node2.indexes[iterator] += 1;
+          if (!child[isClean]) {
+            child[isClean] = true;
+            stack.push(toStack(child));
+            return;
+          }
+        }
+        visit2.iterator = 0;
+        delete node2.indexes[iterator];
+      }
+      let events = visit2.events;
+      while (visit2.eventIndex < events.length) {
+        let event = events[visit2.eventIndex];
+        visit2.eventIndex += 1;
+        if (event === CHILDREN) {
+          if (node2.nodes && node2.nodes.length) {
+            node2[isClean] = true;
+            visit2.iterator = node2.getIterator();
+          }
+          return;
+        } else if (this.listeners[event]) {
+          visit2.visitors = this.listeners[event];
+          return;
+        }
+      }
+      stack.pop();
+    }
+    walkSync(node2) {
+      node2[isClean] = true;
+      let events = getEvents(node2);
+      for (let event of events) {
+        if (event === CHILDREN) {
+          if (node2.nodes) {
+            node2.each((child) => {
+              if (!child[isClean]) this.walkSync(child);
+            });
+          }
+        } else {
+          let visitors = this.listeners[event];
+          if (visitors) {
+            if (this.visitSync(visitors, node2.toProxy())) return;
+          }
+        }
+      }
+    }
+    warnings() {
+      return this.sync().warnings();
+    }
+  }
+  LazyResult.registerPostcss = (dependant) => {
+    postcss2 = dependant;
+  };
+  lazyResult$1 = LazyResult;
+  LazyResult.default = LazyResult;
+  Root.registerLazyResult(LazyResult);
+  Document2.registerLazyResult(LazyResult);
+  return lazyResult$1;
+}
+var noWorkResult$1;
+var hasRequiredNoWorkResult$1;
+function requireNoWorkResult$1() {
+  if (hasRequiredNoWorkResult$1) return noWorkResult$1;
+  hasRequiredNoWorkResult$1 = 1;
+  let MapGenerator = requireMapGenerator$1();
+  let parse = requireParse$1();
+  const Result = requireResult$1();
+  let stringify = requireStringify$1();
+  let warnOnce2 = requireWarnOnce$1();
+  class NoWorkResult {
+    get content() {
+      return this.result.css;
+    }
+    get css() {
+      return this.result.css;
+    }
+    get map() {
+      return this.result.map;
+    }
+    get messages() {
+      return [];
+    }
+    get opts() {
+      return this.result.opts;
+    }
+    get processor() {
+      return this.result.processor;
+    }
+    get root() {
+      if (this._root) {
+        return this._root;
+      }
+      let root2;
+      let parser2 = parse;
       try {
-        root2 = parser2(css, opts);
+        root2 = parser2(this._css, this._opts);
       } catch (error) {
-        this.processed = true;
         this.error = error;
       }
-      if (root2 && !root2[my$3]) {
-        Container$1$1.rebuild(root2);
-      }
-    }
-    this.result = new Result$2$1(processor2, root2, opts);
-    this.helpers = __spreadProps(__spreadValues({}, postcss$2$1), { postcss: postcss$2$1, result: this.result });
-    this.plugins = this.processor.plugins.map((plugin22) => {
-      if (typeof plugin22 === "object" && plugin22.prepare) {
-        return __spreadValues(__spreadValues({}, plugin22), plugin22.prepare(this.result));
+      if (this.error) {
+        throw this.error;
       } else {
-        return plugin22;
-      }
-    });
-  }
-  async() {
-    if (this.error) return Promise.reject(this.error);
-    if (this.processed) return Promise.resolve(this.result);
-    if (!this.processing) {
-      this.processing = this.runAsync();
-    }
-    return this.processing;
-  }
-  catch(onRejected) {
-    return this.async().catch(onRejected);
-  }
-  finally(onFinally) {
-    return this.async().then(onFinally, onFinally);
-  }
-  getAsyncError() {
-    throw new Error("Use process(css).then(cb) to work with async plugins");
-  }
-  handleError(error, node2) {
-    let plugin22 = this.result.lastPlugin;
-    try {
-      if (node2) node2.addToError(error);
-      this.error = error;
-      if (error.name === "CssSyntaxError" && !error.plugin) {
-        error.plugin = plugin22.postcssPlugin;
-        error.setMessage();
-      } else if (plugin22.postcssVersion) {
-        if (true) {
-          let pluginName = plugin22.postcssPlugin;
-          let pluginVer = plugin22.postcssVersion;
-          let runtimeVer = this.result.processor.version;
-          let a2 = pluginVer.split(".");
-          let b = runtimeVer.split(".");
-          if (a2[0] !== b[0] || parseInt(a2[1]) > parseInt(b[1])) {
-            console.error(
-              "Unknown error from PostCSS plugin. Your current PostCSS version is " + runtimeVer + ", but " + pluginName + " uses " + pluginVer + ". Perhaps this is the source of the error below."
-            );
-          }
-        }
-      }
-    } catch (err) {
-      if (console && console.error) console.error(err);
-    }
-    return error;
-  }
-  prepareVisitors() {
-    this.listeners = {};
-    let add = (plugin22, type, cb) => {
-      if (!this.listeners[type]) this.listeners[type] = [];
-      this.listeners[type].push([plugin22, cb]);
-    };
-    for (let plugin22 of this.plugins) {
-      if (typeof plugin22 === "object") {
-        for (let event in plugin22) {
-          if (!PLUGIN_PROPS$1[event] && /^[A-Z]/.test(event)) {
-            throw new Error(
-              `Unknown event ${event} in ${plugin22.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
-            );
-          }
-          if (!NOT_VISITORS$1[event]) {
-            if (typeof plugin22[event] === "object") {
-              for (let filter in plugin22[event]) {
-                if (filter === "*") {
-                  add(plugin22, event, plugin22[event][filter]);
-                } else {
-                  add(
-                    plugin22,
-                    event + "-" + filter.toLowerCase(),
-                    plugin22[event][filter]
-                  );
-                }
-              }
-            } else if (typeof plugin22[event] === "function") {
-              add(plugin22, event, plugin22[event]);
-            }
-          }
-        }
+        this._root = root2;
+        return root2;
       }
     }
-    this.hasListener = Object.keys(this.listeners).length > 0;
-  }
-  async runAsync() {
-    this.plugin = 0;
-    for (let i2 = 0; i2 < this.plugins.length; i2++) {
-      let plugin22 = this.plugins[i2];
-      let promise = this.runOnRoot(plugin22);
-      if (isPromise$1(promise)) {
-        try {
-          await promise;
-        } catch (error) {
-          throw this.handleError(error);
+    get [Symbol.toStringTag]() {
+      return "NoWorkResult";
+    }
+    constructor(processor2, css, opts) {
+      css = css.toString();
+      this.stringified = false;
+      this._processor = processor2;
+      this._css = css;
+      this._opts = opts;
+      this._map = void 0;
+      let root2;
+      let str = stringify;
+      this.result = new Result(this._processor, root2, this._opts);
+      this.result.css = css;
+      let self2 = this;
+      Object.defineProperty(this.result, "root", {
+        get() {
+          return self2.root;
         }
+      });
+      let map = new MapGenerator(str, root2, this._opts, css);
+      if (map.isMap()) {
+        let [generatedCSS, generatedMap] = map.generate();
+        if (generatedCSS) {
+          this.result.css = generatedCSS;
+        }
+        if (generatedMap) {
+          this.result.map = generatedMap;
+        }
+      } else {
+        map.clearAnnotation();
+        this.result.css = map.css;
       }
     }
-    this.prepareVisitors();
-    if (this.hasListener) {
-      let root2 = this.result.root;
-      while (!root2[isClean$3]) {
-        root2[isClean$3] = true;
-        let stack = [toStack$1(root2)];
-        while (stack.length > 0) {
-          let promise = this.visitTick(stack);
-          if (isPromise$1(promise)) {
-            try {
-              await promise;
-            } catch (e2) {
-              let node2 = stack[stack.length - 1].node;
-              throw this.handleError(e2, node2);
-            }
-          }
-        }
-      }
-      if (this.listeners.OnceExit) {
-        for (let [plugin22, visitor] of this.listeners.OnceExit) {
-          this.result.lastPlugin = plugin22;
-          try {
-            if (root2.type === "document") {
-              let roots = root2.nodes.map(
-                (subRoot) => visitor(subRoot, this.helpers)
-              );
-              await Promise.all(roots);
-            } else {
-              await visitor(root2, this.helpers);
-            }
-          } catch (e2) {
-            throw this.handleError(e2);
-          }
-        }
-      }
+    async() {
+      if (this.error) return Promise.reject(this.error);
+      return Promise.resolve(this.result);
     }
-    this.processed = true;
-    return this.stringify();
-  }
-  runOnRoot(plugin22) {
-    this.result.lastPlugin = plugin22;
-    try {
-      if (typeof plugin22 === "object" && plugin22.Once) {
-        if (this.result.root.type === "document") {
-          let roots = this.result.root.nodes.map(
-            (root2) => plugin22.Once(root2, this.helpers)
+    catch(onRejected) {
+      return this.async().catch(onRejected);
+    }
+    finally(onFinally) {
+      return this.async().then(onFinally, onFinally);
+    }
+    sync() {
+      if (this.error) throw this.error;
+      return this.result;
+    }
+    then(onFulfilled, onRejected) {
+      if (true) {
+        if (!("from" in this._opts)) {
+          warnOnce2(
+            "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
           );
-          if (isPromise$1(roots[0])) {
-            return Promise.all(roots);
-          }
-          return roots;
         }
-        return plugin22.Once(this.result.root, this.helpers);
-      } else if (typeof plugin22 === "function") {
-        return plugin22(this.result.root, this.result);
       }
-    } catch (error) {
-      throw this.handleError(error);
+      return this.async().then(onFulfilled, onRejected);
+    }
+    toString() {
+      return this._css;
+    }
+    warnings() {
+      return [];
     }
   }
-  stringify() {
-    if (this.error) throw this.error;
-    if (this.stringified) return this.result;
-    this.stringified = true;
-    this.sync();
-    let opts = this.result.opts;
-    let str = stringify$2$1;
-    if (opts.syntax) str = opts.syntax.stringify;
-    if (opts.stringifier) str = opts.stringifier;
-    if (str.stringify) str = str.stringify;
-    let map = new MapGenerator$1$1(str, this.result.root, this.result.opts);
-    let data = map.generate();
-    this.result.css = data[0];
-    this.result.map = data[1];
-    return this.result;
-  }
-  sync() {
-    if (this.error) throw this.error;
-    if (this.processed) return this.result;
-    this.processed = true;
-    if (this.processing) {
-      throw this.getAsyncError();
+  noWorkResult$1 = NoWorkResult;
+  NoWorkResult.default = NoWorkResult;
+  return noWorkResult$1;
+}
+var processor$1;
+var hasRequiredProcessor$1;
+function requireProcessor$1() {
+  if (hasRequiredProcessor$1) return processor$1;
+  hasRequiredProcessor$1 = 1;
+  let Document2 = requireDocument$1();
+  let LazyResult = requireLazyResult$1();
+  let NoWorkResult = requireNoWorkResult$1();
+  let Root = requireRoot$1();
+  class Processor {
+    constructor(plugins = []) {
+      this.version = "8.5.6";
+      this.plugins = this.normalize(plugins);
     }
-    for (let plugin22 of this.plugins) {
-      let promise = this.runOnRoot(plugin22);
-      if (isPromise$1(promise)) {
-        throw this.getAsyncError();
-      }
-    }
-    this.prepareVisitors();
-    if (this.hasListener) {
-      let root2 = this.result.root;
-      while (!root2[isClean$3]) {
-        root2[isClean$3] = true;
-        this.walkSync(root2);
-      }
-      if (this.listeners.OnceExit) {
-        if (root2.type === "document") {
-          for (let subRoot of root2.nodes) {
-            this.visitSync(this.listeners.OnceExit, subRoot);
+    normalize(plugins) {
+      let normalized = [];
+      for (let i2 of plugins) {
+        if (i2.postcss === true) {
+          i2 = i2();
+        } else if (i2.postcss) {
+          i2 = i2.postcss;
+        }
+        if (typeof i2 === "object" && Array.isArray(i2.plugins)) {
+          normalized = normalized.concat(i2.plugins);
+        } else if (typeof i2 === "object" && i2.postcssPlugin) {
+          normalized.push(i2);
+        } else if (typeof i2 === "function") {
+          normalized.push(i2);
+        } else if (typeof i2 === "object" && (i2.parse || i2.stringify)) {
+          if (true) {
+            throw new Error(
+              "PostCSS syntaxes cannot be used as plugins. Instead, please use one of the syntax/parser/stringifier options as outlined in your PostCSS runner documentation."
+            );
           }
         } else {
-          this.visitSync(this.listeners.OnceExit, root2);
+          throw new Error(i2 + " is not a PostCSS plugin");
         }
       }
+      return normalized;
     }
-    return this.result;
-  }
-  then(onFulfilled, onRejected) {
-    if (true) {
-      if (!("from" in this.opts)) {
-        warnOnce$1$1(
-          "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
-        );
-      }
-    }
-    return this.async().then(onFulfilled, onRejected);
-  }
-  toString() {
-    return this.css;
-  }
-  visitSync(visitors, node2) {
-    for (let [plugin22, visitor] of visitors) {
-      this.result.lastPlugin = plugin22;
-      let promise;
-      try {
-        promise = visitor(node2, this.helpers);
-      } catch (e2) {
-        throw this.handleError(e2, node2.proxyOf);
-      }
-      if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
-        return true;
-      }
-      if (isPromise$1(promise)) {
-        throw this.getAsyncError();
-      }
-    }
-  }
-  visitTick(stack) {
-    let visit2 = stack[stack.length - 1];
-    let { node: node2, visitors } = visit2;
-    if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
-      stack.pop();
-      return;
-    }
-    if (visitors.length > 0 && visit2.visitorIndex < visitors.length) {
-      let [plugin22, visitor] = visitors[visit2.visitorIndex];
-      visit2.visitorIndex += 1;
-      if (visit2.visitorIndex === visitors.length) {
-        visit2.visitors = [];
-        visit2.visitorIndex = 0;
-      }
-      this.result.lastPlugin = plugin22;
-      try {
-        return visitor(node2.toProxy(), this.helpers);
-      } catch (e2) {
-        throw this.handleError(e2, node2);
-      }
-    }
-    if (visit2.iterator !== 0) {
-      let iterator = visit2.iterator;
-      let child;
-      while (child = node2.nodes[node2.indexes[iterator]]) {
-        node2.indexes[iterator] += 1;
-        if (!child[isClean$3]) {
-          child[isClean$3] = true;
-          stack.push(toStack$1(child));
-          return;
-        }
-      }
-      visit2.iterator = 0;
-      delete node2.indexes[iterator];
-    }
-    let events = visit2.events;
-    while (visit2.eventIndex < events.length) {
-      let event = events[visit2.eventIndex];
-      visit2.eventIndex += 1;
-      if (event === CHILDREN$1) {
-        if (node2.nodes && node2.nodes.length) {
-          node2[isClean$3] = true;
-          visit2.iterator = node2.getIterator();
-        }
-        return;
-      } else if (this.listeners[event]) {
-        visit2.visitors = this.listeners[event];
-        return;
-      }
-    }
-    stack.pop();
-  }
-  walkSync(node2) {
-    node2[isClean$3] = true;
-    let events = getEvents$1(node2);
-    for (let event of events) {
-      if (event === CHILDREN$1) {
-        if (node2.nodes) {
-          node2.each((child) => {
-            if (!child[isClean$3]) this.walkSync(child);
-          });
-        }
+    process(css, opts = {}) {
+      if (!this.plugins.length && !opts.parser && !opts.stringifier && !opts.syntax) {
+        return new NoWorkResult(this, css, opts);
       } else {
-        let visitors = this.listeners[event];
-        if (visitors) {
-          if (this.visitSync(visitors, node2.toProxy())) return;
-        }
+        return new LazyResult(this, css, opts);
       }
     }
-  }
-  warnings() {
-    return this.sync().warnings();
-  }
-  get content() {
-    return this.stringify().content;
-  }
-  get css() {
-    return this.stringify().css;
-  }
-  get map() {
-    return this.stringify().map;
-  }
-  get messages() {
-    return this.sync().messages;
-  }
-  get opts() {
-    return this.result.opts;
-  }
-  get processor() {
-    return this.result.processor;
-  }
-  get root() {
-    return this.sync().root;
-  }
-  get [Symbol.toStringTag]() {
-    return "LazyResult";
-  }
-};
-LazyResult$2$1.registerPostcss = (dependant) => {
-  postcss$2$1 = dependant;
-};
-var lazyResult$1 = LazyResult$2$1;
-LazyResult$2$1.default = LazyResult$2$1;
-Root$3$1.registerLazyResult(LazyResult$2$1);
-Document$2$1.registerLazyResult(LazyResult$2$1);
-let MapGenerator2$1 = mapGenerator$1;
-let stringify$1$1 = stringify_1$1;
-let warnOnce2$1 = warnOnce$2$1;
-let parse$1$1 = parse_1$1;
-const Result$1$1 = result$1;
-let NoWorkResult$1$1 = class NoWorkResult {
-  constructor(processor2, css, opts) {
-    css = css.toString();
-    this.stringified = false;
-    this._processor = processor2;
-    this._css = css;
-    this._opts = opts;
-    this._map = void 0;
-    let root2;
-    let str = stringify$1$1;
-    this.result = new Result$1$1(this._processor, root2, this._opts);
-    this.result.css = css;
-    let self = this;
-    Object.defineProperty(this.result, "root", {
-      get() {
-        return self.root;
-      }
-    });
-    let map = new MapGenerator2$1(str, root2, this._opts, css);
-    if (map.isMap()) {
-      let [generatedCSS, generatedMap] = map.generate();
-      if (generatedCSS) {
-        this.result.css = generatedCSS;
-      }
-      if (generatedMap) {
-        this.result.map = generatedMap;
-      }
-    } else {
-      map.clearAnnotation();
-      this.result.css = map.css;
+    use(plugin) {
+      this.plugins = this.plugins.concat(this.normalize([plugin]));
+      return this;
     }
   }
-  async() {
-    if (this.error) return Promise.reject(this.error);
-    return Promise.resolve(this.result);
+  processor$1 = Processor;
+  Processor.default = Processor;
+  Root.registerProcessor(Processor);
+  Document2.registerProcessor(Processor);
+  return processor$1;
+}
+var postcss_1$1;
+var hasRequiredPostcss$1;
+function requirePostcss$1() {
+  if (hasRequiredPostcss$1) return postcss_1$1;
+  hasRequiredPostcss$1 = 1;
+  let AtRule = requireAtRule$1();
+  let Comment = requireComment$1();
+  let Container = requireContainer$1();
+  let CssSyntaxError = requireCssSyntaxError$1();
+  let Declaration = requireDeclaration$1();
+  let Document2 = requireDocument$1();
+  let fromJSON = requireFromJSON$1();
+  let Input = requireInput$1();
+  let LazyResult = requireLazyResult$1();
+  let list = requireList$1();
+  let Node2 = requireNode$1();
+  let parse = requireParse$1();
+  let Processor = requireProcessor$1();
+  let Result = requireResult$1();
+  let Root = requireRoot$1();
+  let Rule = requireRule$1();
+  let stringify = requireStringify$1();
+  let Warning = requireWarning$1();
+  function postcss2(...plugins) {
+    if (plugins.length === 1 && Array.isArray(plugins[0])) {
+      plugins = plugins[0];
+    }
+    return new Processor(plugins);
   }
-  catch(onRejected) {
-    return this.async().catch(onRejected);
-  }
-  finally(onFinally) {
-    return this.async().then(onFinally, onFinally);
-  }
-  sync() {
-    if (this.error) throw this.error;
-    return this.result;
-  }
-  then(onFulfilled, onRejected) {
-    if (true) {
-      if (!("from" in this._opts)) {
-        warnOnce2$1(
-          "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
+  postcss2.plugin = function plugin(name, initializer) {
+    let warningPrinted = false;
+    function creator(...args) {
+      if (console && console.warn && !warningPrinted) {
+        warningPrinted = true;
+        console.warn(
+          name + ": postcss.plugin was deprecated. Migration guide:\nhttps://evilmartians.com/chronicles/postcss-8-plugin-migration"
         );
-      }
-    }
-    return this.async().then(onFulfilled, onRejected);
-  }
-  toString() {
-    return this._css;
-  }
-  warnings() {
-    return [];
-  }
-  get content() {
-    return this.result.css;
-  }
-  get css() {
-    return this.result.css;
-  }
-  get map() {
-    return this.result.map;
-  }
-  get messages() {
-    return [];
-  }
-  get opts() {
-    return this.result.opts;
-  }
-  get processor() {
-    return this.result.processor;
-  }
-  get root() {
-    if (this._root) {
-      return this._root;
-    }
-    let root2;
-    let parser2 = parse$1$1;
-    try {
-      root2 = parser2(this._css, this._opts);
-    } catch (error) {
-      this.error = error;
-    }
-    if (this.error) {
-      throw this.error;
-    } else {
-      this._root = root2;
-      return root2;
-    }
-  }
-  get [Symbol.toStringTag]() {
-    return "NoWorkResult";
-  }
-};
-var noWorkResult$1 = NoWorkResult$1$1;
-NoWorkResult$1$1.default = NoWorkResult$1$1;
-let NoWorkResult2$1 = noWorkResult$1;
-let LazyResult$1$1 = lazyResult$1;
-let Document$1$1 = document$1$1;
-let Root$2$1 = root$1;
-let Processor$1$1 = class Processor {
-  constructor(plugins = []) {
-    this.version = "8.4.38";
-    this.plugins = this.normalize(plugins);
-  }
-  normalize(plugins) {
-    let normalized = [];
-    for (let i2 of plugins) {
-      if (i2.postcss === true) {
-        i2 = i2();
-      } else if (i2.postcss) {
-        i2 = i2.postcss;
-      }
-      if (typeof i2 === "object" && Array.isArray(i2.plugins)) {
-        normalized = normalized.concat(i2.plugins);
-      } else if (typeof i2 === "object" && i2.postcssPlugin) {
-        normalized.push(i2);
-      } else if (typeof i2 === "function") {
-        normalized.push(i2);
-      } else if (typeof i2 === "object" && (i2.parse || i2.stringify)) {
-        if (true) {
-          throw new Error(
-            "PostCSS syntaxes cannot be used as plugins. Instead, please use one of the syntax/parser/stringifier options as outlined in your PostCSS runner documentation."
+        if (process.env.LANG && process.env.LANG.startsWith("cn")) {
+          console.warn(
+            name + ": \u91CC\u9762 postcss.plugin \u88AB\u5F03\u7528. \u8FC1\u79FB\u6307\u5357:\nhttps://www.w3ctech.com/topic/2226"
           );
         }
-      } else {
-        throw new Error(i2 + " is not a PostCSS plugin");
       }
+      let transformer = initializer(...args);
+      transformer.postcssPlugin = name;
+      transformer.postcssVersion = new Processor().version;
+      return transformer;
     }
-    return normalized;
-  }
-  process(css, opts = {}) {
-    if (!this.plugins.length && !opts.parser && !opts.stringifier && !opts.syntax) {
-      return new NoWorkResult2$1(this, css, opts);
-    } else {
-      return new LazyResult$1$1(this, css, opts);
-    }
-  }
-  use(plugin22) {
-    this.plugins = this.plugins.concat(this.normalize([plugin22]));
-    return this;
-  }
-};
-var processor$1 = Processor$1$1;
-Processor$1$1.default = Processor$1$1;
-Root$2$1.registerProcessor(Processor$1$1);
-Document$1$1.registerProcessor(Processor$1$1);
-let Declaration$1$1 = declaration$1;
-let PreviousMap2$1 = previousMap$1;
-let Comment$1$1 = comment$1;
-let AtRule$1$1 = atRule$1;
-let Input$1$1 = input$1;
-let Root$1$1 = root$1;
-let Rule$1$1 = rule$1;
-function fromJSON$1$1(json, inputs) {
-  if (Array.isArray(json)) return json.map((n2) => fromJSON$1$1(n2));
-  let _a2 = json, { inputs: ownInputs } = _a2, defaults = __objRest(_a2, ["inputs"]);
-  if (ownInputs) {
-    inputs = [];
-    for (let input2 of ownInputs) {
-      let inputHydrated = __spreadProps(__spreadValues({}, input2), { __proto__: Input$1$1.prototype });
-      if (inputHydrated.map) {
-        inputHydrated.map = __spreadProps(__spreadValues({}, inputHydrated.map), {
-          __proto__: PreviousMap2$1.prototype
-        });
+    let cache;
+    Object.defineProperty(creator, "postcss", {
+      get() {
+        if (!cache) cache = creator();
+        return cache;
       }
-      inputs.push(inputHydrated);
-    }
-  }
-  if (defaults.nodes) {
-    defaults.nodes = json.nodes.map((n2) => fromJSON$1$1(n2, inputs));
-  }
-  if (defaults.source) {
-    let _b = defaults.source, { inputId } = _b, source = __objRest(_b, ["inputId"]);
-    defaults.source = source;
-    if (inputId != null) {
-      defaults.source.input = inputs[inputId];
-    }
-  }
-  if (defaults.type === "root") {
-    return new Root$1$1(defaults);
-  } else if (defaults.type === "decl") {
-    return new Declaration$1$1(defaults);
-  } else if (defaults.type === "rule") {
-    return new Rule$1$1(defaults);
-  } else if (defaults.type === "comment") {
-    return new Comment$1$1(defaults);
-  } else if (defaults.type === "atrule") {
-    return new AtRule$1$1(defaults);
-  } else {
-    throw new Error("Unknown node type: " + json.type);
-  }
-}
-var fromJSON_1$1 = fromJSON$1$1;
-fromJSON$1$1.default = fromJSON$1$1;
-let CssSyntaxError2$1 = cssSyntaxError$1;
-let Declaration2$1 = declaration$1;
-let LazyResult2$1 = lazyResult$1;
-let Container2$1 = container$1;
-let Processor2$1 = processor$1;
-let stringify$5 = stringify_1$1;
-let fromJSON$2 = fromJSON_1$1;
-let Document22 = document$1$1;
-let Warning2$1 = warning$1;
-let Comment2$1 = comment$1;
-let AtRule2$1 = atRule$1;
-let Result2$1 = result$1;
-let Input2$1 = input$1;
-let parse$5 = parse_1$1;
-let list$3 = list_1$1;
-let Rule2$1 = rule$1;
-let Root2$1 = root$1;
-let Node2$1 = node$1;
-function postcss$3(...plugins) {
-  if (plugins.length === 1 && Array.isArray(plugins[0])) {
-    plugins = plugins[0];
-  }
-  return new Processor2$1(plugins);
-}
-postcss$3.plugin = function plugin(name, initializer) {
-  let warningPrinted = false;
-  function creator(...args) {
-    if (console && console.warn && !warningPrinted) {
-      warningPrinted = true;
-      console.warn(
-        name + ": postcss.plugin was deprecated. Migration guide:\nhttps://evilmartians.com/chronicles/postcss-8-plugin-migration"
-      );
-      if (process.env.LANG && process.env.LANG.startsWith("cn")) {
-        console.warn(
-          name + ": \u91CC\u9762 postcss.plugin \u88AB\u5F03\u7528. \u8FC1\u79FB\u6307\u5357:\nhttps://www.w3ctech.com/topic/2226"
-        );
-      }
-    }
-    let transformer = initializer(...args);
-    transformer.postcssPlugin = name;
-    transformer.postcssVersion = new Processor2$1().version;
-    return transformer;
-  }
-  let cache;
-  Object.defineProperty(creator, "postcss", {
-    get() {
-      if (!cache) cache = creator();
-      return cache;
-    }
-  });
-  creator.process = function(css, processOpts, pluginOpts) {
-    return postcss$3([creator(pluginOpts)]).process(css, processOpts);
+    });
+    creator.process = function(css, processOpts, pluginOpts) {
+      return postcss2([creator(pluginOpts)]).process(css, processOpts);
+    };
+    return creator;
   };
-  return creator;
-};
-postcss$3.stringify = stringify$5;
-postcss$3.parse = parse$5;
-postcss$3.fromJSON = fromJSON$2;
-postcss$3.list = list$3;
-postcss$3.comment = (defaults) => new Comment2$1(defaults);
-postcss$3.atRule = (defaults) => new AtRule2$1(defaults);
-postcss$3.decl = (defaults) => new Declaration2$1(defaults);
-postcss$3.rule = (defaults) => new Rule2$1(defaults);
-postcss$3.root = (defaults) => new Root2$1(defaults);
-postcss$3.document = (defaults) => new Document22(defaults);
-postcss$3.CssSyntaxError = CssSyntaxError2$1;
-postcss$3.Declaration = Declaration2$1;
-postcss$3.Container = Container2$1;
-postcss$3.Processor = Processor2$1;
-postcss$3.Document = Document22;
-postcss$3.Comment = Comment2$1;
-postcss$3.Warning = Warning2$1;
-postcss$3.AtRule = AtRule2$1;
-postcss$3.Result = Result2$1;
-postcss$3.Input = Input2$1;
-postcss$3.Rule = Rule2$1;
-postcss$3.Root = Root2$1;
-postcss$3.Node = Node2$1;
-LazyResult2$1.registerPostcss(postcss$3);
-var postcss_1$1 = postcss$3;
-postcss$3.default = postcss$3;
-const postcss$1$1 = /* @__PURE__ */ getDefaultExportFromCjs$1(postcss_1$1);
-postcss$1$1.stringify;
-postcss$1$1.fromJSON;
-postcss$1$1.plugin;
-postcss$1$1.parse;
-postcss$1$1.list;
-postcss$1$1.document;
-postcss$1$1.comment;
-postcss$1$1.atRule;
-postcss$1$1.rule;
-postcss$1$1.decl;
-postcss$1$1.root;
-postcss$1$1.CssSyntaxError;
-postcss$1$1.Declaration;
-postcss$1$1.Container;
-postcss$1$1.Processor;
-postcss$1$1.Document;
-postcss$1$1.Comment;
-postcss$1$1.Warning;
-postcss$1$1.AtRule;
-postcss$1$1.Result;
-postcss$1$1.Input;
-postcss$1$1.Rule;
-postcss$1$1.Root;
-postcss$1$1.Node;
+  postcss2.stringify = stringify;
+  postcss2.parse = parse;
+  postcss2.fromJSON = fromJSON;
+  postcss2.list = list;
+  postcss2.comment = (defaults) => new Comment(defaults);
+  postcss2.atRule = (defaults) => new AtRule(defaults);
+  postcss2.decl = (defaults) => new Declaration(defaults);
+  postcss2.rule = (defaults) => new Rule(defaults);
+  postcss2.root = (defaults) => new Root(defaults);
+  postcss2.document = (defaults) => new Document2(defaults);
+  postcss2.CssSyntaxError = CssSyntaxError;
+  postcss2.Declaration = Declaration;
+  postcss2.Container = Container;
+  postcss2.Processor = Processor;
+  postcss2.Document = Document2;
+  postcss2.Comment = Comment;
+  postcss2.Warning = Warning;
+  postcss2.AtRule = AtRule;
+  postcss2.Result = Result;
+  postcss2.Input = Input;
+  postcss2.Rule = Rule;
+  postcss2.Root = Root;
+  postcss2.Node = Node2;
+  LazyResult.registerPostcss(postcss2);
+  postcss_1$1 = postcss2;
+  postcss2.default = postcss2;
+  return postcss_1$1;
+}
+var safeParser$1$1;
+var hasRequiredSafeParser$1;
+function requireSafeParser$1() {
+  if (hasRequiredSafeParser$1) return safeParser$1$1;
+  hasRequiredSafeParser$1 = 1;
+  let Comment = requireComment$1();
+  let Parser = requireParser$1();
+  let tokenizer = requireTokenize$1();
+  class SafeParser extends Parser {
+    checkMissedSemicolon() {
+    }
+    comment(token) {
+      let node2 = new Comment();
+      this.init(node2, token[2]);
+      let pos = this.input.fromOffset(token[3]) || this.input.fromOffset(this.input.css.length - 1);
+      node2.source.end = {
+        column: pos.col,
+        line: pos.line,
+        offset: token[3] + 1
+      };
+      let text = token[1].slice(2);
+      if (text.slice(-2) === "*/") text = text.slice(0, -2);
+      if (/^\s*$/.test(text)) {
+        node2.text = "";
+        node2.raws.left = text;
+        node2.raws.right = "";
+      } else {
+        let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
+        node2.text = match[2];
+        node2.raws.left = match[1];
+        node2.raws.right = match[3];
+      }
+    }
+    createTokenizer() {
+      this.tokenizer = tokenizer(this.input, { ignoreErrors: true });
+    }
+    decl(tokens) {
+      if (tokens.length > 1 && tokens.some((i2) => i2[0] === "word")) {
+        super.decl(tokens);
+      }
+    }
+    doubleColon() {
+    }
+    endFile() {
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
+      }
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      while (this.current.parent) {
+        this.current = this.current.parent;
+        this.current.raws.after = "";
+      }
+      this.root.source.end = this.getPosition(this.tokenizer.position());
+    }
+    precheckMissedSemicolon(tokens) {
+      let colon = this.colon(tokens);
+      if (colon === false) return;
+      let nextStart, prevEnd;
+      for (nextStart = colon - 1; nextStart >= 0; nextStart--) {
+        if (tokens[nextStart][0] === "word") break;
+      }
+      if (nextStart === 0 || nextStart < 0) return;
+      for (prevEnd = nextStart - 1; prevEnd >= 0; prevEnd--) {
+        if (tokens[prevEnd][0] !== "space") {
+          prevEnd += 1;
+          break;
+        }
+      }
+      let other = tokens.slice(nextStart);
+      let spaces = tokens.slice(prevEnd, nextStart);
+      tokens.splice(prevEnd, tokens.length - prevEnd);
+      this.spaces = spaces.map((i2) => i2[1]).join("");
+      this.decl(other);
+    }
+    unclosedBracket() {
+    }
+    unexpectedClose() {
+      this.current.raws.after += "}";
+    }
+    unknownWord(tokens) {
+      this.spaces += tokens.map((i2) => i2[1]).join("");
+    }
+    unnamedAtrule(node2) {
+      node2.name = "";
+    }
+  }
+  safeParser$1$1 = SafeParser;
+  return safeParser$1$1;
+}
+var safeParse$1;
+var hasRequiredSafeParse$1;
+function requireSafeParse$1() {
+  if (hasRequiredSafeParse$1) return safeParse$1;
+  hasRequiredSafeParse$1 = 1;
+  let { Input } = requirePostcss$1();
+  let SafeParser = requireSafeParser$1();
+  safeParse$1 = function safeParse2(css, opts) {
+    let input2 = new Input(css, opts);
+    let parser2 = new SafeParser(input2);
+    parser2.parse();
+    return parser2.root;
+  };
+  return safeParse$1;
+}
+var safeParseExports = requireSafeParse$1();
+const safeParser = /* @__PURE__ */ getDefaultExportFromCjs$1(safeParseExports);
+var postcssExports$1 = requirePostcss$1();
+const postcss$1 = /* @__PURE__ */ getDefaultExportFromCjs$1(postcssExports$1);
+postcss$1.stringify;
+postcss$1.fromJSON;
+postcss$1.plugin;
+postcss$1.parse;
+postcss$1.list;
+postcss$1.document;
+postcss$1.comment;
+postcss$1.atRule;
+postcss$1.rule;
+postcss$1.decl;
+postcss$1.root;
+postcss$1.CssSyntaxError;
+postcss$1.Declaration;
+postcss$1.Container;
+postcss$1.Processor;
+postcss$1.Document;
+postcss$1.Comment;
+postcss$1.Warning;
+postcss$1.AtRule;
+postcss$1.Result;
+postcss$1.Input;
+postcss$1.Rule;
+postcss$1.Root;
+postcss$1.Node;
 const tagMap = {
   script: "noscript",
   // camel case svg element tag names
@@ -5045,11 +5540,16 @@ function getTagName(n2) {
 function adaptCssForReplay(cssText, cache) {
   const cachedStyle = cache == null ? void 0 : cache.stylesWithHoverClass.get(cssText);
   if (cachedStyle) return cachedStyle;
-  const ast = postcss$1$1([
-    mediaSelectorPlugin,
-    pseudoClassPlugin
-  ]).process(cssText);
-  const result2 = ast.css;
+  let result2 = cssText;
+  try {
+    const ast = postcss$1([
+      mediaSelectorPlugin,
+      pseudoClassPlugin
+    ]).process(cssText, { parser: safeParser });
+    result2 = ast.css;
+  } catch (error) {
+    console.warn("Failed to adapt css for replay", error);
+  }
   cache == null ? void 0 : cache.stylesWithHoverClass.set(cssText, result2);
   return result2;
 }
@@ -5059,49 +5559,29 @@ function createCache() {
     stylesWithHoverClass
   };
 }
-function applyCssSplits(n2, cssText, hackCss, cache) {
-  const childTextNodes = [];
-  for (const scn of n2.childNodes) {
-    if (scn.type === NodeType$3.Text) {
-      childTextNodes.push(scn);
+function safeDocNode(n2, options) {
+  let stringContent = n2.textContent;
+  if (n2.isStyle && options.hackCss) {
+    try {
+      stringContent = adaptCssForReplay(n2.textContent, options.cache);
+    } catch (e2) {
     }
   }
-  const cssTextSplits = cssText.split("/* rr_split */");
-  while (cssTextSplits.length > 1 && cssTextSplits.length > childTextNodes.length) {
-    cssTextSplits.splice(-2, 2, cssTextSplits.slice(-2).join(""));
-  }
-  for (let i2 = 0; i2 < childTextNodes.length; i2++) {
-    const childTextNode = childTextNodes[i2];
-    const cssTextSection = cssTextSplits[i2];
-    if (childTextNode && cssTextSection) {
-      childTextNode.textContent = hackCss ? adaptCssForReplay(cssTextSection, cache) : cssTextSection;
-    }
-  }
-}
-function buildStyleNode(n2, styleEl, cssText, options) {
-  const { doc, hackCss, cache } = options;
-  if (n2.childNodes.length) {
-    applyCssSplits(n2, cssText, hackCss, cache);
-  } else {
-    if (hackCss) {
-      cssText = adaptCssForReplay(cssText, cache);
-    }
-    styleEl.appendChild(doc.createTextNode(cssText));
-  }
+  return options.doc.createTextNode(stringContent);
 }
 function buildNode(n2, options) {
   var _a2;
   const { doc, hackCss, cache } = options;
   switch (n2.type) {
-    case NodeType$3.Document:
+    case NodeType$1$1.Document:
       return doc.implementation.createDocument(null, "", null);
-    case NodeType$3.DocumentType:
+    case NodeType$1$1.DocumentType:
       return doc.implementation.createDocumentType(
         n2.name || "html",
         n2.publicId,
         n2.systemId
       );
-    case NodeType$3.Element: {
+    case NodeType$1$1.Element: {
       const tagName = getTagName(n2);
       let node2;
       if (n2.isSVG) {
@@ -5137,11 +5617,12 @@ function buildNode(n2, options) {
           specialAttributes[name] = value;
           continue;
         }
-        if (typeof value !== "string") ;
-        else if (tagName === "style" && name === "_cssText") {
-          buildStyleNode(n2, node2, value, options);
-          continue;
-        } else if (tagName === "textarea" && name === "value") {
+        const isTextarea = tagName === "textarea" && name === "value";
+        const isRemoteOrDynamicCss = tagName === "style" && name === "_cssText";
+        if (isRemoteOrDynamicCss && hackCss && typeof value === "string") {
+          value = adaptCssForReplay(value, cache);
+        }
+        if ((isTextarea || isRemoteOrDynamicCss) && typeof value === "string") {
           node2.appendChild(doc.createTextNode(value));
           n2.childNodes = [];
           continue;
@@ -5158,8 +5639,8 @@ function buildNode(n2, options) {
           } else if (tagName === "meta" && n2.attributes["http-equiv"] === "Content-Security-Policy" && name === "content") {
             node2.setAttribute("csp-content", value.toString());
             continue;
-          } else if (tagName === "link" && (n2.attributes.rel === "preload" || n2.attributes.rel === "modulepreload") && n2.attributes.as === "script") {
-          } else if (tagName === "link" && n2.attributes.rel === "prefetch" && typeof n2.attributes.href === "string" && n2.attributes.href.endsWith(".js")) {
+          } else if (tagName === "link" && (n2.attributes.rel === "preload" && n2.attributes.as === "script" || n2.attributes.rel === "modulepreload")) {
+          } else if (tagName === "link" && n2.attributes.rel === "prefetch" && typeof n2.attributes.href === "string" && extractFileExtension(n2.attributes.href) === "js") {
           } else if (tagName === "img" && n2.attributes.srcset && n2.attributes.rr_dataURL) {
             node2.setAttribute(
               "rrweb-original-srcset",
@@ -5198,6 +5679,12 @@ function buildNode(n2, options) {
           node2.style.setProperty("width", value.toString());
         } else if (name === "rr_height") {
           node2.style.setProperty("height", value.toString());
+        } else if (name === "rr_left") {
+          node2.style.setProperty("left", value.toString());
+          node2.style.setProperty("position", "absolute");
+        } else if (name === "rr_top") {
+          node2.style.setProperty("top", value.toString());
+          node2.style.setProperty("position", "absolute");
         } else if (name === "rr_mediaCurrentTime" && typeof value === "number") {
           node2.currentTime = value;
         } else if (name === "rr_mediaState") {
@@ -5235,14 +5722,18 @@ function buildNode(n2, options) {
       }
       return node2;
     }
-    case NodeType$3.Text:
-      if (n2.isStyle && hackCss) {
-        return doc.createTextNode(adaptCssForReplay(n2.textContent, cache));
+    case NodeType$1$1.Text:
+      return safeDocNode(n2, {
+        cache,
+        doc,
+        hackCss
+      });
+    case NodeType$1$1.CDATA:
+      if (n2.textContent.trim() === "") {
+        return null;
       }
-      return doc.createTextNode(n2.textContent);
-    case NodeType$3.CDATA:
       return doc.createCDATASection(n2.textContent);
-    case NodeType$3.Comment:
+    case NodeType$1$1.Comment:
       return doc.createComment(n2.textContent);
     default:
       return null;
@@ -5269,11 +5760,11 @@ function buildNodeWithSN(n2, options) {
   if (n2.rootId && mirror2.getNode(n2.rootId) !== doc) {
     mirror2.replace(n2.rootId, doc);
   }
-  if (n2.type === NodeType$3.Document) {
+  if (n2.type === NodeType$1$1.Document) {
     doc.close();
     doc.open();
-    if (n2.compatMode === "BackCompat" && n2.childNodes && n2.childNodes[0].type !== NodeType$3.DocumentType) {
-      if (n2.childNodes[0].type === NodeType$3.Element && "xmlns" in n2.childNodes[0].attributes && n2.childNodes[0].attributes.xmlns === "http://www.w3.org/1999/xhtml") {
+    if (n2.compatMode === "BackCompat" && n2.childNodes && n2.childNodes[0].type !== NodeType$1$1.DocumentType) {
+      if (n2.childNodes[0].type === NodeType$1$1.Element && "xmlns" in n2.childNodes[0].attributes && n2.childNodes[0].attributes.xmlns === "http://www.w3.org/1999/xhtml") {
         doc.write(
           '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "">'
         );
@@ -5286,7 +5777,7 @@ function buildNodeWithSN(n2, options) {
     node2 = doc;
   }
   mirror2.add(node2, n2);
-  if ((n2.type === NodeType$3.Document || n2.type === NodeType$3.Element) && !skipChild) {
+  if ((n2.type === NodeType$1$1.Document || n2.type === NodeType$1$1.Element) && !skipChild) {
     for (const childN of n2.childNodes) {
       const childNode = buildNodeWithSN(childN, {
         doc,
@@ -5300,9 +5791,9 @@ function buildNodeWithSN(n2, options) {
         console.warn("Failed to rebuild", childN);
         continue;
       }
-      if (childN.isShadow && isElement(node2) && node2.shadowRoot) {
+      if (childN.isShadow && isElement$1(node2) && node2.shadowRoot) {
         node2.shadowRoot.appendChild(childNode);
-      } else if (n2.type === NodeType$3.Document && childN.type == NodeType$3.Element) {
+      } else if (n2.type === NodeType$1$1.Document && childN.type == NodeType$1$1.Element) {
         const htmlElement = childNode;
         let body = null;
         htmlElement.childNodes.forEach((child) => {
@@ -5312,6 +5803,12 @@ function buildNodeWithSN(n2, options) {
           htmlElement.removeChild(body);
           node2.appendChild(childNode);
           htmlElement.appendChild(body);
+        } else {
+          node2.appendChild(childNode);
+        }
+      } else if (n2.type === NodeType$1$1.Document && childN.type === NodeType$1$1.DocumentType) {
+        if (node2.firstChild && node2.firstChild.nodeType === 1) {
+          node2.insertBefore(childNode, node2.firstChild);
         } else {
           node2.appendChild(childNode);
         }
@@ -5337,7 +5834,7 @@ function visit(mirror2, onVisit) {
 }
 function handleScroll(node2, mirror2) {
   const n2 = mirror2.getMeta(node2);
-  if ((n2 == null ? void 0 : n2.type) !== NodeType$3.Element) {
+  if ((n2 == null ? void 0 : n2.type) !== NodeType$1$1.Element) {
     return;
   }
   const el = node2;
@@ -5385,6 +5882,184 @@ var __publicField2 = (obj, key, value) => __defNormalProp22(obj, typeof key !== 
 var __defProp222 = Object.defineProperty;
 var __defNormalProp222 = (obj, key, value) => key in obj ? __defProp222(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
 var __publicField22 = (obj, key, value) => __defNormalProp222(obj, typeof key !== "symbol" ? key + "" : key, value);
+const testableAccessors$1 = {
+  Node: ["childNodes", "parentNode", "parentElement", "textContent"],
+  ShadowRoot: ["host", "styleSheets"],
+  Element: ["shadowRoot", "querySelector", "querySelectorAll"],
+  MutationObserver: []
+};
+const testableMethods$1 = {
+  Node: ["contains", "getRootNode"],
+  ShadowRoot: ["getSelection"],
+  Element: [],
+  MutationObserver: ["constructor"]
+};
+const untaintedBasePrototype$1 = {};
+function angularZoneUnpatchedAlternative$1(key) {
+  var _a2, _b;
+  const angularUnpatchedVersionSymbol = (_b = (_a2 = globalThis == null ? void 0 : globalThis.Zone) == null ? void 0 : _a2.__symbol__) == null ? void 0 : _b.call(_a2, key);
+  if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) {
+    return globalThis[angularUnpatchedVersionSymbol];
+  } else {
+    return void 0;
+  }
+}
+function getUntaintedPrototype$1(key) {
+  if (untaintedBasePrototype$1[key])
+    return untaintedBasePrototype$1[key];
+  const candidate = angularZoneUnpatchedAlternative$1(key) || globalThis[key];
+  const defaultPrototype = candidate.prototype;
+  const accessorNames = key in testableAccessors$1 ? testableAccessors$1[key] : void 0;
+  const isUntaintedAccessors = Boolean(
+    accessorNames && // @ts-expect-error 2345
+    accessorNames.every(
+      (accessor) => {
+        var _a2, _b;
+        return Boolean(
+          (_b = (_a2 = Object.getOwnPropertyDescriptor(defaultPrototype, accessor)) == null ? void 0 : _a2.get) == null ? void 0 : _b.toString().includes("[native code]")
+        );
+      }
+    )
+  );
+  const methodNames = key in testableMethods$1 ? testableMethods$1[key] : void 0;
+  const isUntaintedMethods = Boolean(
+    methodNames && methodNames.every(
+      // @ts-expect-error 2345
+      (method) => {
+        var _a2;
+        return typeof defaultPrototype[method] === "function" && ((_a2 = defaultPrototype[method]) == null ? void 0 : _a2.toString().includes("[native code]"));
+      }
+    )
+  );
+  if (isUntaintedAccessors && isUntaintedMethods) {
+    untaintedBasePrototype$1[key] = candidate.prototype;
+    return candidate.prototype;
+  }
+  try {
+    const iframeEl = document.createElement("iframe");
+    document.body.appendChild(iframeEl);
+    const win = iframeEl.contentWindow;
+    if (!win) return candidate.prototype;
+    const untaintedObject = win[key].prototype;
+    document.body.removeChild(iframeEl);
+    if (!untaintedObject) return defaultPrototype;
+    return untaintedBasePrototype$1[key] = untaintedObject;
+  } catch (e2) {
+    return defaultPrototype;
+  }
+}
+const untaintedAccessorCache$1 = {};
+function getUntaintedAccessor$1(key, instance, accessor) {
+  var _a2;
+  const cacheKey = `${key}.${String(accessor)}`;
+  if (untaintedAccessorCache$1[cacheKey])
+    return untaintedAccessorCache$1[cacheKey].call(
+      instance
+    );
+  const untaintedPrototype = getUntaintedPrototype$1(key);
+  const untaintedAccessor = (_a2 = Object.getOwnPropertyDescriptor(
+    untaintedPrototype,
+    accessor
+  )) == null ? void 0 : _a2.get;
+  if (!untaintedAccessor) return instance[accessor];
+  untaintedAccessorCache$1[cacheKey] = untaintedAccessor;
+  return untaintedAccessor.call(instance);
+}
+const untaintedMethodCache$1 = {};
+function getUntaintedMethod$1(key, instance, method) {
+  const cacheKey = `${key}.${String(method)}`;
+  if (untaintedMethodCache$1[cacheKey])
+    return untaintedMethodCache$1[cacheKey].bind(
+      instance
+    );
+  const untaintedPrototype = getUntaintedPrototype$1(key);
+  const untaintedMethod = untaintedPrototype[method];
+  if (typeof untaintedMethod !== "function") return instance[method];
+  untaintedMethodCache$1[cacheKey] = untaintedMethod;
+  return untaintedMethod.bind(instance);
+}
+function childNodes$1(n2) {
+  return getUntaintedAccessor$1("Node", n2, "childNodes");
+}
+function parentNode$1(n2) {
+  return getUntaintedAccessor$1("Node", n2, "parentNode");
+}
+function parentElement$1(n2) {
+  return getUntaintedAccessor$1("Node", n2, "parentElement");
+}
+function textContent$1(n2) {
+  return getUntaintedAccessor$1("Node", n2, "textContent");
+}
+function contains$1(n2, other) {
+  return getUntaintedMethod$1("Node", n2, "contains")(other);
+}
+function getRootNode$1(n2) {
+  return getUntaintedMethod$1("Node", n2, "getRootNode")();
+}
+function host$1(n2) {
+  if (!n2 || !("host" in n2)) return null;
+  return getUntaintedAccessor$1("ShadowRoot", n2, "host");
+}
+function styleSheets$1(n2) {
+  return n2.styleSheets;
+}
+function shadowRoot$1(n2) {
+  if (!n2 || !("shadowRoot" in n2)) return null;
+  return getUntaintedAccessor$1("Element", n2, "shadowRoot");
+}
+function querySelector$1(n2, selectors) {
+  return getUntaintedAccessor$1("Element", n2, "querySelector")(selectors);
+}
+function querySelectorAll$1(n2, selectors) {
+  return getUntaintedAccessor$1("Element", n2, "querySelectorAll")(selectors);
+}
+function mutationObserverCtor$1() {
+  return getUntaintedPrototype$1("MutationObserver").constructor;
+}
+function patch$1(source, name, replacement) {
+  try {
+    if (!(name in source)) {
+      return () => {
+      };
+    }
+    const original = source[name];
+    const wrapped = replacement(original);
+    if (typeof wrapped === "function") {
+      wrapped.prototype = wrapped.prototype || {};
+      Object.defineProperties(wrapped, {
+        __rrweb_original__: {
+          enumerable: false,
+          value: original
+        }
+      });
+    }
+    source[name] = wrapped;
+    return () => {
+      source[name] = original;
+    };
+  } catch (e2) {
+    return () => {
+    };
+  }
+}
+const index$1 = {
+  childNodes: childNodes$1,
+  parentNode: parentNode$1,
+  parentElement: parentElement$1,
+  textContent: textContent$1,
+  contains: contains$1,
+  getRootNode: getRootNode$1,
+  host: host$1,
+  styleSheets: styleSheets$1,
+  shadowRoot: shadowRoot$1,
+  querySelector: querySelector$1,
+  querySelectorAll: querySelectorAll$1,
+  mutationObserver: mutationObserverCtor$1,
+  patch: patch$1
+};
+function isElement(n2) {
+  return n2.nodeType === n2.ELEMENT_NODE;
+}
 let Mirror$1 = class Mirror2 {
   constructor() {
     __publicField22(this, "idNodeMap", /* @__PURE__ */ new Map());
@@ -5415,6 +6090,17 @@ let Mirror$1 = class Mirror2 {
         (childNode) => this.removeNodeFromMap(childNode)
       );
     }
+    if (isElement(n2)) {
+      const shadowRootEl = index$1.shadowRoot(n2);
+      if (shadowRootEl) {
+        this.removeNodeFromMap(shadowRootEl);
+      }
+      if (n2.nodeName === "IFRAME" && n2.contentDocument) {
+        this.removeNodeFromMap(
+          n2.contentDocument
+        );
+      }
+    }
   }
   has(id) {
     return this.idNodeMap.has(id);
@@ -5443,15 +6129,15 @@ let Mirror$1 = class Mirror2 {
 function createMirror$1() {
   return new Mirror$1();
 }
-function getDefaultExportFromCjs(x2) {
-  return x2 && x2.__esModule && Object.prototype.hasOwnProperty.call(x2, "default") ? x2["default"] : x2;
+function getDefaultExportFromCjs(x) {
+  return x && x.__esModule && Object.prototype.hasOwnProperty.call(x, "default") ? x["default"] : x;
 }
 function getAugmentedNamespace(n2) {
-  if (n2.__esModule) return n2;
+  if (Object.prototype.hasOwnProperty.call(n2, "__esModule")) return n2;
   var f2 = n2.default;
   if (typeof f2 == "function") {
-    var a2 = function a22() {
-      if (this instanceof a22) {
+    var a2 = function a3() {
+      if (this instanceof a3) {
         return Reflect.construct(f2, arguments, this.constructor);
       }
       return f2.apply(this, arguments);
@@ -5460,8 +6146,8 @@ function getAugmentedNamespace(n2) {
   } else a2 = {};
   Object.defineProperty(a2, "__esModule", { value: true });
   Object.keys(n2).forEach(function(k) {
-    var d = Object.getOwnPropertyDescriptor(n2, k);
-    Object.defineProperty(a2, k, d.get ? d : {
+    var d2 = Object.getOwnPropertyDescriptor(n2, k);
+    Object.defineProperty(a2, k, d2.get ? d2 : {
       enumerable: true,
       get: function() {
         return n2[k];
@@ -5471,311 +6157,289 @@ function getAugmentedNamespace(n2) {
   return a2;
 }
 var picocolors_browser = { exports: {} };
-var x = String;
-var create = function() {
-  return { isColorSupported: false, reset: x, bold: x, dim: x, italic: x, underline: x, inverse: x, hidden: x, strikethrough: x, black: x, red: x, green: x, yellow: x, blue: x, magenta: x, cyan: x, white: x, gray: x, bgBlack: x, bgRed: x, bgGreen: x, bgYellow: x, bgBlue: x, bgMagenta: x, bgCyan: x, bgWhite: x };
-};
-picocolors_browser.exports = create();
-picocolors_browser.exports.createColors = create;
-var picocolors_browserExports = picocolors_browser.exports;
+var hasRequiredPicocolors_browser;
+function requirePicocolors_browser() {
+  if (hasRequiredPicocolors_browser) return picocolors_browser.exports;
+  hasRequiredPicocolors_browser = 1;
+  var x = String;
+  var create = function() {
+    return { isColorSupported: false, reset: x, bold: x, dim: x, italic: x, underline: x, inverse: x, hidden: x, strikethrough: x, black: x, red: x, green: x, yellow: x, blue: x, magenta: x, cyan: x, white: x, gray: x, bgBlack: x, bgRed: x, bgGreen: x, bgYellow: x, bgBlue: x, bgMagenta: x, bgCyan: x, bgWhite: x, blackBright: x, redBright: x, greenBright: x, yellowBright: x, blueBright: x, magentaBright: x, cyanBright: x, whiteBright: x, bgBlackBright: x, bgRedBright: x, bgGreenBright: x, bgYellowBright: x, bgBlueBright: x, bgMagentaBright: x, bgCyanBright: x, bgWhiteBright: x };
+  };
+  picocolors_browser.exports = create();
+  picocolors_browser.exports.createColors = create;
+  return picocolors_browser.exports;
+}
 const __viteBrowserExternal = {};
 const __viteBrowserExternal$1 = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: __viteBrowserExternal
 }, Symbol.toStringTag, { value: "Module" }));
 const require$$2 = /* @__PURE__ */ getAugmentedNamespace(__viteBrowserExternal$1);
-let pico = picocolors_browserExports;
-let terminalHighlight$1 = require$$2;
-let CssSyntaxError$3 = class CssSyntaxError2 extends Error {
-  constructor(message, line, column, source, file, plugin22) {
-    super(message);
-    this.name = "CssSyntaxError";
-    this.reason = message;
-    if (file) {
-      this.file = file;
-    }
-    if (source) {
-      this.source = source;
-    }
-    if (plugin22) {
-      this.plugin = plugin22;
-    }
-    if (typeof line !== "undefined" && typeof column !== "undefined") {
-      if (typeof line === "number") {
-        this.line = line;
-        this.column = column;
-      } else {
-        this.line = line.line;
-        this.column = line.column;
-        this.endLine = column.line;
-        this.endColumn = column.column;
+var cssSyntaxError;
+var hasRequiredCssSyntaxError;
+function requireCssSyntaxError() {
+  if (hasRequiredCssSyntaxError) return cssSyntaxError;
+  hasRequiredCssSyntaxError = 1;
+  let pico = /* @__PURE__ */ requirePicocolors_browser();
+  let terminalHighlight = require$$2;
+  class CssSyntaxError extends Error {
+    constructor(message, line, column, source, file, plugin) {
+      super(message);
+      this.name = "CssSyntaxError";
+      this.reason = message;
+      if (file) {
+        this.file = file;
+      }
+      if (source) {
+        this.source = source;
+      }
+      if (plugin) {
+        this.plugin = plugin;
+      }
+      if (typeof line !== "undefined" && typeof column !== "undefined") {
+        if (typeof line === "number") {
+          this.line = line;
+          this.column = column;
+        } else {
+          this.line = line.line;
+          this.column = line.column;
+          this.endLine = column.line;
+          this.endColumn = column.column;
+        }
+      }
+      this.setMessage();
+      if (Error.captureStackTrace) {
+        Error.captureStackTrace(this, CssSyntaxError);
       }
     }
-    this.setMessage();
-    if (Error.captureStackTrace) {
-      Error.captureStackTrace(this, CssSyntaxError2);
-    }
-  }
-  setMessage() {
-    this.message = this.plugin ? this.plugin + ": " : "";
-    this.message += this.file ? this.file : "<css input>";
-    if (typeof this.line !== "undefined") {
-      this.message += ":" + this.line + ":" + this.column;
-    }
-    this.message += ": " + this.reason;
-  }
-  showSourceCode(color) {
-    if (!this.source) return "";
-    let css = this.source;
-    if (color == null) color = pico.isColorSupported;
-    if (terminalHighlight$1) {
-      if (color) css = terminalHighlight$1(css);
-    }
-    let lines = css.split(/\r?\n/);
-    let start = Math.max(this.line - 3, 0);
-    let end = Math.min(this.line + 2, lines.length);
-    let maxWidth = String(end).length;
-    let mark, aside;
-    if (color) {
-      let { bold, gray, red } = pico.createColors(true);
-      mark = (text) => bold(red(text));
-      aside = (text) => gray(text);
-    } else {
-      mark = aside = (str) => str;
-    }
-    return lines.slice(start, end).map((line, index2) => {
-      let number = start + 1 + index2;
-      let gutter = " " + (" " + number).slice(-maxWidth) + " | ";
-      if (number === this.line) {
-        let spacing = aside(gutter.replace(/\d/g, " ")) + line.slice(0, this.column - 1).replace(/[^\t]/g, " ");
-        return mark(">") + aside(gutter) + line + "\n " + spacing + mark("^");
+    setMessage() {
+      this.message = this.plugin ? this.plugin + ": " : "";
+      this.message += this.file ? this.file : "<css input>";
+      if (typeof this.line !== "undefined") {
+        this.message += ":" + this.line + ":" + this.column;
       }
-      return " " + aside(gutter) + line;
-    }).join("\n");
-  }
-  toString() {
-    let code = this.showSourceCode();
-    if (code) {
-      code = "\n\n" + code + "\n";
+      this.message += ": " + this.reason;
     }
-    return this.name + ": " + this.message + code;
-  }
-};
-var cssSyntaxError = CssSyntaxError$3;
-CssSyntaxError$3.default = CssSyntaxError$3;
-var symbols = {};
-symbols.isClean = Symbol("isClean");
-symbols.my = Symbol("my");
-const DEFAULT_RAW = {
-  after: "\n",
-  beforeClose: "\n",
-  beforeComment: "\n",
-  beforeDecl: "\n",
-  beforeOpen: " ",
-  beforeRule: "\n",
-  colon: ": ",
-  commentLeft: " ",
-  commentRight: " ",
-  emptyBody: "",
-  indent: "    ",
-  semicolon: false
-};
-function capitalize(str) {
-  return str[0].toUpperCase() + str.slice(1);
-}
-let Stringifier$2 = class Stringifier2 {
-  constructor(builder) {
-    this.builder = builder;
-  }
-  atrule(node2, semicolon) {
-    let name = "@" + node2.name;
-    let params = node2.params ? this.rawValue(node2, "params") : "";
-    if (typeof node2.raws.afterName !== "undefined") {
-      name += node2.raws.afterName;
-    } else if (params) {
-      name += " ";
-    }
-    if (node2.nodes) {
-      this.block(node2, name + params);
-    } else {
-      let end = (node2.raws.between || "") + (semicolon ? ";" : "");
-      this.builder(name + params + end, node2);
-    }
-  }
-  beforeAfter(node2, detect) {
-    let value;
-    if (node2.type === "decl") {
-      value = this.raw(node2, null, "beforeDecl");
-    } else if (node2.type === "comment") {
-      value = this.raw(node2, null, "beforeComment");
-    } else if (detect === "before") {
-      value = this.raw(node2, null, "beforeRule");
-    } else {
-      value = this.raw(node2, null, "beforeClose");
-    }
-    let buf = node2.parent;
-    let depth = 0;
-    while (buf && buf.type !== "root") {
-      depth += 1;
-      buf = buf.parent;
-    }
-    if (value.includes("\n")) {
-      let indent = this.raw(node2, null, "indent");
-      if (indent.length) {
-        for (let step = 0; step < depth; step++) value += indent;
+    showSourceCode(color) {
+      if (!this.source) return "";
+      let css = this.source;
+      if (color == null) color = pico.isColorSupported;
+      let aside = (text) => text;
+      let mark = (text) => text;
+      let highlight = (text) => text;
+      if (color) {
+        let { bold, gray, red } = pico.createColors(true);
+        mark = (text) => bold(red(text));
+        aside = (text) => gray(text);
+        if (terminalHighlight) {
+          highlight = (text) => terminalHighlight(text);
+        }
       }
-    }
-    return value;
-  }
-  block(node2, start) {
-    let between = this.raw(node2, "between", "beforeOpen");
-    this.builder(start + between + "{", node2, "start");
-    let after;
-    if (node2.nodes && node2.nodes.length) {
-      this.body(node2);
-      after = this.raw(node2, "after");
-    } else {
-      after = this.raw(node2, "after", "emptyBody");
-    }
-    if (after) this.builder(after);
-    this.builder("}", node2, "end");
-  }
-  body(node2) {
-    let last = node2.nodes.length - 1;
-    while (last > 0) {
-      if (node2.nodes[last].type !== "comment") break;
-      last -= 1;
-    }
-    let semicolon = this.raw(node2, "semicolon");
-    for (let i2 = 0; i2 < node2.nodes.length; i2++) {
-      let child = node2.nodes[i2];
-      let before = this.raw(child, "before");
-      if (before) this.builder(before);
-      this.stringify(child, last !== i2 || semicolon);
-    }
-  }
-  comment(node2) {
-    let left = this.raw(node2, "left", "commentLeft");
-    let right = this.raw(node2, "right", "commentRight");
-    this.builder("/*" + left + node2.text + right + "*/", node2);
-  }
-  decl(node2, semicolon) {
-    let between = this.raw(node2, "between", "colon");
-    let string = node2.prop + between + this.rawValue(node2, "value");
-    if (node2.important) {
-      string += node2.raws.important || " !important";
-    }
-    if (semicolon) string += ";";
-    this.builder(string, node2);
-  }
-  document(node2) {
-    this.body(node2);
-  }
-  raw(node2, own, detect) {
-    let value;
-    if (!detect) detect = own;
-    if (own) {
-      value = node2.raws[own];
-      if (typeof value !== "undefined") return value;
-    }
-    let parent = node2.parent;
-    if (detect === "before") {
-      if (!parent || parent.type === "root" && parent.first === node2) {
-        return "";
-      }
-      if (parent && parent.type === "document") {
-        return "";
-      }
-    }
-    if (!parent) return DEFAULT_RAW[detect];
-    let root2 = node2.root();
-    if (!root2.rawCache) root2.rawCache = {};
-    if (typeof root2.rawCache[detect] !== "undefined") {
-      return root2.rawCache[detect];
-    }
-    if (detect === "before" || detect === "after") {
-      return this.beforeAfter(node2, detect);
-    } else {
-      let method = "raw" + capitalize(detect);
-      if (this[method]) {
-        value = this[method](root2, node2);
-      } else {
-        root2.walk((i2) => {
-          value = i2.raws[own];
-          if (typeof value !== "undefined") return false;
-        });
-      }
-    }
-    if (typeof value === "undefined") value = DEFAULT_RAW[detect];
-    root2.rawCache[detect] = value;
-    return value;
-  }
-  rawBeforeClose(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length > 0) {
-        if (typeof i2.raws.after !== "undefined") {
-          value = i2.raws.after;
-          if (value.includes("\n")) {
-            value = value.replace(/[^\n]+$/, "");
+      let lines = css.split(/\r?\n/);
+      let start = Math.max(this.line - 3, 0);
+      let end = Math.min(this.line + 2, lines.length);
+      let maxWidth = String(end).length;
+      return lines.slice(start, end).map((line, index2) => {
+        let number = start + 1 + index2;
+        let gutter = " " + (" " + number).slice(-maxWidth) + " | ";
+        if (number === this.line) {
+          if (line.length > 160) {
+            let padding = 20;
+            let subLineStart = Math.max(0, this.column - padding);
+            let subLineEnd = Math.max(
+              this.column + padding,
+              this.endColumn + padding
+            );
+            let subLine = line.slice(subLineStart, subLineEnd);
+            let spacing2 = aside(gutter.replace(/\d/g, " ")) + line.slice(0, Math.min(this.column - 1, padding - 1)).replace(/[^\t]/g, " ");
+            return mark(">") + aside(gutter) + highlight(subLine) + "\n " + spacing2 + mark("^");
           }
-          return false;
+          let spacing = aside(gutter.replace(/\d/g, " ")) + line.slice(0, this.column - 1).replace(/[^\t]/g, " ");
+          return mark(">") + aside(gutter) + highlight(line) + "\n " + spacing + mark("^");
         }
-      }
-    });
-    if (value) value = value.replace(/\S/g, "");
-    return value;
-  }
-  rawBeforeComment(root2, node2) {
-    let value;
-    root2.walkComments((i2) => {
-      if (typeof i2.raws.before !== "undefined") {
-        value = i2.raws.before;
-        if (value.includes("\n")) {
-          value = value.replace(/[^\n]+$/, "");
-        }
-        return false;
-      }
-    });
-    if (typeof value === "undefined") {
-      value = this.raw(node2, null, "beforeDecl");
-    } else if (value) {
-      value = value.replace(/\S/g, "");
+        return " " + aside(gutter) + highlight(line);
+      }).join("\n");
     }
-    return value;
-  }
-  rawBeforeDecl(root2, node2) {
-    let value;
-    root2.walkDecls((i2) => {
-      if (typeof i2.raws.before !== "undefined") {
-        value = i2.raws.before;
-        if (value.includes("\n")) {
-          value = value.replace(/[^\n]+$/, "");
-        }
-        return false;
+    toString() {
+      let code = this.showSourceCode();
+      if (code) {
+        code = "\n\n" + code + "\n";
       }
-    });
-    if (typeof value === "undefined") {
-      value = this.raw(node2, null, "beforeRule");
-    } else if (value) {
-      value = value.replace(/\S/g, "");
+      return this.name + ": " + this.message + code;
     }
-    return value;
   }
-  rawBeforeOpen(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.type !== "decl") {
-        value = i2.raws.between;
-        if (typeof value !== "undefined") return false;
+  cssSyntaxError = CssSyntaxError;
+  CssSyntaxError.default = CssSyntaxError;
+  return cssSyntaxError;
+}
+var stringifier;
+var hasRequiredStringifier;
+function requireStringifier() {
+  if (hasRequiredStringifier) return stringifier;
+  hasRequiredStringifier = 1;
+  const DEFAULT_RAW = {
+    after: "\n",
+    beforeClose: "\n",
+    beforeComment: "\n",
+    beforeDecl: "\n",
+    beforeOpen: " ",
+    beforeRule: "\n",
+    colon: ": ",
+    commentLeft: " ",
+    commentRight: " ",
+    emptyBody: "",
+    indent: "    ",
+    semicolon: false
+  };
+  function capitalize(str) {
+    return str[0].toUpperCase() + str.slice(1);
+  }
+  class Stringifier {
+    constructor(builder) {
+      this.builder = builder;
+    }
+    atrule(node2, semicolon) {
+      let name = "@" + node2.name;
+      let params = node2.params ? this.rawValue(node2, "params") : "";
+      if (typeof node2.raws.afterName !== "undefined") {
+        name += node2.raws.afterName;
+      } else if (params) {
+        name += " ";
       }
-    });
-    return value;
-  }
-  rawBeforeRule(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && (i2.parent !== root2 || root2.first !== i2)) {
+      if (node2.nodes) {
+        this.block(node2, name + params);
+      } else {
+        let end = (node2.raws.between || "") + (semicolon ? ";" : "");
+        this.builder(name + params + end, node2);
+      }
+    }
+    beforeAfter(node2, detect) {
+      let value;
+      if (node2.type === "decl") {
+        value = this.raw(node2, null, "beforeDecl");
+      } else if (node2.type === "comment") {
+        value = this.raw(node2, null, "beforeComment");
+      } else if (detect === "before") {
+        value = this.raw(node2, null, "beforeRule");
+      } else {
+        value = this.raw(node2, null, "beforeClose");
+      }
+      let buf = node2.parent;
+      let depth = 0;
+      while (buf && buf.type !== "root") {
+        depth += 1;
+        buf = buf.parent;
+      }
+      if (value.includes("\n")) {
+        let indent = this.raw(node2, null, "indent");
+        if (indent.length) {
+          for (let step = 0; step < depth; step++) value += indent;
+        }
+      }
+      return value;
+    }
+    block(node2, start) {
+      let between = this.raw(node2, "between", "beforeOpen");
+      this.builder(start + between + "{", node2, "start");
+      let after;
+      if (node2.nodes && node2.nodes.length) {
+        this.body(node2);
+        after = this.raw(node2, "after");
+      } else {
+        after = this.raw(node2, "after", "emptyBody");
+      }
+      if (after) this.builder(after);
+      this.builder("}", node2, "end");
+    }
+    body(node2) {
+      let last = node2.nodes.length - 1;
+      while (last > 0) {
+        if (node2.nodes[last].type !== "comment") break;
+        last -= 1;
+      }
+      let semicolon = this.raw(node2, "semicolon");
+      for (let i2 = 0; i2 < node2.nodes.length; i2++) {
+        let child = node2.nodes[i2];
+        let before = this.raw(child, "before");
+        if (before) this.builder(before);
+        this.stringify(child, last !== i2 || semicolon);
+      }
+    }
+    comment(node2) {
+      let left = this.raw(node2, "left", "commentLeft");
+      let right = this.raw(node2, "right", "commentRight");
+      this.builder("/*" + left + node2.text + right + "*/", node2);
+    }
+    decl(node2, semicolon) {
+      let between = this.raw(node2, "between", "colon");
+      let string = node2.prop + between + this.rawValue(node2, "value");
+      if (node2.important) {
+        string += node2.raws.important || " !important";
+      }
+      if (semicolon) string += ";";
+      this.builder(string, node2);
+    }
+    document(node2) {
+      this.body(node2);
+    }
+    raw(node2, own, detect) {
+      let value;
+      if (!detect) detect = own;
+      if (own) {
+        value = node2.raws[own];
+        if (typeof value !== "undefined") return value;
+      }
+      let parent = node2.parent;
+      if (detect === "before") {
+        if (!parent || parent.type === "root" && parent.first === node2) {
+          return "";
+        }
+        if (parent && parent.type === "document") {
+          return "";
+        }
+      }
+      if (!parent) return DEFAULT_RAW[detect];
+      let root2 = node2.root();
+      if (!root2.rawCache) root2.rawCache = {};
+      if (typeof root2.rawCache[detect] !== "undefined") {
+        return root2.rawCache[detect];
+      }
+      if (detect === "before" || detect === "after") {
+        return this.beforeAfter(node2, detect);
+      } else {
+        let method = "raw" + capitalize(detect);
+        if (this[method]) {
+          value = this[method](root2, node2);
+        } else {
+          root2.walk((i2) => {
+            value = i2.raws[own];
+            if (typeof value !== "undefined") return false;
+          });
+        }
+      }
+      if (typeof value === "undefined") value = DEFAULT_RAW[detect];
+      root2.rawCache[detect] = value;
+      return value;
+    }
+    rawBeforeClose(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length > 0) {
+          if (typeof i2.raws.after !== "undefined") {
+            value = i2.raws.after;
+            if (value.includes("\n")) {
+              value = value.replace(/[^\n]+$/, "");
+            }
+            return false;
+          }
+        }
+      });
+      if (value) value = value.replace(/\S/g, "");
+      return value;
+    }
+    rawBeforeComment(root2, node2) {
+      let value;
+      root2.walkComments((i2) => {
         if (typeof i2.raws.before !== "undefined") {
           value = i2.raws.before;
           if (value.includes("\n")) {
@@ -5783,1630 +6447,2015 @@ let Stringifier$2 = class Stringifier2 {
           }
           return false;
         }
+      });
+      if (typeof value === "undefined") {
+        value = this.raw(node2, null, "beforeDecl");
+      } else if (value) {
+        value = value.replace(/\S/g, "");
       }
-    });
-    if (value) value = value.replace(/\S/g, "");
-    return value;
-  }
-  rawColon(root2) {
-    let value;
-    root2.walkDecls((i2) => {
-      if (typeof i2.raws.between !== "undefined") {
-        value = i2.raws.between.replace(/[^\s:]/g, "");
-        return false;
-      }
-    });
-    return value;
-  }
-  rawEmptyBody(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length === 0) {
-        value = i2.raws.after;
-        if (typeof value !== "undefined") return false;
-      }
-    });
-    return value;
-  }
-  rawIndent(root2) {
-    if (root2.raws.indent) return root2.raws.indent;
-    let value;
-    root2.walk((i2) => {
-      let p = i2.parent;
-      if (p && p !== root2 && p.parent && p.parent === root2) {
+      return value;
+    }
+    rawBeforeDecl(root2, node2) {
+      let value;
+      root2.walkDecls((i2) => {
         if (typeof i2.raws.before !== "undefined") {
-          let parts = i2.raws.before.split("\n");
-          value = parts[parts.length - 1];
-          value = value.replace(/\S/g, "");
+          value = i2.raws.before;
+          if (value.includes("\n")) {
+            value = value.replace(/[^\n]+$/, "");
+          }
           return false;
         }
+      });
+      if (typeof value === "undefined") {
+        value = this.raw(node2, null, "beforeRule");
+      } else if (value) {
+        value = value.replace(/\S/g, "");
       }
-    });
-    return value;
-  }
-  rawSemicolon(root2) {
-    let value;
-    root2.walk((i2) => {
-      if (i2.nodes && i2.nodes.length && i2.last.type === "decl") {
-        value = i2.raws.semicolon;
-        if (typeof value !== "undefined") return false;
-      }
-    });
-    return value;
-  }
-  rawValue(node2, prop) {
-    let value = node2[prop];
-    let raw = node2.raws[prop];
-    if (raw && raw.value === value) {
-      return raw.raw;
+      return value;
     }
-    return value;
-  }
-  root(node2) {
-    this.body(node2);
-    if (node2.raws.after) this.builder(node2.raws.after);
-  }
-  rule(node2) {
-    this.block(node2, this.rawValue(node2, "selector"));
-    if (node2.raws.ownSemicolon) {
-      this.builder(node2.raws.ownSemicolon, node2, "end");
+    rawBeforeOpen(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.type !== "decl") {
+          value = i2.raws.between;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
     }
-  }
-  stringify(node2, semicolon) {
-    if (!this[node2.type]) {
-      throw new Error(
-        "Unknown AST node type " + node2.type + ". Maybe you need to change PostCSS stringifier."
-      );
-    }
-    this[node2.type](node2, semicolon);
-  }
-};
-var stringifier = Stringifier$2;
-Stringifier$2.default = Stringifier$2;
-let Stringifier$1 = stringifier;
-function stringify$4(node2, builder) {
-  let str = new Stringifier$1(builder);
-  str.stringify(node2);
-}
-var stringify_1 = stringify$4;
-stringify$4.default = stringify$4;
-let { isClean: isClean$2, my: my$2 } = symbols;
-let CssSyntaxError$2 = cssSyntaxError;
-let Stringifier22 = stringifier;
-let stringify$3 = stringify_1;
-function cloneNode(obj, parent) {
-  let cloned = new obj.constructor();
-  for (let i2 in obj) {
-    if (!Object.prototype.hasOwnProperty.call(obj, i2)) {
-      continue;
-    }
-    if (i2 === "proxyCache") continue;
-    let value = obj[i2];
-    let type = typeof value;
-    if (i2 === "parent" && type === "object") {
-      if (parent) cloned[i2] = parent;
-    } else if (i2 === "source") {
-      cloned[i2] = value;
-    } else if (Array.isArray(value)) {
-      cloned[i2] = value.map((j) => cloneNode(j, cloned));
-    } else {
-      if (type === "object" && value !== null) value = cloneNode(value);
-      cloned[i2] = value;
-    }
-  }
-  return cloned;
-}
-let Node$4 = class Node3 {
-  constructor(defaults = {}) {
-    this.raws = {};
-    this[isClean$2] = false;
-    this[my$2] = true;
-    for (let name in defaults) {
-      if (name === "nodes") {
-        this.nodes = [];
-        for (let node2 of defaults[name]) {
-          if (typeof node2.clone === "function") {
-            this.append(node2.clone());
-          } else {
-            this.append(node2);
+    rawBeforeRule(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && (i2.parent !== root2 || root2.first !== i2)) {
+          if (typeof i2.raws.before !== "undefined") {
+            value = i2.raws.before;
+            if (value.includes("\n")) {
+              value = value.replace(/[^\n]+$/, "");
+            }
+            return false;
           }
         }
+      });
+      if (value) value = value.replace(/\S/g, "");
+      return value;
+    }
+    rawColon(root2) {
+      let value;
+      root2.walkDecls((i2) => {
+        if (typeof i2.raws.between !== "undefined") {
+          value = i2.raws.between.replace(/[^\s:]/g, "");
+          return false;
+        }
+      });
+      return value;
+    }
+    rawEmptyBody(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length === 0) {
+          value = i2.raws.after;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
+    }
+    rawIndent(root2) {
+      if (root2.raws.indent) return root2.raws.indent;
+      let value;
+      root2.walk((i2) => {
+        let p2 = i2.parent;
+        if (p2 && p2 !== root2 && p2.parent && p2.parent === root2) {
+          if (typeof i2.raws.before !== "undefined") {
+            let parts = i2.raws.before.split("\n");
+            value = parts[parts.length - 1];
+            value = value.replace(/\S/g, "");
+            return false;
+          }
+        }
+      });
+      return value;
+    }
+    rawSemicolon(root2) {
+      let value;
+      root2.walk((i2) => {
+        if (i2.nodes && i2.nodes.length && i2.last.type === "decl") {
+          value = i2.raws.semicolon;
+          if (typeof value !== "undefined") return false;
+        }
+      });
+      return value;
+    }
+    rawValue(node2, prop) {
+      let value = node2[prop];
+      let raw = node2.raws[prop];
+      if (raw && raw.value === value) {
+        return raw.raw;
+      }
+      return value;
+    }
+    root(node2) {
+      this.body(node2);
+      if (node2.raws.after) this.builder(node2.raws.after);
+    }
+    rule(node2) {
+      this.block(node2, this.rawValue(node2, "selector"));
+      if (node2.raws.ownSemicolon) {
+        this.builder(node2.raws.ownSemicolon, node2, "end");
+      }
+    }
+    stringify(node2, semicolon) {
+      if (!this[node2.type]) {
+        throw new Error(
+          "Unknown AST node type " + node2.type + ". Maybe you need to change PostCSS stringifier."
+        );
+      }
+      this[node2.type](node2, semicolon);
+    }
+  }
+  stringifier = Stringifier;
+  Stringifier.default = Stringifier;
+  return stringifier;
+}
+var stringify_1;
+var hasRequiredStringify;
+function requireStringify() {
+  if (hasRequiredStringify) return stringify_1;
+  hasRequiredStringify = 1;
+  let Stringifier = requireStringifier();
+  function stringify(node2, builder) {
+    let str = new Stringifier(builder);
+    str.stringify(node2);
+  }
+  stringify_1 = stringify;
+  stringify.default = stringify;
+  return stringify_1;
+}
+var symbols = {};
+var hasRequiredSymbols;
+function requireSymbols() {
+  if (hasRequiredSymbols) return symbols;
+  hasRequiredSymbols = 1;
+  symbols.isClean = Symbol("isClean");
+  symbols.my = Symbol("my");
+  return symbols;
+}
+var node;
+var hasRequiredNode;
+function requireNode() {
+  if (hasRequiredNode) return node;
+  hasRequiredNode = 1;
+  let CssSyntaxError = requireCssSyntaxError();
+  let Stringifier = requireStringifier();
+  let stringify = requireStringify();
+  let { isClean, my } = requireSymbols();
+  function cloneNode(obj, parent) {
+    let cloned = new obj.constructor();
+    for (let i2 in obj) {
+      if (!Object.prototype.hasOwnProperty.call(obj, i2)) {
+        continue;
+      }
+      if (i2 === "proxyCache") continue;
+      let value = obj[i2];
+      let type = typeof value;
+      if (i2 === "parent" && type === "object") {
+        if (parent) cloned[i2] = parent;
+      } else if (i2 === "source") {
+        cloned[i2] = value;
+      } else if (Array.isArray(value)) {
+        cloned[i2] = value.map((j2) => cloneNode(j2, cloned));
       } else {
-        this[name] = defaults[name];
+        if (type === "object" && value !== null) value = cloneNode(value);
+        cloned[i2] = value;
       }
-    }
-  }
-  addToError(error) {
-    error.postcssNode = this;
-    if (error.stack && this.source && /\n\s{4}at /.test(error.stack)) {
-      let s2 = this.source;
-      error.stack = error.stack.replace(
-        /\n\s{4}at /,
-        `$&${s2.input.from}:${s2.start.line}:${s2.start.column}$&`
-      );
-    }
-    return error;
-  }
-  after(add) {
-    this.parent.insertAfter(this, add);
-    return this;
-  }
-  assign(overrides = {}) {
-    for (let name in overrides) {
-      this[name] = overrides[name];
-    }
-    return this;
-  }
-  before(add) {
-    this.parent.insertBefore(this, add);
-    return this;
-  }
-  cleanRaws(keepBetween) {
-    delete this.raws.before;
-    delete this.raws.after;
-    if (!keepBetween) delete this.raws.between;
-  }
-  clone(overrides = {}) {
-    let cloned = cloneNode(this);
-    for (let name in overrides) {
-      cloned[name] = overrides[name];
     }
     return cloned;
   }
-  cloneAfter(overrides = {}) {
-    let cloned = this.clone(overrides);
-    this.parent.insertAfter(this, cloned);
-    return cloned;
-  }
-  cloneBefore(overrides = {}) {
-    let cloned = this.clone(overrides);
-    this.parent.insertBefore(this, cloned);
-    return cloned;
-  }
-  error(message, opts = {}) {
-    if (this.source) {
-      let { end, start } = this.rangeBy(opts);
-      return this.source.input.error(
-        message,
-        { column: start.column, line: start.line },
-        { column: end.column, line: end.line },
-        opts
-      );
+  function sourceOffset(inputCSS, position) {
+    if (position && typeof position.offset !== "undefined") {
+      return position.offset;
     }
-    return new CssSyntaxError$2(message);
-  }
-  getProxyProcessor() {
-    return {
-      get(node2, prop) {
-        if (prop === "proxyOf") {
-          return node2;
-        } else if (prop === "root") {
-          return () => node2.root().toProxy();
-        } else {
-          return node2[prop];
-        }
-      },
-      set(node2, prop, value) {
-        if (node2[prop] === value) return true;
-        node2[prop] = value;
-        if (prop === "prop" || prop === "value" || prop === "name" || prop === "params" || prop === "important" || /* c8 ignore next */
-        prop === "text") {
-          node2.markDirty();
-        }
-        return true;
+    let column = 1;
+    let line = 1;
+    let offset = 0;
+    for (let i2 = 0; i2 < inputCSS.length; i2++) {
+      if (line === position.line && column === position.column) {
+        offset = i2;
+        break;
       }
-    };
-  }
-  markDirty() {
-    if (this[isClean$2]) {
-      this[isClean$2] = false;
-      let next = this;
-      while (next = next.parent) {
-        next[isClean$2] = false;
-      }
-    }
-  }
-  next() {
-    if (!this.parent) return void 0;
-    let index2 = this.parent.index(this);
-    return this.parent.nodes[index2 + 1];
-  }
-  positionBy(opts, stringRepresentation) {
-    let pos = this.source.start;
-    if (opts.index) {
-      pos = this.positionInside(opts.index, stringRepresentation);
-    } else if (opts.word) {
-      stringRepresentation = this.toString();
-      let index2 = stringRepresentation.indexOf(opts.word);
-      if (index2 !== -1) pos = this.positionInside(index2, stringRepresentation);
-    }
-    return pos;
-  }
-  positionInside(index2, stringRepresentation) {
-    let string = stringRepresentation || this.toString();
-    let column = this.source.start.column;
-    let line = this.source.start.line;
-    for (let i2 = 0; i2 < index2; i2++) {
-      if (string[i2] === "\n") {
+      if (inputCSS[i2] === "\n") {
         column = 1;
         line += 1;
       } else {
         column += 1;
       }
     }
-    return { column, line };
+    return offset;
   }
-  prev() {
-    if (!this.parent) return void 0;
-    let index2 = this.parent.index(this);
-    return this.parent.nodes[index2 - 1];
-  }
-  rangeBy(opts) {
-    let start = {
-      column: this.source.start.column,
-      line: this.source.start.line
-    };
-    let end = this.source.end ? {
-      column: this.source.end.column + 1,
-      line: this.source.end.line
-    } : {
-      column: start.column + 1,
-      line: start.line
-    };
-    if (opts.word) {
-      let stringRepresentation = this.toString();
-      let index2 = stringRepresentation.indexOf(opts.word);
-      if (index2 !== -1) {
-        start = this.positionInside(index2, stringRepresentation);
-        end = this.positionInside(index2 + opts.word.length, stringRepresentation);
-      }
-    } else {
-      if (opts.start) {
-        start = {
-          column: opts.start.column,
-          line: opts.start.line
-        };
-      } else if (opts.index) {
-        start = this.positionInside(opts.index);
-      }
-      if (opts.end) {
-        end = {
-          column: opts.end.column,
-          line: opts.end.line
-        };
-      } else if (typeof opts.endIndex === "number") {
-        end = this.positionInside(opts.endIndex);
-      } else if (opts.index) {
-        end = this.positionInside(opts.index + 1);
-      }
+  class Node2 {
+    get proxyOf() {
+      return this;
     }
-    if (end.line < start.line || end.line === start.line && end.column <= start.column) {
-      end = { column: start.column + 1, line: start.line };
-    }
-    return { end, start };
-  }
-  raw(prop, defaultType) {
-    let str = new Stringifier22();
-    return str.raw(this, prop, defaultType);
-  }
-  remove() {
-    if (this.parent) {
-      this.parent.removeChild(this);
-    }
-    this.parent = void 0;
-    return this;
-  }
-  replaceWith(...nodes) {
-    if (this.parent) {
-      let bookmark = this;
-      let foundSelf = false;
-      for (let node2 of nodes) {
-        if (node2 === this) {
-          foundSelf = true;
-        } else if (foundSelf) {
-          this.parent.insertAfter(bookmark, node2);
-          bookmark = node2;
+    constructor(defaults = {}) {
+      this.raws = {};
+      this[isClean] = false;
+      this[my] = true;
+      for (let name in defaults) {
+        if (name === "nodes") {
+          this.nodes = [];
+          for (let node2 of defaults[name]) {
+            if (typeof node2.clone === "function") {
+              this.append(node2.clone());
+            } else {
+              this.append(node2);
+            }
+          }
         } else {
-          this.parent.insertBefore(bookmark, node2);
+          this[name] = defaults[name];
         }
       }
-      if (!foundSelf) {
-        this.remove();
-      }
     }
-    return this;
-  }
-  root() {
-    let result2 = this;
-    while (result2.parent && result2.parent.type !== "document") {
-      result2 = result2.parent;
-    }
-    return result2;
-  }
-  toJSON(_, inputs) {
-    let fixed = {};
-    let emitInputs = inputs == null;
-    inputs = inputs || /* @__PURE__ */ new Map();
-    let inputsNextIndex = 0;
-    for (let name in this) {
-      if (!Object.prototype.hasOwnProperty.call(this, name)) {
-        continue;
+    addToError(error) {
+      error.postcssNode = this;
+      if (error.stack && this.source && /\n\s{4}at /.test(error.stack)) {
+        let s2 = this.source;
+        error.stack = error.stack.replace(
+          /\n\s{4}at /,
+          `$&${s2.input.from}:${s2.start.line}:${s2.start.column}$&`
+        );
       }
-      if (name === "parent" || name === "proxyCache") continue;
-      let value = this[name];
-      if (Array.isArray(value)) {
-        fixed[name] = value.map((i2) => {
-          if (typeof i2 === "object" && i2.toJSON) {
-            return i2.toJSON(null, inputs);
+      return error;
+    }
+    after(add) {
+      this.parent.insertAfter(this, add);
+      return this;
+    }
+    assign(overrides = {}) {
+      for (let name in overrides) {
+        this[name] = overrides[name];
+      }
+      return this;
+    }
+    before(add) {
+      this.parent.insertBefore(this, add);
+      return this;
+    }
+    cleanRaws(keepBetween) {
+      delete this.raws.before;
+      delete this.raws.after;
+      if (!keepBetween) delete this.raws.between;
+    }
+    clone(overrides = {}) {
+      let cloned = cloneNode(this);
+      for (let name in overrides) {
+        cloned[name] = overrides[name];
+      }
+      return cloned;
+    }
+    cloneAfter(overrides = {}) {
+      let cloned = this.clone(overrides);
+      this.parent.insertAfter(this, cloned);
+      return cloned;
+    }
+    cloneBefore(overrides = {}) {
+      let cloned = this.clone(overrides);
+      this.parent.insertBefore(this, cloned);
+      return cloned;
+    }
+    error(message, opts = {}) {
+      if (this.source) {
+        let { end, start } = this.rangeBy(opts);
+        return this.source.input.error(
+          message,
+          { column: start.column, line: start.line },
+          { column: end.column, line: end.line },
+          opts
+        );
+      }
+      return new CssSyntaxError(message);
+    }
+    getProxyProcessor() {
+      return {
+        get(node2, prop) {
+          if (prop === "proxyOf") {
+            return node2;
+          } else if (prop === "root") {
+            return () => node2.root().toProxy();
           } else {
-            return i2;
+            return node2[prop];
+          }
+        },
+        set(node2, prop, value) {
+          if (node2[prop] === value) return true;
+          node2[prop] = value;
+          if (prop === "prop" || prop === "value" || prop === "name" || prop === "params" || prop === "important" || /* c8 ignore next */
+          prop === "text") {
+            node2.markDirty();
+          }
+          return true;
+        }
+      };
+    }
+    /* c8 ignore next 3 */
+    markClean() {
+      this[isClean] = true;
+    }
+    markDirty() {
+      if (this[isClean]) {
+        this[isClean] = false;
+        let next = this;
+        while (next = next.parent) {
+          next[isClean] = false;
+        }
+      }
+    }
+    next() {
+      if (!this.parent) return void 0;
+      let index2 = this.parent.index(this);
+      return this.parent.nodes[index2 + 1];
+    }
+    positionBy(opts = {}) {
+      let pos = this.source.start;
+      if (opts.index) {
+        pos = this.positionInside(opts.index);
+      } else if (opts.word) {
+        let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+        let stringRepresentation = inputString.slice(
+          sourceOffset(inputString, this.source.start),
+          sourceOffset(inputString, this.source.end)
+        );
+        let index2 = stringRepresentation.indexOf(opts.word);
+        if (index2 !== -1) pos = this.positionInside(index2);
+      }
+      return pos;
+    }
+    positionInside(index2) {
+      let column = this.source.start.column;
+      let line = this.source.start.line;
+      let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+      let offset = sourceOffset(inputString, this.source.start);
+      let end = offset + index2;
+      for (let i2 = offset; i2 < end; i2++) {
+        if (inputString[i2] === "\n") {
+          column = 1;
+          line += 1;
+        } else {
+          column += 1;
+        }
+      }
+      return { column, line, offset: end };
+    }
+    prev() {
+      if (!this.parent) return void 0;
+      let index2 = this.parent.index(this);
+      return this.parent.nodes[index2 - 1];
+    }
+    rangeBy(opts = {}) {
+      let inputString = "document" in this.source.input ? this.source.input.document : this.source.input.css;
+      let start = {
+        column: this.source.start.column,
+        line: this.source.start.line,
+        offset: sourceOffset(inputString, this.source.start)
+      };
+      let end = this.source.end ? {
+        column: this.source.end.column + 1,
+        line: this.source.end.line,
+        offset: typeof this.source.end.offset === "number" ? (
+          // `source.end.offset` is exclusive, so we don't need to add 1
+          this.source.end.offset
+        ) : (
+          // Since line/column in this.source.end is inclusive,
+          // the `sourceOffset(... , this.source.end)` returns an inclusive offset.
+          // So, we add 1 to convert it to exclusive.
+          sourceOffset(inputString, this.source.end) + 1
+        )
+      } : {
+        column: start.column + 1,
+        line: start.line,
+        offset: start.offset + 1
+      };
+      if (opts.word) {
+        let stringRepresentation = inputString.slice(
+          sourceOffset(inputString, this.source.start),
+          sourceOffset(inputString, this.source.end)
+        );
+        let index2 = stringRepresentation.indexOf(opts.word);
+        if (index2 !== -1) {
+          start = this.positionInside(index2);
+          end = this.positionInside(index2 + opts.word.length);
+        }
+      } else {
+        if (opts.start) {
+          start = {
+            column: opts.start.column,
+            line: opts.start.line,
+            offset: sourceOffset(inputString, opts.start)
+          };
+        } else if (opts.index) {
+          start = this.positionInside(opts.index);
+        }
+        if (opts.end) {
+          end = {
+            column: opts.end.column,
+            line: opts.end.line,
+            offset: sourceOffset(inputString, opts.end)
+          };
+        } else if (typeof opts.endIndex === "number") {
+          end = this.positionInside(opts.endIndex);
+        } else if (opts.index) {
+          end = this.positionInside(opts.index + 1);
+        }
+      }
+      if (end.line < start.line || end.line === start.line && end.column <= start.column) {
+        end = {
+          column: start.column + 1,
+          line: start.line,
+          offset: start.offset + 1
+        };
+      }
+      return { end, start };
+    }
+    raw(prop, defaultType) {
+      let str = new Stringifier();
+      return str.raw(this, prop, defaultType);
+    }
+    remove() {
+      if (this.parent) {
+        this.parent.removeChild(this);
+      }
+      this.parent = void 0;
+      return this;
+    }
+    replaceWith(...nodes) {
+      if (this.parent) {
+        let bookmark = this;
+        let foundSelf = false;
+        for (let node2 of nodes) {
+          if (node2 === this) {
+            foundSelf = true;
+          } else if (foundSelf) {
+            this.parent.insertAfter(bookmark, node2);
+            bookmark = node2;
+          } else {
+            this.parent.insertBefore(bookmark, node2);
+          }
+        }
+        if (!foundSelf) {
+          this.remove();
+        }
+      }
+      return this;
+    }
+    root() {
+      let result2 = this;
+      while (result2.parent && result2.parent.type !== "document") {
+        result2 = result2.parent;
+      }
+      return result2;
+    }
+    toJSON(_, inputs) {
+      let fixed = {};
+      let emitInputs = inputs == null;
+      inputs = inputs || /* @__PURE__ */ new Map();
+      let inputsNextIndex = 0;
+      for (let name in this) {
+        if (!Object.prototype.hasOwnProperty.call(this, name)) {
+          continue;
+        }
+        if (name === "parent" || name === "proxyCache") continue;
+        let value = this[name];
+        if (Array.isArray(value)) {
+          fixed[name] = value.map((i2) => {
+            if (typeof i2 === "object" && i2.toJSON) {
+              return i2.toJSON(null, inputs);
+            } else {
+              return i2;
+            }
+          });
+        } else if (typeof value === "object" && value.toJSON) {
+          fixed[name] = value.toJSON(null, inputs);
+        } else if (name === "source") {
+          if (value == null) continue;
+          let inputId = inputs.get(value.input);
+          if (inputId == null) {
+            inputId = inputsNextIndex;
+            inputs.set(value.input, inputsNextIndex);
+            inputsNextIndex++;
+          }
+          fixed[name] = {
+            end: value.end,
+            inputId,
+            start: value.start
+          };
+        } else {
+          fixed[name] = value;
+        }
+      }
+      if (emitInputs) {
+        fixed.inputs = [...inputs.keys()].map((input2) => input2.toJSON());
+      }
+      return fixed;
+    }
+    toProxy() {
+      if (!this.proxyCache) {
+        this.proxyCache = new Proxy(this, this.getProxyProcessor());
+      }
+      return this.proxyCache;
+    }
+    toString(stringifier2 = stringify) {
+      if (stringifier2.stringify) stringifier2 = stringifier2.stringify;
+      let result2 = "";
+      stringifier2(this, (i2) => {
+        result2 += i2;
+      });
+      return result2;
+    }
+    warn(result2, text, opts = {}) {
+      let data = { node: this };
+      for (let i2 in opts) data[i2] = opts[i2];
+      return result2.warn(text, data);
+    }
+  }
+  node = Node2;
+  Node2.default = Node2;
+  return node;
+}
+var comment;
+var hasRequiredComment;
+function requireComment() {
+  if (hasRequiredComment) return comment;
+  hasRequiredComment = 1;
+  let Node2 = requireNode();
+  class Comment extends Node2 {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "comment";
+    }
+  }
+  comment = Comment;
+  Comment.default = Comment;
+  return comment;
+}
+var declaration;
+var hasRequiredDeclaration;
+function requireDeclaration() {
+  if (hasRequiredDeclaration) return declaration;
+  hasRequiredDeclaration = 1;
+  let Node2 = requireNode();
+  class Declaration extends Node2 {
+    get variable() {
+      return this.prop.startsWith("--") || this.prop[0] === "$";
+    }
+    constructor(defaults) {
+      if (defaults && typeof defaults.value !== "undefined" && typeof defaults.value !== "string") {
+        defaults = __spreadProps(__spreadValues({}, defaults), { value: String(defaults.value) });
+      }
+      super(defaults);
+      this.type = "decl";
+    }
+  }
+  declaration = Declaration;
+  Declaration.default = Declaration;
+  return declaration;
+}
+var container;
+var hasRequiredContainer;
+function requireContainer() {
+  if (hasRequiredContainer) return container;
+  hasRequiredContainer = 1;
+  let Comment = requireComment();
+  let Declaration = requireDeclaration();
+  let Node2 = requireNode();
+  let { isClean, my } = requireSymbols();
+  let AtRule, parse, Root, Rule;
+  function cleanSource(nodes) {
+    return nodes.map((i2) => {
+      if (i2.nodes) i2.nodes = cleanSource(i2.nodes);
+      delete i2.source;
+      return i2;
+    });
+  }
+  function markTreeDirty(node2) {
+    node2[isClean] = false;
+    if (node2.proxyOf.nodes) {
+      for (let i2 of node2.proxyOf.nodes) {
+        markTreeDirty(i2);
+      }
+    }
+  }
+  class Container extends Node2 {
+    get first() {
+      if (!this.proxyOf.nodes) return void 0;
+      return this.proxyOf.nodes[0];
+    }
+    get last() {
+      if (!this.proxyOf.nodes) return void 0;
+      return this.proxyOf.nodes[this.proxyOf.nodes.length - 1];
+    }
+    append(...children) {
+      for (let child of children) {
+        let nodes = this.normalize(child, this.last);
+        for (let node2 of nodes) this.proxyOf.nodes.push(node2);
+      }
+      this.markDirty();
+      return this;
+    }
+    cleanRaws(keepBetween) {
+      super.cleanRaws(keepBetween);
+      if (this.nodes) {
+        for (let node2 of this.nodes) node2.cleanRaws(keepBetween);
+      }
+    }
+    each(callback) {
+      if (!this.proxyOf.nodes) return void 0;
+      let iterator = this.getIterator();
+      let index2, result2;
+      while (this.indexes[iterator] < this.proxyOf.nodes.length) {
+        index2 = this.indexes[iterator];
+        result2 = callback(this.proxyOf.nodes[index2], index2);
+        if (result2 === false) break;
+        this.indexes[iterator] += 1;
+      }
+      delete this.indexes[iterator];
+      return result2;
+    }
+    every(condition) {
+      return this.nodes.every(condition);
+    }
+    getIterator() {
+      if (!this.lastEach) this.lastEach = 0;
+      if (!this.indexes) this.indexes = {};
+      this.lastEach += 1;
+      let iterator = this.lastEach;
+      this.indexes[iterator] = 0;
+      return iterator;
+    }
+    getProxyProcessor() {
+      return {
+        get(node2, prop) {
+          if (prop === "proxyOf") {
+            return node2;
+          } else if (!node2[prop]) {
+            return node2[prop];
+          } else if (prop === "each" || typeof prop === "string" && prop.startsWith("walk")) {
+            return (...args) => {
+              return node2[prop](
+                ...args.map((i2) => {
+                  if (typeof i2 === "function") {
+                    return (child, index2) => i2(child.toProxy(), index2);
+                  } else {
+                    return i2;
+                  }
+                })
+              );
+            };
+          } else if (prop === "every" || prop === "some") {
+            return (cb) => {
+              return node2[prop](
+                (child, ...other) => cb(child.toProxy(), ...other)
+              );
+            };
+          } else if (prop === "root") {
+            return () => node2.root().toProxy();
+          } else if (prop === "nodes") {
+            return node2.nodes.map((i2) => i2.toProxy());
+          } else if (prop === "first" || prop === "last") {
+            return node2[prop].toProxy();
+          } else {
+            return node2[prop];
+          }
+        },
+        set(node2, prop, value) {
+          if (node2[prop] === value) return true;
+          node2[prop] = value;
+          if (prop === "name" || prop === "params" || prop === "selector") {
+            node2.markDirty();
+          }
+          return true;
+        }
+      };
+    }
+    index(child) {
+      if (typeof child === "number") return child;
+      if (child.proxyOf) child = child.proxyOf;
+      return this.proxyOf.nodes.indexOf(child);
+    }
+    insertAfter(exist, add) {
+      let existIndex = this.index(exist);
+      let nodes = this.normalize(add, this.proxyOf.nodes[existIndex]).reverse();
+      existIndex = this.index(exist);
+      for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex + 1, 0, node2);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (existIndex < index2) {
+          this.indexes[id] = index2 + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    insertBefore(exist, add) {
+      let existIndex = this.index(exist);
+      let type = existIndex === 0 ? "prepend" : false;
+      let nodes = this.normalize(
+        add,
+        this.proxyOf.nodes[existIndex],
+        type
+      ).reverse();
+      existIndex = this.index(exist);
+      for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex, 0, node2);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (existIndex <= index2) {
+          this.indexes[id] = index2 + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    normalize(nodes, sample) {
+      if (typeof nodes === "string") {
+        nodes = cleanSource(parse(nodes).nodes);
+      } else if (typeof nodes === "undefined") {
+        nodes = [];
+      } else if (Array.isArray(nodes)) {
+        nodes = nodes.slice(0);
+        for (let i2 of nodes) {
+          if (i2.parent) i2.parent.removeChild(i2, "ignore");
+        }
+      } else if (nodes.type === "root" && this.type !== "document") {
+        nodes = nodes.nodes.slice(0);
+        for (let i2 of nodes) {
+          if (i2.parent) i2.parent.removeChild(i2, "ignore");
+        }
+      } else if (nodes.type) {
+        nodes = [nodes];
+      } else if (nodes.prop) {
+        if (typeof nodes.value === "undefined") {
+          throw new Error("Value field is missed in node creation");
+        } else if (typeof nodes.value !== "string") {
+          nodes.value = String(nodes.value);
+        }
+        nodes = [new Declaration(nodes)];
+      } else if (nodes.selector || nodes.selectors) {
+        nodes = [new Rule(nodes)];
+      } else if (nodes.name) {
+        nodes = [new AtRule(nodes)];
+      } else if (nodes.text) {
+        nodes = [new Comment(nodes)];
+      } else {
+        throw new Error("Unknown node type in node creation");
+      }
+      let processed = nodes.map((i2) => {
+        if (!i2[my]) Container.rebuild(i2);
+        i2 = i2.proxyOf;
+        if (i2.parent) i2.parent.removeChild(i2);
+        if (i2[isClean]) markTreeDirty(i2);
+        if (!i2.raws) i2.raws = {};
+        if (typeof i2.raws.before === "undefined") {
+          if (sample && typeof sample.raws.before !== "undefined") {
+            i2.raws.before = sample.raws.before.replace(/\S/g, "");
+          }
+        }
+        i2.parent = this.proxyOf;
+        return i2;
+      });
+      return processed;
+    }
+    prepend(...children) {
+      children = children.reverse();
+      for (let child of children) {
+        let nodes = this.normalize(child, this.first, "prepend").reverse();
+        for (let node2 of nodes) this.proxyOf.nodes.unshift(node2);
+        for (let id in this.indexes) {
+          this.indexes[id] = this.indexes[id] + nodes.length;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    push(child) {
+      child.parent = this;
+      this.proxyOf.nodes.push(child);
+      return this;
+    }
+    removeAll() {
+      for (let node2 of this.proxyOf.nodes) node2.parent = void 0;
+      this.proxyOf.nodes = [];
+      this.markDirty();
+      return this;
+    }
+    removeChild(child) {
+      child = this.index(child);
+      this.proxyOf.nodes[child].parent = void 0;
+      this.proxyOf.nodes.splice(child, 1);
+      let index2;
+      for (let id in this.indexes) {
+        index2 = this.indexes[id];
+        if (index2 >= child) {
+          this.indexes[id] = index2 - 1;
+        }
+      }
+      this.markDirty();
+      return this;
+    }
+    replaceValues(pattern, opts, callback) {
+      if (!callback) {
+        callback = opts;
+        opts = {};
+      }
+      this.walkDecls((decl) => {
+        if (opts.props && !opts.props.includes(decl.prop)) return;
+        if (opts.fast && !decl.value.includes(opts.fast)) return;
+        decl.value = decl.value.replace(pattern, callback);
+      });
+      this.markDirty();
+      return this;
+    }
+    some(condition) {
+      return this.nodes.some(condition);
+    }
+    walk(callback) {
+      return this.each((child, i2) => {
+        let result2;
+        try {
+          result2 = callback(child, i2);
+        } catch (e2) {
+          throw child.addToError(e2);
+        }
+        if (result2 !== false && child.walk) {
+          result2 = child.walk(callback);
+        }
+        return result2;
+      });
+    }
+    walkAtRules(name, callback) {
+      if (!callback) {
+        callback = name;
+        return this.walk((child, i2) => {
+          if (child.type === "atrule") {
+            return callback(child, i2);
           }
         });
-      } else if (typeof value === "object" && value.toJSON) {
-        fixed[name] = value.toJSON(null, inputs);
-      } else if (name === "source") {
-        let inputId = inputs.get(value.input);
-        if (inputId == null) {
-          inputId = inputsNextIndex;
-          inputs.set(value.input, inputsNextIndex);
-          inputsNextIndex++;
+      }
+      if (name instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "atrule" && name.test(child.name)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "atrule" && child.name === name) {
+          return callback(child, i2);
         }
-        fixed[name] = {
-          end: value.end,
-          inputId,
-          start: value.start
-        };
-      } else {
-        fixed[name] = value;
+      });
+    }
+    walkComments(callback) {
+      return this.walk((child, i2) => {
+        if (child.type === "comment") {
+          return callback(child, i2);
+        }
+      });
+    }
+    walkDecls(prop, callback) {
+      if (!callback) {
+        callback = prop;
+        return this.walk((child, i2) => {
+          if (child.type === "decl") {
+            return callback(child, i2);
+          }
+        });
+      }
+      if (prop instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "decl" && prop.test(child.prop)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "decl" && child.prop === prop) {
+          return callback(child, i2);
+        }
+      });
+    }
+    walkRules(selector, callback) {
+      if (!callback) {
+        callback = selector;
+        return this.walk((child, i2) => {
+          if (child.type === "rule") {
+            return callback(child, i2);
+          }
+        });
+      }
+      if (selector instanceof RegExp) {
+        return this.walk((child, i2) => {
+          if (child.type === "rule" && selector.test(child.selector)) {
+            return callback(child, i2);
+          }
+        });
+      }
+      return this.walk((child, i2) => {
+        if (child.type === "rule" && child.selector === selector) {
+          return callback(child, i2);
+        }
+      });
+    }
+  }
+  Container.registerParse = (dependant) => {
+    parse = dependant;
+  };
+  Container.registerRule = (dependant) => {
+    Rule = dependant;
+  };
+  Container.registerAtRule = (dependant) => {
+    AtRule = dependant;
+  };
+  Container.registerRoot = (dependant) => {
+    Root = dependant;
+  };
+  container = Container;
+  Container.default = Container;
+  Container.rebuild = (node2) => {
+    if (node2.type === "atrule") {
+      Object.setPrototypeOf(node2, AtRule.prototype);
+    } else if (node2.type === "rule") {
+      Object.setPrototypeOf(node2, Rule.prototype);
+    } else if (node2.type === "decl") {
+      Object.setPrototypeOf(node2, Declaration.prototype);
+    } else if (node2.type === "comment") {
+      Object.setPrototypeOf(node2, Comment.prototype);
+    } else if (node2.type === "root") {
+      Object.setPrototypeOf(node2, Root.prototype);
+    }
+    node2[my] = true;
+    if (node2.nodes) {
+      node2.nodes.forEach((child) => {
+        Container.rebuild(child);
+      });
+    }
+  };
+  return container;
+}
+var atRule;
+var hasRequiredAtRule;
+function requireAtRule() {
+  if (hasRequiredAtRule) return atRule;
+  hasRequiredAtRule = 1;
+  let Container = requireContainer();
+  class AtRule extends Container {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "atrule";
+    }
+    append(...children) {
+      if (!this.proxyOf.nodes) this.nodes = [];
+      return super.append(...children);
+    }
+    prepend(...children) {
+      if (!this.proxyOf.nodes) this.nodes = [];
+      return super.prepend(...children);
+    }
+  }
+  atRule = AtRule;
+  AtRule.default = AtRule;
+  Container.registerAtRule(AtRule);
+  return atRule;
+}
+var document$1;
+var hasRequiredDocument;
+function requireDocument() {
+  if (hasRequiredDocument) return document$1;
+  hasRequiredDocument = 1;
+  let Container = requireContainer();
+  let LazyResult, Processor;
+  class Document2 extends Container {
+    constructor(defaults) {
+      super(__spreadValues({ type: "document" }, defaults));
+      if (!this.nodes) {
+        this.nodes = [];
       }
     }
-    if (emitInputs) {
-      fixed.inputs = [...inputs.keys()].map((input2) => input2.toJSON());
+    toResult(opts = {}) {
+      let lazy = new LazyResult(new Processor(), this, opts);
+      return lazy.stringify();
     }
-    return fixed;
   }
-  toProxy() {
-    if (!this.proxyCache) {
-      this.proxyCache = new Proxy(this, this.getProxyProcessor());
-    }
-    return this.proxyCache;
-  }
-  toString(stringifier2 = stringify$3) {
-    if (stringifier2.stringify) stringifier2 = stringifier2.stringify;
-    let result2 = "";
-    stringifier2(this, (i2) => {
-      result2 += i2;
-    });
-    return result2;
-  }
-  warn(result2, text, opts) {
-    let data = { node: this };
-    for (let i2 in opts) data[i2] = opts[i2];
-    return result2.warn(text, data);
-  }
-  get proxyOf() {
-    return this;
-  }
-};
-var node = Node$4;
-Node$4.default = Node$4;
-let Node$3 = node;
-let Declaration$4 = class Declaration2 extends Node$3 {
-  constructor(defaults) {
-    if (defaults && typeof defaults.value !== "undefined" && typeof defaults.value !== "string") {
-      defaults = __spreadProps(__spreadValues({}, defaults), { value: String(defaults.value) });
-    }
-    super(defaults);
-    this.type = "decl";
-  }
-  get variable() {
-    return this.prop.startsWith("--") || this.prop[0] === "$";
-  }
-};
-var declaration = Declaration$4;
-Declaration$4.default = Declaration$4;
-let urlAlphabet = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
-let customAlphabet = (alphabet, defaultSize = 21) => {
-  return (size = defaultSize) => {
+  Document2.registerLazyResult = (dependant) => {
+    LazyResult = dependant;
+  };
+  Document2.registerProcessor = (dependant) => {
+    Processor = dependant;
+  };
+  document$1 = Document2;
+  Document2.default = Document2;
+  return document$1;
+}
+var nonSecure;
+var hasRequiredNonSecure;
+function requireNonSecure() {
+  if (hasRequiredNonSecure) return nonSecure;
+  hasRequiredNonSecure = 1;
+  let urlAlphabet = "useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
+  let customAlphabet = (alphabet, defaultSize = 21) => {
+    return (size = defaultSize) => {
+      let id = "";
+      let i2 = size | 0;
+      while (i2--) {
+        id += alphabet[Math.random() * alphabet.length | 0];
+      }
+      return id;
+    };
+  };
+  let nanoid = (size = 21) => {
     let id = "";
-    let i2 = size;
+    let i2 = size | 0;
     while (i2--) {
-      id += alphabet[Math.random() * alphabet.length | 0];
+      id += urlAlphabet[Math.random() * 64 | 0];
     }
     return id;
   };
-};
-let nanoid$1 = (size = 21) => {
-  let id = "";
-  let i2 = size;
-  while (i2--) {
-    id += urlAlphabet[Math.random() * 64 | 0];
-  }
-  return id;
-};
-var nonSecure = { nanoid: nanoid$1, customAlphabet };
-let { SourceMapConsumer: SourceMapConsumer$2, SourceMapGenerator: SourceMapGenerator$2 } = require$$2;
-let { existsSync, readFileSync } = require$$2;
-let { dirname: dirname$1, join } = require$$2;
-function fromBase64(str) {
-  if (Buffer) {
-    return Buffer.from(str, "base64").toString();
-  } else {
-    return window.atob(str);
-  }
+  nonSecure = { nanoid, customAlphabet };
+  return nonSecure;
 }
-let PreviousMap$2 = class PreviousMap2 {
-  constructor(css, opts) {
-    if (opts.map === false) return;
-    this.loadAnnotation(css);
-    this.inline = this.startWith(this.annotation, "data:");
-    let prev = opts.map ? opts.map.prev : void 0;
-    let text = this.loadMap(opts.from, prev);
-    if (!this.mapFile && opts.from) {
-      this.mapFile = opts.from;
-    }
-    if (this.mapFile) this.root = dirname$1(this.mapFile);
-    if (text) this.text = text;
-  }
-  consumer() {
-    if (!this.consumerCache) {
-      this.consumerCache = new SourceMapConsumer$2(this.text);
-    }
-    return this.consumerCache;
-  }
-  decodeInline(text) {
-    let baseCharsetUri = /^data:application\/json;charset=utf-?8;base64,/;
-    let baseUri = /^data:application\/json;base64,/;
-    let charsetUri = /^data:application\/json;charset=utf-?8,/;
-    let uri = /^data:application\/json,/;
-    if (charsetUri.test(text) || uri.test(text)) {
-      return decodeURIComponent(text.substr(RegExp.lastMatch.length));
-    }
-    if (baseCharsetUri.test(text) || baseUri.test(text)) {
-      return fromBase64(text.substr(RegExp.lastMatch.length));
-    }
-    let encoding = text.match(/data:application\/json;([^,]+),/)[1];
-    throw new Error("Unsupported source map encoding " + encoding);
-  }
-  getAnnotationURL(sourceMapString) {
-    return sourceMapString.replace(/^\/\*\s*# sourceMappingURL=/, "").trim();
-  }
-  isMap(map) {
-    if (typeof map !== "object") return false;
-    return typeof map.mappings === "string" || typeof map._mappings === "string" || Array.isArray(map.sections);
-  }
-  loadAnnotation(css) {
-    let comments = css.match(/\/\*\s*# sourceMappingURL=/gm);
-    if (!comments) return;
-    let start = css.lastIndexOf(comments.pop());
-    let end = css.indexOf("*/", start);
-    if (start > -1 && end > -1) {
-      this.annotation = this.getAnnotationURL(css.substring(start, end));
-    }
-  }
-  loadFile(path) {
-    this.root = dirname$1(path);
-    if (existsSync(path)) {
-      this.mapFile = path;
-      return readFileSync(path, "utf-8").toString().trim();
-    }
-  }
-  loadMap(file, prev) {
-    if (prev === false) return false;
-    if (prev) {
-      if (typeof prev === "string") {
-        return prev;
-      } else if (typeof prev === "function") {
-        let prevPath = prev(file);
-        if (prevPath) {
-          let map = this.loadFile(prevPath);
-          if (!map) {
-            throw new Error(
-              "Unable to load previous source map: " + prevPath.toString()
-            );
-          }
-          return map;
-        }
-      } else if (prev instanceof SourceMapConsumer$2) {
-        return SourceMapGenerator$2.fromSourceMap(prev).toString();
-      } else if (prev instanceof SourceMapGenerator$2) {
-        return prev.toString();
-      } else if (this.isMap(prev)) {
-        return JSON.stringify(prev);
-      } else {
-        throw new Error(
-          "Unsupported previous source map format: " + prev.toString()
-        );
-      }
-    } else if (this.inline) {
-      return this.decodeInline(this.annotation);
-    } else if (this.annotation) {
-      let map = this.annotation;
-      if (file) map = join(dirname$1(file), map);
-      return this.loadFile(map);
-    }
-  }
-  startWith(string, start) {
-    if (!string) return false;
-    return string.substr(0, start.length) === start;
-  }
-  withContent() {
-    return !!(this.consumer().sourcesContent && this.consumer().sourcesContent.length > 0);
-  }
-};
-var previousMap = PreviousMap$2;
-PreviousMap$2.default = PreviousMap$2;
-let { SourceMapConsumer: SourceMapConsumer$1, SourceMapGenerator: SourceMapGenerator$1 } = require$$2;
-let { fileURLToPath, pathToFileURL: pathToFileURL$1 } = require$$2;
-let { isAbsolute, resolve: resolve$1 } = require$$2;
-let { nanoid } = nonSecure;
-let terminalHighlight = require$$2;
-let CssSyntaxError$1 = cssSyntaxError;
-let PreviousMap$1 = previousMap;
-let fromOffsetCache = Symbol("fromOffsetCache");
-let sourceMapAvailable$1 = Boolean(SourceMapConsumer$1 && SourceMapGenerator$1);
-let pathAvailable$1 = Boolean(resolve$1 && isAbsolute);
-let Input$4 = class Input2 {
-  constructor(css, opts = {}) {
-    if (css === null || typeof css === "undefined" || typeof css === "object" && !css.toString) {
-      throw new Error(`PostCSS received ${css} instead of CSS string`);
-    }
-    this.css = css.toString();
-    if (this.css[0] === "\uFEFF" || this.css[0] === "\uFFFE") {
-      this.hasBOM = true;
-      this.css = this.css.slice(1);
+var previousMap;
+var hasRequiredPreviousMap;
+function requirePreviousMap() {
+  if (hasRequiredPreviousMap) return previousMap;
+  hasRequiredPreviousMap = 1;
+  let { existsSync, readFileSync } = require$$2;
+  let { dirname, join } = require$$2;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2;
+  function fromBase64(str) {
+    if (Buffer) {
+      return Buffer.from(str, "base64").toString();
     } else {
-      this.hasBOM = false;
+      return window.atob(str);
     }
-    if (opts.from) {
-      if (!pathAvailable$1 || /^\w+:\/\//.test(opts.from) || isAbsolute(opts.from)) {
-        this.file = opts.from;
-      } else {
-        this.file = resolve$1(opts.from);
-      }
-    }
-    if (pathAvailable$1 && sourceMapAvailable$1) {
-      let map = new PreviousMap$1(this.css, opts);
-      if (map.text) {
-        this.map = map;
-        let file = map.consumer().file;
-        if (!this.file && file) this.file = this.mapResolve(file);
-      }
-    }
-    if (!this.file) {
-      this.id = "<input css " + nanoid(6) + ">";
-    }
-    if (this.map) this.map.file = this.from;
   }
-  error(message, line, column, opts = {}) {
-    let result2, endLine, endColumn;
-    if (line && typeof line === "object") {
-      let start = line;
-      let end = column;
-      if (typeof start.offset === "number") {
-        let pos = this.fromOffset(start.offset);
+  class PreviousMap {
+    constructor(css, opts) {
+      if (opts.map === false) return;
+      this.loadAnnotation(css);
+      this.inline = this.startWith(this.annotation, "data:");
+      let prev = opts.map ? opts.map.prev : void 0;
+      let text = this.loadMap(opts.from, prev);
+      if (!this.mapFile && opts.from) {
+        this.mapFile = opts.from;
+      }
+      if (this.mapFile) this.root = dirname(this.mapFile);
+      if (text) this.text = text;
+    }
+    consumer() {
+      if (!this.consumerCache) {
+        this.consumerCache = new SourceMapConsumer(this.text);
+      }
+      return this.consumerCache;
+    }
+    decodeInline(text) {
+      let baseCharsetUri = /^data:application\/json;charset=utf-?8;base64,/;
+      let baseUri = /^data:application\/json;base64,/;
+      let charsetUri = /^data:application\/json;charset=utf-?8,/;
+      let uri = /^data:application\/json,/;
+      let uriMatch = text.match(charsetUri) || text.match(uri);
+      if (uriMatch) {
+        return decodeURIComponent(text.substr(uriMatch[0].length));
+      }
+      let baseUriMatch = text.match(baseCharsetUri) || text.match(baseUri);
+      if (baseUriMatch) {
+        return fromBase64(text.substr(baseUriMatch[0].length));
+      }
+      let encoding = text.match(/data:application\/json;([^,]+),/)[1];
+      throw new Error("Unsupported source map encoding " + encoding);
+    }
+    getAnnotationURL(sourceMapString) {
+      return sourceMapString.replace(/^\/\*\s*# sourceMappingURL=/, "").trim();
+    }
+    isMap(map) {
+      if (typeof map !== "object") return false;
+      return typeof map.mappings === "string" || typeof map._mappings === "string" || Array.isArray(map.sections);
+    }
+    loadAnnotation(css) {
+      let comments = css.match(/\/\*\s*# sourceMappingURL=/g);
+      if (!comments) return;
+      let start = css.lastIndexOf(comments.pop());
+      let end = css.indexOf("*/", start);
+      if (start > -1 && end > -1) {
+        this.annotation = this.getAnnotationURL(css.substring(start, end));
+      }
+    }
+    loadFile(path) {
+      this.root = dirname(path);
+      if (existsSync(path)) {
+        this.mapFile = path;
+        return readFileSync(path, "utf-8").toString().trim();
+      }
+    }
+    loadMap(file, prev) {
+      if (prev === false) return false;
+      if (prev) {
+        if (typeof prev === "string") {
+          return prev;
+        } else if (typeof prev === "function") {
+          let prevPath = prev(file);
+          if (prevPath) {
+            let map = this.loadFile(prevPath);
+            if (!map) {
+              throw new Error(
+                "Unable to load previous source map: " + prevPath.toString()
+              );
+            }
+            return map;
+          }
+        } else if (prev instanceof SourceMapConsumer) {
+          return SourceMapGenerator.fromSourceMap(prev).toString();
+        } else if (prev instanceof SourceMapGenerator) {
+          return prev.toString();
+        } else if (this.isMap(prev)) {
+          return JSON.stringify(prev);
+        } else {
+          throw new Error(
+            "Unsupported previous source map format: " + prev.toString()
+          );
+        }
+      } else if (this.inline) {
+        return this.decodeInline(this.annotation);
+      } else if (this.annotation) {
+        let map = this.annotation;
+        if (file) map = join(dirname(file), map);
+        return this.loadFile(map);
+      }
+    }
+    startWith(string, start) {
+      if (!string) return false;
+      return string.substr(0, start.length) === start;
+    }
+    withContent() {
+      return !!(this.consumer().sourcesContent && this.consumer().sourcesContent.length > 0);
+    }
+  }
+  previousMap = PreviousMap;
+  PreviousMap.default = PreviousMap;
+  return previousMap;
+}
+var input;
+var hasRequiredInput;
+function requireInput() {
+  if (hasRequiredInput) return input;
+  hasRequiredInput = 1;
+  let { nanoid } = /* @__PURE__ */ requireNonSecure();
+  let { isAbsolute, resolve } = require$$2;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2;
+  let { fileURLToPath, pathToFileURL } = require$$2;
+  let CssSyntaxError = requireCssSyntaxError();
+  let PreviousMap = requirePreviousMap();
+  let terminalHighlight = require$$2;
+  let lineToIndexCache = Symbol("lineToIndexCache");
+  let sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
+  let pathAvailable = Boolean(resolve && isAbsolute);
+  function getLineToIndex(input2) {
+    if (input2[lineToIndexCache]) return input2[lineToIndexCache];
+    let lines = input2.css.split("\n");
+    let lineToIndex = new Array(lines.length);
+    let prevIndex = 0;
+    for (let i2 = 0, l2 = lines.length; i2 < l2; i2++) {
+      lineToIndex[i2] = prevIndex;
+      prevIndex += lines[i2].length + 1;
+    }
+    input2[lineToIndexCache] = lineToIndex;
+    return lineToIndex;
+  }
+  class Input {
+    get from() {
+      return this.file || this.id;
+    }
+    constructor(css, opts = {}) {
+      if (css === null || typeof css === "undefined" || typeof css === "object" && !css.toString) {
+        throw new Error(`PostCSS received ${css} instead of CSS string`);
+      }
+      this.css = css.toString();
+      if (this.css[0] === "\uFEFF" || this.css[0] === "\uFFFE") {
+        this.hasBOM = true;
+        this.css = this.css.slice(1);
+      } else {
+        this.hasBOM = false;
+      }
+      this.document = this.css;
+      if (opts.document) this.document = opts.document.toString();
+      if (opts.from) {
+        if (!pathAvailable || /^\w+:\/\//.test(opts.from) || isAbsolute(opts.from)) {
+          this.file = opts.from;
+        } else {
+          this.file = resolve(opts.from);
+        }
+      }
+      if (pathAvailable && sourceMapAvailable) {
+        let map = new PreviousMap(this.css, opts);
+        if (map.text) {
+          this.map = map;
+          let file = map.consumer().file;
+          if (!this.file && file) this.file = this.mapResolve(file);
+        }
+      }
+      if (!this.file) {
+        this.id = "<input css " + nanoid(6) + ">";
+      }
+      if (this.map) this.map.file = this.from;
+    }
+    error(message, line, column, opts = {}) {
+      let endColumn, endLine, endOffset, offset, result2;
+      if (line && typeof line === "object") {
+        let start = line;
+        let end = column;
+        if (typeof start.offset === "number") {
+          offset = start.offset;
+          let pos = this.fromOffset(offset);
+          line = pos.line;
+          column = pos.col;
+        } else {
+          line = start.line;
+          column = start.column;
+          offset = this.fromLineAndColumn(line, column);
+        }
+        if (typeof end.offset === "number") {
+          endOffset = end.offset;
+          let pos = this.fromOffset(endOffset);
+          endLine = pos.line;
+          endColumn = pos.col;
+        } else {
+          endLine = end.line;
+          endColumn = end.column;
+          endOffset = this.fromLineAndColumn(end.line, end.column);
+        }
+      } else if (!column) {
+        offset = line;
+        let pos = this.fromOffset(offset);
         line = pos.line;
         column = pos.col;
       } else {
-        line = start.line;
-        column = start.column;
+        offset = this.fromLineAndColumn(line, column);
       }
-      if (typeof end.offset === "number") {
-        let pos = this.fromOffset(end.offset);
-        endLine = pos.line;
-        endColumn = pos.col;
+      let origin = this.origin(line, column, endLine, endColumn);
+      if (origin) {
+        result2 = new CssSyntaxError(
+          message,
+          origin.endLine === void 0 ? origin.line : { column: origin.column, line: origin.line },
+          origin.endLine === void 0 ? origin.column : { column: origin.endColumn, line: origin.endLine },
+          origin.source,
+          origin.file,
+          opts.plugin
+        );
       } else {
-        endLine = end.line;
-        endColumn = end.column;
+        result2 = new CssSyntaxError(
+          message,
+          endLine === void 0 ? line : { column, line },
+          endLine === void 0 ? column : { column: endColumn, line: endLine },
+          this.css,
+          this.file,
+          opts.plugin
+        );
       }
-    } else if (!column) {
-      let pos = this.fromOffset(line);
-      line = pos.line;
-      column = pos.col;
-    }
-    let origin = this.origin(line, column, endLine, endColumn);
-    if (origin) {
-      result2 = new CssSyntaxError$1(
-        message,
-        origin.endLine === void 0 ? origin.line : { column: origin.column, line: origin.line },
-        origin.endLine === void 0 ? origin.column : { column: origin.endColumn, line: origin.endLine },
-        origin.source,
-        origin.file,
-        opts.plugin
-      );
-    } else {
-      result2 = new CssSyntaxError$1(
-        message,
-        endLine === void 0 ? line : { column, line },
-        endLine === void 0 ? column : { column: endColumn, line: endLine },
-        this.css,
-        this.file,
-        opts.plugin
-      );
-    }
-    result2.input = { column, endColumn, endLine, line, source: this.css };
-    if (this.file) {
-      if (pathToFileURL$1) {
-        result2.input.url = pathToFileURL$1(this.file).toString();
+      result2.input = { column, endColumn, endLine, endOffset, line, offset, source: this.css };
+      if (this.file) {
+        if (pathToFileURL) {
+          result2.input.url = pathToFileURL(this.file).toString();
+        }
+        result2.input.file = this.file;
       }
-      result2.input.file = this.file;
+      return result2;
     }
-    return result2;
-  }
-  fromOffset(offset) {
-    let lastLine, lineToIndex;
-    if (!this[fromOffsetCache]) {
-      let lines = this.css.split("\n");
-      lineToIndex = new Array(lines.length);
-      let prevIndex = 0;
-      for (let i2 = 0, l2 = lines.length; i2 < l2; i2++) {
-        lineToIndex[i2] = prevIndex;
-        prevIndex += lines[i2].length + 1;
+    fromLineAndColumn(line, column) {
+      let lineToIndex = getLineToIndex(this);
+      let index2 = lineToIndex[line - 1];
+      return index2 + column - 1;
+    }
+    fromOffset(offset) {
+      let lineToIndex = getLineToIndex(this);
+      let lastLine = lineToIndex[lineToIndex.length - 1];
+      let min = 0;
+      if (offset >= lastLine) {
+        min = lineToIndex.length - 1;
+      } else {
+        let max = lineToIndex.length - 2;
+        let mid;
+        while (min < max) {
+          mid = min + (max - min >> 1);
+          if (offset < lineToIndex[mid]) {
+            max = mid - 1;
+          } else if (offset >= lineToIndex[mid + 1]) {
+            min = mid + 1;
+          } else {
+            min = mid;
+            break;
+          }
+        }
       }
-      this[fromOffsetCache] = lineToIndex;
-    } else {
-      lineToIndex = this[fromOffsetCache];
+      return {
+        col: offset - lineToIndex[min] + 1,
+        line: min + 1
+      };
     }
-    lastLine = lineToIndex[lineToIndex.length - 1];
-    let min = 0;
-    if (offset >= lastLine) {
-      min = lineToIndex.length - 1;
-    } else {
-      let max = lineToIndex.length - 2;
-      let mid;
-      while (min < max) {
-        mid = min + (max - min >> 1);
-        if (offset < lineToIndex[mid]) {
-          max = mid - 1;
-        } else if (offset >= lineToIndex[mid + 1]) {
-          min = mid + 1;
+    mapResolve(file) {
+      if (/^\w+:\/\//.test(file)) {
+        return file;
+      }
+      return resolve(this.map.consumer().sourceRoot || this.map.root || ".", file);
+    }
+    origin(line, column, endLine, endColumn) {
+      if (!this.map) return false;
+      let consumer = this.map.consumer();
+      let from = consumer.originalPositionFor({ column, line });
+      if (!from.source) return false;
+      let to;
+      if (typeof endLine === "number") {
+        to = consumer.originalPositionFor({ column: endColumn, line: endLine });
+      }
+      let fromUrl;
+      if (isAbsolute(from.source)) {
+        fromUrl = pathToFileURL(from.source);
+      } else {
+        fromUrl = new URL(
+          from.source,
+          this.map.consumer().sourceRoot || pathToFileURL(this.map.mapFile)
+        );
+      }
+      let result2 = {
+        column: from.column,
+        endColumn: to && to.column,
+        endLine: to && to.line,
+        line: from.line,
+        url: fromUrl.toString()
+      };
+      if (fromUrl.protocol === "file:") {
+        if (fileURLToPath) {
+          result2.file = fileURLToPath(fromUrl);
         } else {
-          min = mid;
-          break;
+          throw new Error(`file: protocol is not available in this PostCSS build`);
         }
       }
+      let source = consumer.sourceContentFor(from.source);
+      if (source) result2.source = source;
+      return result2;
     }
-    return {
-      col: offset - lineToIndex[min] + 1,
-      line: min + 1
-    };
-  }
-  mapResolve(file) {
-    if (/^\w+:\/\//.test(file)) {
-      return file;
-    }
-    return resolve$1(this.map.consumer().sourceRoot || this.map.root || ".", file);
-  }
-  origin(line, column, endLine, endColumn) {
-    if (!this.map) return false;
-    let consumer = this.map.consumer();
-    let from = consumer.originalPositionFor({ column, line });
-    if (!from.source) return false;
-    let to;
-    if (typeof endLine === "number") {
-      to = consumer.originalPositionFor({ column: endColumn, line: endLine });
-    }
-    let fromUrl;
-    if (isAbsolute(from.source)) {
-      fromUrl = pathToFileURL$1(from.source);
-    } else {
-      fromUrl = new URL(
-        from.source,
-        this.map.consumer().sourceRoot || pathToFileURL$1(this.map.mapFile)
-      );
-    }
-    let result2 = {
-      column: from.column,
-      endColumn: to && to.column,
-      endLine: to && to.line,
-      line: from.line,
-      url: fromUrl.toString()
-    };
-    if (fromUrl.protocol === "file:") {
-      if (fileURLToPath) {
-        result2.file = fileURLToPath(fromUrl);
-      } else {
-        throw new Error(`file: protocol is not available in this PostCSS build`);
+    toJSON() {
+      let json = {};
+      for (let name of ["hasBOM", "css", "file", "id"]) {
+        if (this[name] != null) {
+          json[name] = this[name];
+        }
       }
-    }
-    let source = consumer.sourceContentFor(from.source);
-    if (source) result2.source = source;
-    return result2;
-  }
-  toJSON() {
-    let json = {};
-    for (let name of ["hasBOM", "css", "file", "id"]) {
-      if (this[name] != null) {
-        json[name] = this[name];
+      if (this.map) {
+        json.map = __spreadValues({}, this.map);
+        if (json.map.consumerCache) {
+          json.map.consumerCache = void 0;
+        }
       }
+      return json;
     }
-    if (this.map) {
-      json.map = __spreadValues({}, this.map);
-      if (json.map.consumerCache) {
-        json.map.consumerCache = void 0;
-      }
-    }
-    return json;
   }
-  get from() {
-    return this.file || this.id;
+  input = Input;
+  Input.default = Input;
+  if (terminalHighlight && terminalHighlight.registerInput) {
+    terminalHighlight.registerInput(Input);
   }
-};
-var input = Input$4;
-Input$4.default = Input$4;
-if (terminalHighlight && terminalHighlight.registerInput) {
-  terminalHighlight.registerInput(Input$4);
+  return input;
 }
-let { SourceMapConsumer, SourceMapGenerator } = require$$2;
-let { dirname, relative, resolve, sep } = require$$2;
-let { pathToFileURL } = require$$2;
-let Input$3 = input;
-let sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
-let pathAvailable = Boolean(dirname && resolve && relative && sep);
-let MapGenerator$2 = class MapGenerator2 {
-  constructor(stringify2, root2, opts, cssString) {
-    this.stringify = stringify2;
-    this.mapOpts = opts.map || {};
-    this.root = root2;
-    this.opts = opts;
-    this.css = cssString;
-    this.originalCSS = cssString;
-    this.usesFileUrls = !this.mapOpts.from && this.mapOpts.absolute;
-    this.memoizedFileURLs = /* @__PURE__ */ new Map();
-    this.memoizedPaths = /* @__PURE__ */ new Map();
-    this.memoizedURLs = /* @__PURE__ */ new Map();
-  }
-  addAnnotation() {
-    let content;
-    if (this.isInline()) {
-      content = "data:application/json;base64," + this.toBase64(this.map.toString());
-    } else if (typeof this.mapOpts.annotation === "string") {
-      content = this.mapOpts.annotation;
-    } else if (typeof this.mapOpts.annotation === "function") {
-      content = this.mapOpts.annotation(this.opts.to, this.root);
-    } else {
-      content = this.outputFile() + ".map";
+var root;
+var hasRequiredRoot;
+function requireRoot() {
+  if (hasRequiredRoot) return root;
+  hasRequiredRoot = 1;
+  let Container = requireContainer();
+  let LazyResult, Processor;
+  class Root extends Container {
+    constructor(defaults) {
+      super(defaults);
+      this.type = "root";
+      if (!this.nodes) this.nodes = [];
     }
-    let eol = "\n";
-    if (this.css.includes("\r\n")) eol = "\r\n";
-    this.css += eol + "/*# sourceMappingURL=" + content + " */";
-  }
-  applyPrevMaps() {
-    for (let prev of this.previous()) {
-      let from = this.toUrl(this.path(prev.file));
-      let root2 = prev.root || dirname(prev.file);
-      let map;
-      if (this.mapOpts.sourcesContent === false) {
-        map = new SourceMapConsumer(prev.text);
-        if (map.sourcesContent) {
-          map.sourcesContent = null;
+    normalize(child, sample, type) {
+      let nodes = super.normalize(child);
+      if (sample) {
+        if (type === "prepend") {
+          if (this.nodes.length > 1) {
+            sample.raws.before = this.nodes[1].raws.before;
+          } else {
+            delete sample.raws.before;
+          }
+        } else if (this.first !== sample) {
+          for (let node2 of nodes) {
+            node2.raws.before = sample.raws.before;
+          }
         }
+      }
+      return nodes;
+    }
+    removeChild(child, ignore) {
+      let index2 = this.index(child);
+      if (!ignore && index2 === 0 && this.nodes.length > 1) {
+        this.nodes[1].raws.before = this.nodes[index2].raws.before;
+      }
+      return super.removeChild(child);
+    }
+    toResult(opts = {}) {
+      let lazy = new LazyResult(new Processor(), this, opts);
+      return lazy.stringify();
+    }
+  }
+  Root.registerLazyResult = (dependant) => {
+    LazyResult = dependant;
+  };
+  Root.registerProcessor = (dependant) => {
+    Processor = dependant;
+  };
+  root = Root;
+  Root.default = Root;
+  Container.registerRoot(Root);
+  return root;
+}
+var list_1;
+var hasRequiredList;
+function requireList() {
+  if (hasRequiredList) return list_1;
+  hasRequiredList = 1;
+  let list = {
+    comma(string) {
+      return list.split(string, [","], true);
+    },
+    space(string) {
+      let spaces = [" ", "\n", "	"];
+      return list.split(string, spaces);
+    },
+    split(string, separators, last) {
+      let array = [];
+      let current = "";
+      let split = false;
+      let func = 0;
+      let inQuote = false;
+      let prevQuote = "";
+      let escape = false;
+      for (let letter of string) {
+        if (escape) {
+          escape = false;
+        } else if (letter === "\\") {
+          escape = true;
+        } else if (inQuote) {
+          if (letter === prevQuote) {
+            inQuote = false;
+          }
+        } else if (letter === '"' || letter === "'") {
+          inQuote = true;
+          prevQuote = letter;
+        } else if (letter === "(") {
+          func += 1;
+        } else if (letter === ")") {
+          if (func > 0) func -= 1;
+        } else if (func === 0) {
+          if (separators.includes(letter)) split = true;
+        }
+        if (split) {
+          if (current !== "") array.push(current.trim());
+          current = "";
+          split = false;
+        } else {
+          current += letter;
+        }
+      }
+      if (last || current !== "") array.push(current.trim());
+      return array;
+    }
+  };
+  list_1 = list;
+  list.default = list;
+  return list_1;
+}
+var rule;
+var hasRequiredRule;
+function requireRule() {
+  if (hasRequiredRule) return rule;
+  hasRequiredRule = 1;
+  let Container = requireContainer();
+  let list = requireList();
+  class Rule extends Container {
+    get selectors() {
+      return list.comma(this.selector);
+    }
+    set selectors(values) {
+      let match = this.selector ? this.selector.match(/,\s*/) : null;
+      let sep = match ? match[0] : "," + this.raw("between", "beforeOpen");
+      this.selector = values.join(sep);
+    }
+    constructor(defaults) {
+      super(defaults);
+      this.type = "rule";
+      if (!this.nodes) this.nodes = [];
+    }
+  }
+  rule = Rule;
+  Rule.default = Rule;
+  Container.registerRule(Rule);
+  return rule;
+}
+var fromJSON_1;
+var hasRequiredFromJSON;
+function requireFromJSON() {
+  if (hasRequiredFromJSON) return fromJSON_1;
+  hasRequiredFromJSON = 1;
+  let AtRule = requireAtRule();
+  let Comment = requireComment();
+  let Declaration = requireDeclaration();
+  let Input = requireInput();
+  let PreviousMap = requirePreviousMap();
+  let Root = requireRoot();
+  let Rule = requireRule();
+  function fromJSON(json, inputs) {
+    if (Array.isArray(json)) return json.map((n2) => fromJSON(n2));
+    let _a2 = json, { inputs: ownInputs } = _a2, defaults = __objRest(_a2, ["inputs"]);
+    if (ownInputs) {
+      inputs = [];
+      for (let input2 of ownInputs) {
+        let inputHydrated = __spreadProps(__spreadValues({}, input2), { __proto__: Input.prototype });
+        if (inputHydrated.map) {
+          inputHydrated.map = __spreadProps(__spreadValues({}, inputHydrated.map), {
+            __proto__: PreviousMap.prototype
+          });
+        }
+        inputs.push(inputHydrated);
+      }
+    }
+    if (defaults.nodes) {
+      defaults.nodes = json.nodes.map((n2) => fromJSON(n2, inputs));
+    }
+    if (defaults.source) {
+      let _b = defaults.source, { inputId } = _b, source = __objRest(_b, ["inputId"]);
+      defaults.source = source;
+      if (inputId != null) {
+        defaults.source.input = inputs[inputId];
+      }
+    }
+    if (defaults.type === "root") {
+      return new Root(defaults);
+    } else if (defaults.type === "decl") {
+      return new Declaration(defaults);
+    } else if (defaults.type === "rule") {
+      return new Rule(defaults);
+    } else if (defaults.type === "comment") {
+      return new Comment(defaults);
+    } else if (defaults.type === "atrule") {
+      return new AtRule(defaults);
+    } else {
+      throw new Error("Unknown node type: " + json.type);
+    }
+  }
+  fromJSON_1 = fromJSON;
+  fromJSON.default = fromJSON;
+  return fromJSON_1;
+}
+var mapGenerator;
+var hasRequiredMapGenerator;
+function requireMapGenerator() {
+  if (hasRequiredMapGenerator) return mapGenerator;
+  hasRequiredMapGenerator = 1;
+  let { dirname, relative, resolve, sep } = require$$2;
+  let { SourceMapConsumer, SourceMapGenerator } = require$$2;
+  let { pathToFileURL } = require$$2;
+  let Input = requireInput();
+  let sourceMapAvailable = Boolean(SourceMapConsumer && SourceMapGenerator);
+  let pathAvailable = Boolean(dirname && resolve && relative && sep);
+  class MapGenerator {
+    constructor(stringify, root2, opts, cssString) {
+      this.stringify = stringify;
+      this.mapOpts = opts.map || {};
+      this.root = root2;
+      this.opts = opts;
+      this.css = cssString;
+      this.originalCSS = cssString;
+      this.usesFileUrls = !this.mapOpts.from && this.mapOpts.absolute;
+      this.memoizedFileURLs = /* @__PURE__ */ new Map();
+      this.memoizedPaths = /* @__PURE__ */ new Map();
+      this.memoizedURLs = /* @__PURE__ */ new Map();
+    }
+    addAnnotation() {
+      let content;
+      if (this.isInline()) {
+        content = "data:application/json;base64," + this.toBase64(this.map.toString());
+      } else if (typeof this.mapOpts.annotation === "string") {
+        content = this.mapOpts.annotation;
+      } else if (typeof this.mapOpts.annotation === "function") {
+        content = this.mapOpts.annotation(this.opts.to, this.root);
       } else {
-        map = prev.consumer();
+        content = this.outputFile() + ".map";
       }
-      this.map.applySourceMap(map, from, this.toUrl(this.path(root2)));
+      let eol = "\n";
+      if (this.css.includes("\r\n")) eol = "\r\n";
+      this.css += eol + "/*# sourceMappingURL=" + content + " */";
     }
-  }
-  clearAnnotation() {
-    if (this.mapOpts.annotation === false) return;
-    if (this.root) {
-      let node2;
-      for (let i2 = this.root.nodes.length - 1; i2 >= 0; i2--) {
-        node2 = this.root.nodes[i2];
-        if (node2.type !== "comment") continue;
-        if (node2.text.indexOf("# sourceMappingURL=") === 0) {
-          this.root.removeChild(i2);
+    applyPrevMaps() {
+      for (let prev of this.previous()) {
+        let from = this.toUrl(this.path(prev.file));
+        let root2 = prev.root || dirname(prev.file);
+        let map;
+        if (this.mapOpts.sourcesContent === false) {
+          map = new SourceMapConsumer(prev.text);
+          if (map.sourcesContent) {
+            map.sourcesContent = null;
+          }
+        } else {
+          map = prev.consumer();
         }
+        this.map.applySourceMap(map, from, this.toUrl(this.path(root2)));
       }
-    } else if (this.css) {
-      this.css = this.css.replace(/\n*?\/\*#[\S\s]*?\*\/$/gm, "");
     }
-  }
-  generate() {
-    this.clearAnnotation();
-    if (pathAvailable && sourceMapAvailable && this.isMap()) {
-      return this.generateMap();
-    } else {
-      let result2 = "";
-      this.stringify(this.root, (i2) => {
-        result2 += i2;
-      });
-      return [result2];
+    clearAnnotation() {
+      if (this.mapOpts.annotation === false) return;
+      if (this.root) {
+        let node2;
+        for (let i2 = this.root.nodes.length - 1; i2 >= 0; i2--) {
+          node2 = this.root.nodes[i2];
+          if (node2.type !== "comment") continue;
+          if (node2.text.startsWith("# sourceMappingURL=")) {
+            this.root.removeChild(i2);
+          }
+        }
+      } else if (this.css) {
+        this.css = this.css.replace(/\n*\/\*#[\S\s]*?\*\/$/gm, "");
+      }
     }
-  }
-  generateMap() {
-    if (this.root) {
-      this.generateString();
-    } else if (this.previous().length === 1) {
-      let prev = this.previous()[0].consumer();
-      prev.file = this.outputFile();
-      this.map = SourceMapGenerator.fromSourceMap(prev, {
-        ignoreInvalidMapping: true
-      });
-    } else {
+    generate() {
+      this.clearAnnotation();
+      if (pathAvailable && sourceMapAvailable && this.isMap()) {
+        return this.generateMap();
+      } else {
+        let result2 = "";
+        this.stringify(this.root, (i2) => {
+          result2 += i2;
+        });
+        return [result2];
+      }
+    }
+    generateMap() {
+      if (this.root) {
+        this.generateString();
+      } else if (this.previous().length === 1) {
+        let prev = this.previous()[0].consumer();
+        prev.file = this.outputFile();
+        this.map = SourceMapGenerator.fromSourceMap(prev, {
+          ignoreInvalidMapping: true
+        });
+      } else {
+        this.map = new SourceMapGenerator({
+          file: this.outputFile(),
+          ignoreInvalidMapping: true
+        });
+        this.map.addMapping({
+          generated: { column: 0, line: 1 },
+          original: { column: 0, line: 1 },
+          source: this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>"
+        });
+      }
+      if (this.isSourcesContent()) this.setSourcesContent();
+      if (this.root && this.previous().length > 0) this.applyPrevMaps();
+      if (this.isAnnotation()) this.addAnnotation();
+      if (this.isInline()) {
+        return [this.css];
+      } else {
+        return [this.css, this.map];
+      }
+    }
+    generateString() {
+      this.css = "";
       this.map = new SourceMapGenerator({
         file: this.outputFile(),
         ignoreInvalidMapping: true
       });
-      this.map.addMapping({
-        generated: { column: 0, line: 1 },
-        original: { column: 0, line: 1 },
-        source: this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>"
-      });
-    }
-    if (this.isSourcesContent()) this.setSourcesContent();
-    if (this.root && this.previous().length > 0) this.applyPrevMaps();
-    if (this.isAnnotation()) this.addAnnotation();
-    if (this.isInline()) {
-      return [this.css];
-    } else {
-      return [this.css, this.map];
-    }
-  }
-  generateString() {
-    this.css = "";
-    this.map = new SourceMapGenerator({
-      file: this.outputFile(),
-      ignoreInvalidMapping: true
-    });
-    let line = 1;
-    let column = 1;
-    let noSource = "<no source>";
-    let mapping = {
-      generated: { column: 0, line: 0 },
-      original: { column: 0, line: 0 },
-      source: ""
-    };
-    let lines, last;
-    this.stringify(this.root, (str, node2, type) => {
-      this.css += str;
-      if (node2 && type !== "end") {
-        mapping.generated.line = line;
-        mapping.generated.column = column - 1;
-        if (node2.source && node2.source.start) {
-          mapping.source = this.sourcePath(node2);
-          mapping.original.line = node2.source.start.line;
-          mapping.original.column = node2.source.start.column - 1;
-          this.map.addMapping(mapping);
-        } else {
-          mapping.source = noSource;
-          mapping.original.line = 1;
-          mapping.original.column = 0;
-          this.map.addMapping(mapping);
-        }
-      }
-      lines = str.match(/\n/g);
-      if (lines) {
-        line += lines.length;
-        last = str.lastIndexOf("\n");
-        column = str.length - last;
-      } else {
-        column += str.length;
-      }
-      if (node2 && type !== "start") {
-        let p = node2.parent || { raws: {} };
-        let childless = node2.type === "decl" || node2.type === "atrule" && !node2.nodes;
-        if (!childless || node2 !== p.last || p.raws.semicolon) {
-          if (node2.source && node2.source.end) {
+      let line = 1;
+      let column = 1;
+      let noSource = "<no source>";
+      let mapping = {
+        generated: { column: 0, line: 0 },
+        original: { column: 0, line: 0 },
+        source: ""
+      };
+      let last, lines;
+      this.stringify(this.root, (str, node2, type) => {
+        this.css += str;
+        if (node2 && type !== "end") {
+          mapping.generated.line = line;
+          mapping.generated.column = column - 1;
+          if (node2.source && node2.source.start) {
             mapping.source = this.sourcePath(node2);
-            mapping.original.line = node2.source.end.line;
-            mapping.original.column = node2.source.end.column - 1;
-            mapping.generated.line = line;
-            mapping.generated.column = column - 2;
+            mapping.original.line = node2.source.start.line;
+            mapping.original.column = node2.source.start.column - 1;
             this.map.addMapping(mapping);
           } else {
             mapping.source = noSource;
             mapping.original.line = 1;
             mapping.original.column = 0;
-            mapping.generated.line = line;
-            mapping.generated.column = column - 1;
             this.map.addMapping(mapping);
           }
         }
+        lines = str.match(/\n/g);
+        if (lines) {
+          line += lines.length;
+          last = str.lastIndexOf("\n");
+          column = str.length - last;
+        } else {
+          column += str.length;
+        }
+        if (node2 && type !== "start") {
+          let p2 = node2.parent || { raws: {} };
+          let childless = node2.type === "decl" || node2.type === "atrule" && !node2.nodes;
+          if (!childless || node2 !== p2.last || p2.raws.semicolon) {
+            if (node2.source && node2.source.end) {
+              mapping.source = this.sourcePath(node2);
+              mapping.original.line = node2.source.end.line;
+              mapping.original.column = node2.source.end.column - 1;
+              mapping.generated.line = line;
+              mapping.generated.column = column - 2;
+              this.map.addMapping(mapping);
+            } else {
+              mapping.source = noSource;
+              mapping.original.line = 1;
+              mapping.original.column = 0;
+              mapping.generated.line = line;
+              mapping.generated.column = column - 1;
+              this.map.addMapping(mapping);
+            }
+          }
+        }
+      });
+    }
+    isAnnotation() {
+      if (this.isInline()) {
+        return true;
       }
-    });
-  }
-  isAnnotation() {
-    if (this.isInline()) {
+      if (typeof this.mapOpts.annotation !== "undefined") {
+        return this.mapOpts.annotation;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.annotation);
+      }
       return true;
     }
-    if (typeof this.mapOpts.annotation !== "undefined") {
-      return this.mapOpts.annotation;
+    isInline() {
+      if (typeof this.mapOpts.inline !== "undefined") {
+        return this.mapOpts.inline;
+      }
+      let annotation = this.mapOpts.annotation;
+      if (typeof annotation !== "undefined" && annotation !== true) {
+        return false;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.inline);
+      }
+      return true;
     }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.annotation);
+    isMap() {
+      if (typeof this.opts.map !== "undefined") {
+        return !!this.opts.map;
+      }
+      return this.previous().length > 0;
     }
-    return true;
-  }
-  isInline() {
-    if (typeof this.mapOpts.inline !== "undefined") {
-      return this.mapOpts.inline;
+    isSourcesContent() {
+      if (typeof this.mapOpts.sourcesContent !== "undefined") {
+        return this.mapOpts.sourcesContent;
+      }
+      if (this.previous().length) {
+        return this.previous().some((i2) => i2.withContent());
+      }
+      return true;
     }
-    let annotation = this.mapOpts.annotation;
-    if (typeof annotation !== "undefined" && annotation !== true) {
-      return false;
+    outputFile() {
+      if (this.opts.to) {
+        return this.path(this.opts.to);
+      } else if (this.opts.from) {
+        return this.path(this.opts.from);
+      } else {
+        return "to.css";
+      }
     }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.inline);
+    path(file) {
+      if (this.mapOpts.absolute) return file;
+      if (file.charCodeAt(0) === 60) return file;
+      if (/^\w+:\/\//.test(file)) return file;
+      let cached = this.memoizedPaths.get(file);
+      if (cached) return cached;
+      let from = this.opts.to ? dirname(this.opts.to) : ".";
+      if (typeof this.mapOpts.annotation === "string") {
+        from = dirname(resolve(from, this.mapOpts.annotation));
+      }
+      let path = relative(from, file);
+      this.memoizedPaths.set(file, path);
+      return path;
     }
-    return true;
-  }
-  isMap() {
-    if (typeof this.opts.map !== "undefined") {
-      return !!this.opts.map;
+    previous() {
+      if (!this.previousMaps) {
+        this.previousMaps = [];
+        if (this.root) {
+          this.root.walk((node2) => {
+            if (node2.source && node2.source.input.map) {
+              let map = node2.source.input.map;
+              if (!this.previousMaps.includes(map)) {
+                this.previousMaps.push(map);
+              }
+            }
+          });
+        } else {
+          let input2 = new Input(this.originalCSS, this.opts);
+          if (input2.map) this.previousMaps.push(input2.map);
+        }
+      }
+      return this.previousMaps;
     }
-    return this.previous().length > 0;
-  }
-  isSourcesContent() {
-    if (typeof this.mapOpts.sourcesContent !== "undefined") {
-      return this.mapOpts.sourcesContent;
-    }
-    if (this.previous().length) {
-      return this.previous().some((i2) => i2.withContent());
-    }
-    return true;
-  }
-  outputFile() {
-    if (this.opts.to) {
-      return this.path(this.opts.to);
-    } else if (this.opts.from) {
-      return this.path(this.opts.from);
-    } else {
-      return "to.css";
-    }
-  }
-  path(file) {
-    if (this.mapOpts.absolute) return file;
-    if (file.charCodeAt(0) === 60) return file;
-    if (/^\w+:\/\//.test(file)) return file;
-    let cached = this.memoizedPaths.get(file);
-    if (cached) return cached;
-    let from = this.opts.to ? dirname(this.opts.to) : ".";
-    if (typeof this.mapOpts.annotation === "string") {
-      from = dirname(resolve(from, this.mapOpts.annotation));
-    }
-    let path = relative(from, file);
-    this.memoizedPaths.set(file, path);
-    return path;
-  }
-  previous() {
-    if (!this.previousMaps) {
-      this.previousMaps = [];
+    setSourcesContent() {
+      let already = {};
       if (this.root) {
         this.root.walk((node2) => {
-          if (node2.source && node2.source.input.map) {
-            let map = node2.source.input.map;
-            if (!this.previousMaps.includes(map)) {
-              this.previousMaps.push(map);
+          if (node2.source) {
+            let from = node2.source.input.from;
+            if (from && !already[from]) {
+              already[from] = true;
+              let fromUrl = this.usesFileUrls ? this.toFileUrl(from) : this.toUrl(this.path(from));
+              this.map.setSourceContent(fromUrl, node2.source.input.css);
             }
           }
         });
+      } else if (this.css) {
+        let from = this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>";
+        this.map.setSourceContent(from, this.css);
+      }
+    }
+    sourcePath(node2) {
+      if (this.mapOpts.from) {
+        return this.toUrl(this.mapOpts.from);
+      } else if (this.usesFileUrls) {
+        return this.toFileUrl(node2.source.input.from);
       } else {
-        let input2 = new Input$3(this.originalCSS, this.opts);
-        if (input2.map) this.previousMaps.push(input2.map);
+        return this.toUrl(this.path(node2.source.input.from));
       }
     }
-    return this.previousMaps;
+    toBase64(str) {
+      if (Buffer) {
+        return Buffer.from(str).toString("base64");
+      } else {
+        return window.btoa(unescape(encodeURIComponent(str)));
+      }
+    }
+    toFileUrl(path) {
+      let cached = this.memoizedFileURLs.get(path);
+      if (cached) return cached;
+      if (pathToFileURL) {
+        let fileURL = pathToFileURL(path).toString();
+        this.memoizedFileURLs.set(path, fileURL);
+        return fileURL;
+      } else {
+        throw new Error(
+          "`map.absolute` option is not available in this PostCSS build"
+        );
+      }
+    }
+    toUrl(path) {
+      let cached = this.memoizedURLs.get(path);
+      if (cached) return cached;
+      if (sep === "\\") {
+        path = path.replace(/\\/g, "/");
+      }
+      let url = encodeURI(path).replace(/[#?]/g, encodeURIComponent);
+      this.memoizedURLs.set(path, url);
+      return url;
+    }
   }
-  setSourcesContent() {
-    let already = {};
-    if (this.root) {
-      this.root.walk((node2) => {
-        if (node2.source) {
-          let from = node2.source.input.from;
-          if (from && !already[from]) {
-            already[from] = true;
-            let fromUrl = this.usesFileUrls ? this.toFileUrl(from) : this.toUrl(this.path(from));
-            this.map.setSourceContent(fromUrl, node2.source.input.css);
-          }
+  mapGenerator = MapGenerator;
+  return mapGenerator;
+}
+var tokenize;
+var hasRequiredTokenize;
+function requireTokenize() {
+  if (hasRequiredTokenize) return tokenize;
+  hasRequiredTokenize = 1;
+  const SINGLE_QUOTE = "'".charCodeAt(0);
+  const DOUBLE_QUOTE = '"'.charCodeAt(0);
+  const BACKSLASH = "\\".charCodeAt(0);
+  const SLASH = "/".charCodeAt(0);
+  const NEWLINE = "\n".charCodeAt(0);
+  const SPACE = " ".charCodeAt(0);
+  const FEED = "\f".charCodeAt(0);
+  const TAB = "	".charCodeAt(0);
+  const CR = "\r".charCodeAt(0);
+  const OPEN_SQUARE = "[".charCodeAt(0);
+  const CLOSE_SQUARE = "]".charCodeAt(0);
+  const OPEN_PARENTHESES = "(".charCodeAt(0);
+  const CLOSE_PARENTHESES = ")".charCodeAt(0);
+  const OPEN_CURLY = "{".charCodeAt(0);
+  const CLOSE_CURLY = "}".charCodeAt(0);
+  const SEMICOLON = ";".charCodeAt(0);
+  const ASTERISK = "*".charCodeAt(0);
+  const COLON = ":".charCodeAt(0);
+  const AT = "@".charCodeAt(0);
+  const RE_AT_END = /[\t\n\f\r "#'()/;[\\\]{}]/g;
+  const RE_WORD_END = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g;
+  const RE_BAD_BRACKET = /.[\r\n"'(/\\]/;
+  const RE_HEX_ESCAPE = /[\da-f]/i;
+  tokenize = function tokenizer(input2, options = {}) {
+    let css = input2.css.valueOf();
+    let ignore = options.ignoreErrors;
+    let code, content, escape, next, quote;
+    let currentToken, escaped, escapePos, n2, prev;
+    let length = css.length;
+    let pos = 0;
+    let buffer = [];
+    let returned = [];
+    function position() {
+      return pos;
+    }
+    function unclosed(what) {
+      throw input2.error("Unclosed " + what, pos);
+    }
+    function endOfFile() {
+      return returned.length === 0 && pos >= length;
+    }
+    function nextToken(opts) {
+      if (returned.length) return returned.pop();
+      if (pos >= length) return;
+      let ignoreUnclosed = opts ? opts.ignoreUnclosed : false;
+      code = css.charCodeAt(pos);
+      switch (code) {
+        case NEWLINE:
+        case SPACE:
+        case TAB:
+        case CR:
+        case FEED: {
+          next = pos;
+          do {
+            next += 1;
+            code = css.charCodeAt(next);
+          } while (code === SPACE || code === NEWLINE || code === TAB || code === CR || code === FEED);
+          currentToken = ["space", css.slice(pos, next)];
+          pos = next - 1;
+          break;
         }
-      });
-    } else if (this.css) {
-      let from = this.opts.from ? this.toUrl(this.path(this.opts.from)) : "<no source>";
-      this.map.setSourceContent(from, this.css);
-    }
-  }
-  sourcePath(node2) {
-    if (this.mapOpts.from) {
-      return this.toUrl(this.mapOpts.from);
-    } else if (this.usesFileUrls) {
-      return this.toFileUrl(node2.source.input.from);
-    } else {
-      return this.toUrl(this.path(node2.source.input.from));
-    }
-  }
-  toBase64(str) {
-    if (Buffer) {
-      return Buffer.from(str).toString("base64");
-    } else {
-      return window.btoa(unescape(encodeURIComponent(str)));
-    }
-  }
-  toFileUrl(path) {
-    let cached = this.memoizedFileURLs.get(path);
-    if (cached) return cached;
-    if (pathToFileURL) {
-      let fileURL = pathToFileURL(path).toString();
-      this.memoizedFileURLs.set(path, fileURL);
-      return fileURL;
-    } else {
-      throw new Error(
-        "`map.absolute` option is not available in this PostCSS build"
-      );
-    }
-  }
-  toUrl(path) {
-    let cached = this.memoizedURLs.get(path);
-    if (cached) return cached;
-    if (sep === "\\") {
-      path = path.replace(/\\/g, "/");
-    }
-    let url = encodeURI(path).replace(/[#?]/g, encodeURIComponent);
-    this.memoizedURLs.set(path, url);
-    return url;
-  }
-};
-var mapGenerator = MapGenerator$2;
-let Node$2 = node;
-let Comment$4 = class Comment2 extends Node$2 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "comment";
-  }
-};
-var comment = Comment$4;
-Comment$4.default = Comment$4;
-let { isClean: isClean$1, my: my$1 } = symbols;
-let Declaration$3 = declaration;
-let Comment$3 = comment;
-let Node$1 = node;
-let parse$4;
-let Rule$4;
-let AtRule$4;
-let Root$6;
-function cleanSource(nodes) {
-  return nodes.map((i2) => {
-    if (i2.nodes) i2.nodes = cleanSource(i2.nodes);
-    delete i2.source;
-    return i2;
-  });
-}
-function markDirtyUp(node2) {
-  node2[isClean$1] = false;
-  if (node2.proxyOf.nodes) {
-    for (let i2 of node2.proxyOf.nodes) {
-      markDirtyUp(i2);
-    }
-  }
-}
-let Container$7 = class Container2 extends Node$1 {
-  append(...children) {
-    for (let child of children) {
-      let nodes = this.normalize(child, this.last);
-      for (let node2 of nodes) this.proxyOf.nodes.push(node2);
-    }
-    this.markDirty();
-    return this;
-  }
-  cleanRaws(keepBetween) {
-    super.cleanRaws(keepBetween);
-    if (this.nodes) {
-      for (let node2 of this.nodes) node2.cleanRaws(keepBetween);
-    }
-  }
-  each(callback) {
-    if (!this.proxyOf.nodes) return void 0;
-    let iterator = this.getIterator();
-    let index2, result2;
-    while (this.indexes[iterator] < this.proxyOf.nodes.length) {
-      index2 = this.indexes[iterator];
-      result2 = callback(this.proxyOf.nodes[index2], index2);
-      if (result2 === false) break;
-      this.indexes[iterator] += 1;
-    }
-    delete this.indexes[iterator];
-    return result2;
-  }
-  every(condition) {
-    return this.nodes.every(condition);
-  }
-  getIterator() {
-    if (!this.lastEach) this.lastEach = 0;
-    if (!this.indexes) this.indexes = {};
-    this.lastEach += 1;
-    let iterator = this.lastEach;
-    this.indexes[iterator] = 0;
-    return iterator;
-  }
-  getProxyProcessor() {
-    return {
-      get(node2, prop) {
-        if (prop === "proxyOf") {
-          return node2;
-        } else if (!node2[prop]) {
-          return node2[prop];
-        } else if (prop === "each" || typeof prop === "string" && prop.startsWith("walk")) {
-          return (...args) => {
-            return node2[prop](
-              ...args.map((i2) => {
-                if (typeof i2 === "function") {
-                  return (child, index2) => i2(child.toProxy(), index2);
+        case OPEN_SQUARE:
+        case CLOSE_SQUARE:
+        case OPEN_CURLY:
+        case CLOSE_CURLY:
+        case COLON:
+        case SEMICOLON:
+        case CLOSE_PARENTHESES: {
+          let controlChar = String.fromCharCode(code);
+          currentToken = [controlChar, controlChar, pos];
+          break;
+        }
+        case OPEN_PARENTHESES: {
+          prev = buffer.length ? buffer.pop()[1] : "";
+          n2 = css.charCodeAt(pos + 1);
+          if (prev === "url" && n2 !== SINGLE_QUOTE && n2 !== DOUBLE_QUOTE && n2 !== SPACE && n2 !== NEWLINE && n2 !== TAB && n2 !== FEED && n2 !== CR) {
+            next = pos;
+            do {
+              escaped = false;
+              next = css.indexOf(")", next + 1);
+              if (next === -1) {
+                if (ignore || ignoreUnclosed) {
+                  next = pos;
+                  break;
                 } else {
-                  return i2;
+                  unclosed("bracket");
                 }
-              })
-            );
-          };
-        } else if (prop === "every" || prop === "some") {
-          return (cb) => {
-            return node2[prop](
-              (child, ...other) => cb(child.toProxy(), ...other)
-            );
-          };
-        } else if (prop === "root") {
-          return () => node2.root().toProxy();
-        } else if (prop === "nodes") {
-          return node2.nodes.map((i2) => i2.toProxy());
-        } else if (prop === "first" || prop === "last") {
-          return node2[prop].toProxy();
-        } else {
-          return node2[prop];
+              }
+              escapePos = next;
+              while (css.charCodeAt(escapePos - 1) === BACKSLASH) {
+                escapePos -= 1;
+                escaped = !escaped;
+              }
+            } while (escaped);
+            currentToken = ["brackets", css.slice(pos, next + 1), pos, next];
+            pos = next;
+          } else {
+            next = css.indexOf(")", pos + 1);
+            content = css.slice(pos, next + 1);
+            if (next === -1 || RE_BAD_BRACKET.test(content)) {
+              currentToken = ["(", "(", pos];
+            } else {
+              currentToken = ["brackets", content, pos, next];
+              pos = next;
+            }
+          }
+          break;
         }
-      },
-      set(node2, prop, value) {
-        if (node2[prop] === value) return true;
-        node2[prop] = value;
-        if (prop === "name" || prop === "params" || prop === "selector") {
-          node2.markDirty();
-        }
-        return true;
-      }
-    };
-  }
-  index(child) {
-    if (typeof child === "number") return child;
-    if (child.proxyOf) child = child.proxyOf;
-    return this.proxyOf.nodes.indexOf(child);
-  }
-  insertAfter(exist, add) {
-    let existIndex = this.index(exist);
-    let nodes = this.normalize(add, this.proxyOf.nodes[existIndex]).reverse();
-    existIndex = this.index(exist);
-    for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex + 1, 0, node2);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (existIndex < index2) {
-        this.indexes[id] = index2 + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  insertBefore(exist, add) {
-    let existIndex = this.index(exist);
-    let type = existIndex === 0 ? "prepend" : false;
-    let nodes = this.normalize(add, this.proxyOf.nodes[existIndex], type).reverse();
-    existIndex = this.index(exist);
-    for (let node2 of nodes) this.proxyOf.nodes.splice(existIndex, 0, node2);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (existIndex <= index2) {
-        this.indexes[id] = index2 + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  normalize(nodes, sample) {
-    if (typeof nodes === "string") {
-      nodes = cleanSource(parse$4(nodes).nodes);
-    } else if (typeof nodes === "undefined") {
-      nodes = [];
-    } else if (Array.isArray(nodes)) {
-      nodes = nodes.slice(0);
-      for (let i2 of nodes) {
-        if (i2.parent) i2.parent.removeChild(i2, "ignore");
-      }
-    } else if (nodes.type === "root" && this.type !== "document") {
-      nodes = nodes.nodes.slice(0);
-      for (let i2 of nodes) {
-        if (i2.parent) i2.parent.removeChild(i2, "ignore");
-      }
-    } else if (nodes.type) {
-      nodes = [nodes];
-    } else if (nodes.prop) {
-      if (typeof nodes.value === "undefined") {
-        throw new Error("Value field is missed in node creation");
-      } else if (typeof nodes.value !== "string") {
-        nodes.value = String(nodes.value);
-      }
-      nodes = [new Declaration$3(nodes)];
-    } else if (nodes.selector) {
-      nodes = [new Rule$4(nodes)];
-    } else if (nodes.name) {
-      nodes = [new AtRule$4(nodes)];
-    } else if (nodes.text) {
-      nodes = [new Comment$3(nodes)];
-    } else {
-      throw new Error("Unknown node type in node creation");
-    }
-    let processed = nodes.map((i2) => {
-      if (!i2[my$1]) Container2.rebuild(i2);
-      i2 = i2.proxyOf;
-      if (i2.parent) i2.parent.removeChild(i2);
-      if (i2[isClean$1]) markDirtyUp(i2);
-      if (typeof i2.raws.before === "undefined") {
-        if (sample && typeof sample.raws.before !== "undefined") {
-          i2.raws.before = sample.raws.before.replace(/\S/g, "");
-        }
-      }
-      i2.parent = this.proxyOf;
-      return i2;
-    });
-    return processed;
-  }
-  prepend(...children) {
-    children = children.reverse();
-    for (let child of children) {
-      let nodes = this.normalize(child, this.first, "prepend").reverse();
-      for (let node2 of nodes) this.proxyOf.nodes.unshift(node2);
-      for (let id in this.indexes) {
-        this.indexes[id] = this.indexes[id] + nodes.length;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  push(child) {
-    child.parent = this;
-    this.proxyOf.nodes.push(child);
-    return this;
-  }
-  removeAll() {
-    for (let node2 of this.proxyOf.nodes) node2.parent = void 0;
-    this.proxyOf.nodes = [];
-    this.markDirty();
-    return this;
-  }
-  removeChild(child) {
-    child = this.index(child);
-    this.proxyOf.nodes[child].parent = void 0;
-    this.proxyOf.nodes.splice(child, 1);
-    let index2;
-    for (let id in this.indexes) {
-      index2 = this.indexes[id];
-      if (index2 >= child) {
-        this.indexes[id] = index2 - 1;
-      }
-    }
-    this.markDirty();
-    return this;
-  }
-  replaceValues(pattern, opts, callback) {
-    if (!callback) {
-      callback = opts;
-      opts = {};
-    }
-    this.walkDecls((decl) => {
-      if (opts.props && !opts.props.includes(decl.prop)) return;
-      if (opts.fast && !decl.value.includes(opts.fast)) return;
-      decl.value = decl.value.replace(pattern, callback);
-    });
-    this.markDirty();
-    return this;
-  }
-  some(condition) {
-    return this.nodes.some(condition);
-  }
-  walk(callback) {
-    return this.each((child, i2) => {
-      let result2;
-      try {
-        result2 = callback(child, i2);
-      } catch (e2) {
-        throw child.addToError(e2);
-      }
-      if (result2 !== false && child.walk) {
-        result2 = child.walk(callback);
-      }
-      return result2;
-    });
-  }
-  walkAtRules(name, callback) {
-    if (!callback) {
-      callback = name;
-      return this.walk((child, i2) => {
-        if (child.type === "atrule") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (name instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "atrule" && name.test(child.name)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "atrule" && child.name === name) {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkComments(callback) {
-    return this.walk((child, i2) => {
-      if (child.type === "comment") {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkDecls(prop, callback) {
-    if (!callback) {
-      callback = prop;
-      return this.walk((child, i2) => {
-        if (child.type === "decl") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (prop instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "decl" && prop.test(child.prop)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "decl" && child.prop === prop) {
-        return callback(child, i2);
-      }
-    });
-  }
-  walkRules(selector, callback) {
-    if (!callback) {
-      callback = selector;
-      return this.walk((child, i2) => {
-        if (child.type === "rule") {
-          return callback(child, i2);
-        }
-      });
-    }
-    if (selector instanceof RegExp) {
-      return this.walk((child, i2) => {
-        if (child.type === "rule" && selector.test(child.selector)) {
-          return callback(child, i2);
-        }
-      });
-    }
-    return this.walk((child, i2) => {
-      if (child.type === "rule" && child.selector === selector) {
-        return callback(child, i2);
-      }
-    });
-  }
-  get first() {
-    if (!this.proxyOf.nodes) return void 0;
-    return this.proxyOf.nodes[0];
-  }
-  get last() {
-    if (!this.proxyOf.nodes) return void 0;
-    return this.proxyOf.nodes[this.proxyOf.nodes.length - 1];
-  }
-};
-Container$7.registerParse = (dependant) => {
-  parse$4 = dependant;
-};
-Container$7.registerRule = (dependant) => {
-  Rule$4 = dependant;
-};
-Container$7.registerAtRule = (dependant) => {
-  AtRule$4 = dependant;
-};
-Container$7.registerRoot = (dependant) => {
-  Root$6 = dependant;
-};
-var container = Container$7;
-Container$7.default = Container$7;
-Container$7.rebuild = (node2) => {
-  if (node2.type === "atrule") {
-    Object.setPrototypeOf(node2, AtRule$4.prototype);
-  } else if (node2.type === "rule") {
-    Object.setPrototypeOf(node2, Rule$4.prototype);
-  } else if (node2.type === "decl") {
-    Object.setPrototypeOf(node2, Declaration$3.prototype);
-  } else if (node2.type === "comment") {
-    Object.setPrototypeOf(node2, Comment$3.prototype);
-  } else if (node2.type === "root") {
-    Object.setPrototypeOf(node2, Root$6.prototype);
-  }
-  node2[my$1] = true;
-  if (node2.nodes) {
-    node2.nodes.forEach((child) => {
-      Container$7.rebuild(child);
-    });
-  }
-};
-let Container$6 = container;
-let LazyResult$4;
-let Processor$3;
-let Document$3 = class Document23 extends Container$6 {
-  constructor(defaults) {
-    super(__spreadValues({ type: "document" }, defaults));
-    if (!this.nodes) {
-      this.nodes = [];
-    }
-  }
-  toResult(opts = {}) {
-    let lazy = new LazyResult$4(new Processor$3(), this, opts);
-    return lazy.stringify();
-  }
-};
-Document$3.registerLazyResult = (dependant) => {
-  LazyResult$4 = dependant;
-};
-Document$3.registerProcessor = (dependant) => {
-  Processor$3 = dependant;
-};
-var document$1 = Document$3;
-Document$3.default = Document$3;
-let printed = {};
-var warnOnce$2 = function warnOnce2(message) {
-  if (printed[message]) return;
-  printed[message] = true;
-  if (typeof console !== "undefined" && console.warn) {
-    console.warn(message);
-  }
-};
-let Warning$2 = class Warning2 {
-  constructor(text, opts = {}) {
-    this.type = "warning";
-    this.text = text;
-    if (opts.node && opts.node.source) {
-      let range = opts.node.rangeBy(opts);
-      this.line = range.start.line;
-      this.column = range.start.column;
-      this.endLine = range.end.line;
-      this.endColumn = range.end.column;
-    }
-    for (let opt in opts) this[opt] = opts[opt];
-  }
-  toString() {
-    if (this.node) {
-      return this.node.error(this.text, {
-        index: this.index,
-        plugin: this.plugin,
-        word: this.word
-      }).message;
-    }
-    if (this.plugin) {
-      return this.plugin + ": " + this.text;
-    }
-    return this.text;
-  }
-};
-var warning = Warning$2;
-Warning$2.default = Warning$2;
-let Warning$1 = warning;
-let Result$3 = class Result2 {
-  constructor(processor2, root2, opts) {
-    this.processor = processor2;
-    this.messages = [];
-    this.root = root2;
-    this.opts = opts;
-    this.css = void 0;
-    this.map = void 0;
-  }
-  toString() {
-    return this.css;
-  }
-  warn(text, opts = {}) {
-    if (!opts.plugin) {
-      if (this.lastPlugin && this.lastPlugin.postcssPlugin) {
-        opts.plugin = this.lastPlugin.postcssPlugin;
-      }
-    }
-    let warning2 = new Warning$1(text, opts);
-    this.messages.push(warning2);
-    return warning2;
-  }
-  warnings() {
-    return this.messages.filter((i2) => i2.type === "warning");
-  }
-  get content() {
-    return this.css;
-  }
-};
-var result = Result$3;
-Result$3.default = Result$3;
-const SINGLE_QUOTE = "'".charCodeAt(0);
-const DOUBLE_QUOTE = '"'.charCodeAt(0);
-const BACKSLASH = "\\".charCodeAt(0);
-const SLASH = "/".charCodeAt(0);
-const NEWLINE = "\n".charCodeAt(0);
-const SPACE = " ".charCodeAt(0);
-const FEED = "\f".charCodeAt(0);
-const TAB = "	".charCodeAt(0);
-const CR = "\r".charCodeAt(0);
-const OPEN_SQUARE = "[".charCodeAt(0);
-const CLOSE_SQUARE = "]".charCodeAt(0);
-const OPEN_PARENTHESES = "(".charCodeAt(0);
-const CLOSE_PARENTHESES = ")".charCodeAt(0);
-const OPEN_CURLY = "{".charCodeAt(0);
-const CLOSE_CURLY = "}".charCodeAt(0);
-const SEMICOLON = ";".charCodeAt(0);
-const ASTERISK = "*".charCodeAt(0);
-const COLON = ":".charCodeAt(0);
-const AT = "@".charCodeAt(0);
-const RE_AT_END = /[\t\n\f\r "#'()/;[\\\]{}]/g;
-const RE_WORD_END = /[\t\n\f\r !"#'():;@[\\\]{}]|\/(?=\*)/g;
-const RE_BAD_BRACKET = /.[\r\n"'(/\\]/;
-const RE_HEX_ESCAPE = /[\da-f]/i;
-var tokenize = function tokenizer2(input2, options = {}) {
-  let css = input2.css.valueOf();
-  let ignore = options.ignoreErrors;
-  let code, next, quote, content, escape;
-  let escaped, escapePos, prev, n2, currentToken;
-  let length = css.length;
-  let pos = 0;
-  let buffer = [];
-  let returned = [];
-  function position() {
-    return pos;
-  }
-  function unclosed(what) {
-    throw input2.error("Unclosed " + what, pos);
-  }
-  function endOfFile() {
-    return returned.length === 0 && pos >= length;
-  }
-  function nextToken(opts) {
-    if (returned.length) return returned.pop();
-    if (pos >= length) return;
-    let ignoreUnclosed = opts ? opts.ignoreUnclosed : false;
-    code = css.charCodeAt(pos);
-    switch (code) {
-      case NEWLINE:
-      case SPACE:
-      case TAB:
-      case CR:
-      case FEED: {
-        next = pos;
-        do {
-          next += 1;
-          code = css.charCodeAt(next);
-        } while (code === SPACE || code === NEWLINE || code === TAB || code === CR || code === FEED);
-        currentToken = ["space", css.slice(pos, next)];
-        pos = next - 1;
-        break;
-      }
-      case OPEN_SQUARE:
-      case CLOSE_SQUARE:
-      case OPEN_CURLY:
-      case CLOSE_CURLY:
-      case COLON:
-      case SEMICOLON:
-      case CLOSE_PARENTHESES: {
-        let controlChar = String.fromCharCode(code);
-        currentToken = [controlChar, controlChar, pos];
-        break;
-      }
-      case OPEN_PARENTHESES: {
-        prev = buffer.length ? buffer.pop()[1] : "";
-        n2 = css.charCodeAt(pos + 1);
-        if (prev === "url" && n2 !== SINGLE_QUOTE && n2 !== DOUBLE_QUOTE && n2 !== SPACE && n2 !== NEWLINE && n2 !== TAB && n2 !== FEED && n2 !== CR) {
+        case SINGLE_QUOTE:
+        case DOUBLE_QUOTE: {
+          quote = code === SINGLE_QUOTE ? "'" : '"';
           next = pos;
           do {
             escaped = false;
-            next = css.indexOf(")", next + 1);
+            next = css.indexOf(quote, next + 1);
             if (next === -1) {
               if (ignore || ignoreUnclosed) {
-                next = pos;
+                next = pos + 1;
                 break;
               } else {
-                unclosed("bracket");
+                unclosed("string");
               }
             }
             escapePos = next;
@@ -7415,1587 +8464,1612 @@ var tokenize = function tokenizer2(input2, options = {}) {
               escaped = !escaped;
             }
           } while (escaped);
-          currentToken = ["brackets", css.slice(pos, next + 1), pos, next];
+          currentToken = ["string", css.slice(pos, next + 1), pos, next];
           pos = next;
-        } else {
-          next = css.indexOf(")", pos + 1);
-          content = css.slice(pos, next + 1);
-          if (next === -1 || RE_BAD_BRACKET.test(content)) {
-            currentToken = ["(", "(", pos];
-          } else {
-            currentToken = ["brackets", content, pos, next];
-            pos = next;
-          }
+          break;
         }
-        break;
-      }
-      case SINGLE_QUOTE:
-      case DOUBLE_QUOTE: {
-        quote = code === SINGLE_QUOTE ? "'" : '"';
-        next = pos;
-        do {
-          escaped = false;
-          next = css.indexOf(quote, next + 1);
-          if (next === -1) {
-            if (ignore || ignoreUnclosed) {
-              next = pos + 1;
-              break;
-            } else {
-              unclosed("string");
-            }
-          }
-          escapePos = next;
-          while (css.charCodeAt(escapePos - 1) === BACKSLASH) {
-            escapePos -= 1;
-            escaped = !escaped;
-          }
-        } while (escaped);
-        currentToken = ["string", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      case AT: {
-        RE_AT_END.lastIndex = pos + 1;
-        RE_AT_END.test(css);
-        if (RE_AT_END.lastIndex === 0) {
-          next = css.length - 1;
-        } else {
-          next = RE_AT_END.lastIndex - 2;
-        }
-        currentToken = ["at-word", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      case BACKSLASH: {
-        next = pos;
-        escape = true;
-        while (css.charCodeAt(next + 1) === BACKSLASH) {
-          next += 1;
-          escape = !escape;
-        }
-        code = css.charCodeAt(next + 1);
-        if (escape && code !== SLASH && code !== SPACE && code !== NEWLINE && code !== TAB && code !== CR && code !== FEED) {
-          next += 1;
-          if (RE_HEX_ESCAPE.test(css.charAt(next))) {
-            while (RE_HEX_ESCAPE.test(css.charAt(next + 1))) {
-              next += 1;
-            }
-            if (css.charCodeAt(next + 1) === SPACE) {
-              next += 1;
-            }
-          }
-        }
-        currentToken = ["word", css.slice(pos, next + 1), pos, next];
-        pos = next;
-        break;
-      }
-      default: {
-        if (code === SLASH && css.charCodeAt(pos + 1) === ASTERISK) {
-          next = css.indexOf("*/", pos + 2) + 1;
-          if (next === 0) {
-            if (ignore || ignoreUnclosed) {
-              next = css.length;
-            } else {
-              unclosed("comment");
-            }
-          }
-          currentToken = ["comment", css.slice(pos, next + 1), pos, next];
-          pos = next;
-        } else {
-          RE_WORD_END.lastIndex = pos + 1;
-          RE_WORD_END.test(css);
-          if (RE_WORD_END.lastIndex === 0) {
+        case AT: {
+          RE_AT_END.lastIndex = pos + 1;
+          RE_AT_END.test(css);
+          if (RE_AT_END.lastIndex === 0) {
             next = css.length - 1;
           } else {
-            next = RE_WORD_END.lastIndex - 2;
+            next = RE_AT_END.lastIndex - 2;
+          }
+          currentToken = ["at-word", css.slice(pos, next + 1), pos, next];
+          pos = next;
+          break;
+        }
+        case BACKSLASH: {
+          next = pos;
+          escape = true;
+          while (css.charCodeAt(next + 1) === BACKSLASH) {
+            next += 1;
+            escape = !escape;
+          }
+          code = css.charCodeAt(next + 1);
+          if (escape && code !== SLASH && code !== SPACE && code !== NEWLINE && code !== TAB && code !== CR && code !== FEED) {
+            next += 1;
+            if (RE_HEX_ESCAPE.test(css.charAt(next))) {
+              while (RE_HEX_ESCAPE.test(css.charAt(next + 1))) {
+                next += 1;
+              }
+              if (css.charCodeAt(next + 1) === SPACE) {
+                next += 1;
+              }
+            }
           }
           currentToken = ["word", css.slice(pos, next + 1), pos, next];
-          buffer.push(currentToken);
           pos = next;
-        }
-        break;
-      }
-    }
-    pos++;
-    return currentToken;
-  }
-  function back(token) {
-    returned.push(token);
-  }
-  return {
-    back,
-    endOfFile,
-    nextToken,
-    position
-  };
-};
-let Container$5 = container;
-let AtRule$3 = class AtRule2 extends Container$5 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "atrule";
-  }
-  append(...children) {
-    if (!this.proxyOf.nodes) this.nodes = [];
-    return super.append(...children);
-  }
-  prepend(...children) {
-    if (!this.proxyOf.nodes) this.nodes = [];
-    return super.prepend(...children);
-  }
-};
-var atRule = AtRule$3;
-AtRule$3.default = AtRule$3;
-Container$5.registerAtRule(AtRule$3);
-let Container$4 = container;
-let LazyResult$3;
-let Processor$2;
-let Root$5 = class Root2 extends Container$4 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "root";
-    if (!this.nodes) this.nodes = [];
-  }
-  normalize(child, sample, type) {
-    let nodes = super.normalize(child);
-    if (sample) {
-      if (type === "prepend") {
-        if (this.nodes.length > 1) {
-          sample.raws.before = this.nodes[1].raws.before;
-        } else {
-          delete sample.raws.before;
-        }
-      } else if (this.first !== sample) {
-        for (let node2 of nodes) {
-          node2.raws.before = sample.raws.before;
-        }
-      }
-    }
-    return nodes;
-  }
-  removeChild(child, ignore) {
-    let index2 = this.index(child);
-    if (!ignore && index2 === 0 && this.nodes.length > 1) {
-      this.nodes[1].raws.before = this.nodes[index2].raws.before;
-    }
-    return super.removeChild(child);
-  }
-  toResult(opts = {}) {
-    let lazy = new LazyResult$3(new Processor$2(), this, opts);
-    return lazy.stringify();
-  }
-};
-Root$5.registerLazyResult = (dependant) => {
-  LazyResult$3 = dependant;
-};
-Root$5.registerProcessor = (dependant) => {
-  Processor$2 = dependant;
-};
-var root = Root$5;
-Root$5.default = Root$5;
-Container$4.registerRoot(Root$5);
-let list$2 = {
-  comma(string) {
-    return list$2.split(string, [","], true);
-  },
-  space(string) {
-    let spaces = [" ", "\n", "	"];
-    return list$2.split(string, spaces);
-  },
-  split(string, separators, last) {
-    let array = [];
-    let current = "";
-    let split = false;
-    let func = 0;
-    let inQuote = false;
-    let prevQuote = "";
-    let escape = false;
-    for (let letter of string) {
-      if (escape) {
-        escape = false;
-      } else if (letter === "\\") {
-        escape = true;
-      } else if (inQuote) {
-        if (letter === prevQuote) {
-          inQuote = false;
-        }
-      } else if (letter === '"' || letter === "'") {
-        inQuote = true;
-        prevQuote = letter;
-      } else if (letter === "(") {
-        func += 1;
-      } else if (letter === ")") {
-        if (func > 0) func -= 1;
-      } else if (func === 0) {
-        if (separators.includes(letter)) split = true;
-      }
-      if (split) {
-        if (current !== "") array.push(current.trim());
-        current = "";
-        split = false;
-      } else {
-        current += letter;
-      }
-    }
-    if (last || current !== "") array.push(current.trim());
-    return array;
-  }
-};
-var list_1 = list$2;
-list$2.default = list$2;
-let Container$3 = container;
-let list$1 = list_1;
-let Rule$3 = class Rule2 extends Container$3 {
-  constructor(defaults) {
-    super(defaults);
-    this.type = "rule";
-    if (!this.nodes) this.nodes = [];
-  }
-  get selectors() {
-    return list$1.comma(this.selector);
-  }
-  set selectors(values) {
-    let match = this.selector ? this.selector.match(/,\s*/) : null;
-    let sep2 = match ? match[0] : "," + this.raw("between", "beforeOpen");
-    this.selector = values.join(sep2);
-  }
-};
-var rule = Rule$3;
-Rule$3.default = Rule$3;
-Container$3.registerRule(Rule$3);
-let Declaration$2 = declaration;
-let tokenizer22 = tokenize;
-let Comment$2 = comment;
-let AtRule$2 = atRule;
-let Root$4 = root;
-let Rule$2 = rule;
-const SAFE_COMMENT_NEIGHBOR = {
-  empty: true,
-  space: true
-};
-function findLastWithPosition(tokens) {
-  for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
-    let token = tokens[i2];
-    let pos = token[3] || token[2];
-    if (pos) return pos;
-  }
-}
-let Parser$1 = class Parser2 {
-  constructor(input2) {
-    this.input = input2;
-    this.root = new Root$4();
-    this.current = this.root;
-    this.spaces = "";
-    this.semicolon = false;
-    this.createTokenizer();
-    this.root.source = { input: input2, start: { column: 1, line: 1, offset: 0 } };
-  }
-  atrule(token) {
-    let node2 = new AtRule$2();
-    node2.name = token[1].slice(1);
-    if (node2.name === "") {
-      this.unnamedAtrule(node2, token);
-    }
-    this.init(node2, token[2]);
-    let type;
-    let prev;
-    let shift;
-    let last = false;
-    let open = false;
-    let params = [];
-    let brackets = [];
-    while (!this.tokenizer.endOfFile()) {
-      token = this.tokenizer.nextToken();
-      type = token[0];
-      if (type === "(" || type === "[") {
-        brackets.push(type === "(" ? ")" : "]");
-      } else if (type === "{" && brackets.length > 0) {
-        brackets.push("}");
-      } else if (type === brackets[brackets.length - 1]) {
-        brackets.pop();
-      }
-      if (brackets.length === 0) {
-        if (type === ";") {
-          node2.source.end = this.getPosition(token[2]);
-          node2.source.end.offset++;
-          this.semicolon = true;
           break;
-        } else if (type === "{") {
-          open = true;
-          break;
-        } else if (type === "}") {
-          if (params.length > 0) {
-            shift = params.length - 1;
-            prev = params[shift];
-            while (prev && prev[0] === "space") {
-              prev = params[--shift];
+        }
+        default: {
+          if (code === SLASH && css.charCodeAt(pos + 1) === ASTERISK) {
+            next = css.indexOf("*/", pos + 2) + 1;
+            if (next === 0) {
+              if (ignore || ignoreUnclosed) {
+                next = css.length;
+              } else {
+                unclosed("comment");
+              }
             }
-            if (prev) {
-              node2.source.end = this.getPosition(prev[3] || prev[2]);
-              node2.source.end.offset++;
+            currentToken = ["comment", css.slice(pos, next + 1), pos, next];
+            pos = next;
+          } else {
+            RE_WORD_END.lastIndex = pos + 1;
+            RE_WORD_END.test(css);
+            if (RE_WORD_END.lastIndex === 0) {
+              next = css.length - 1;
+            } else {
+              next = RE_WORD_END.lastIndex - 2;
             }
+            currentToken = ["word", css.slice(pos, next + 1), pos, next];
+            buffer.push(currentToken);
+            pos = next;
           }
-          this.end(token);
           break;
+        }
+      }
+      pos++;
+      return currentToken;
+    }
+    function back(token) {
+      returned.push(token);
+    }
+    return {
+      back,
+      endOfFile,
+      nextToken,
+      position
+    };
+  };
+  return tokenize;
+}
+var parser;
+var hasRequiredParser;
+function requireParser() {
+  if (hasRequiredParser) return parser;
+  hasRequiredParser = 1;
+  let AtRule = requireAtRule();
+  let Comment = requireComment();
+  let Declaration = requireDeclaration();
+  let Root = requireRoot();
+  let Rule = requireRule();
+  let tokenizer = requireTokenize();
+  const SAFE_COMMENT_NEIGHBOR = {
+    empty: true,
+    space: true
+  };
+  function findLastWithPosition(tokens) {
+    for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
+      let token = tokens[i2];
+      let pos = token[3] || token[2];
+      if (pos) return pos;
+    }
+  }
+  class Parser {
+    constructor(input2) {
+      this.input = input2;
+      this.root = new Root();
+      this.current = this.root;
+      this.spaces = "";
+      this.semicolon = false;
+      this.createTokenizer();
+      this.root.source = { input: input2, start: { column: 1, line: 1, offset: 0 } };
+    }
+    atrule(token) {
+      let node2 = new AtRule();
+      node2.name = token[1].slice(1);
+      if (node2.name === "") {
+        this.unnamedAtrule(node2, token);
+      }
+      this.init(node2, token[2]);
+      let type;
+      let prev;
+      let shift;
+      let last = false;
+      let open = false;
+      let params = [];
+      let brackets = [];
+      while (!this.tokenizer.endOfFile()) {
+        token = this.tokenizer.nextToken();
+        type = token[0];
+        if (type === "(" || type === "[") {
+          brackets.push(type === "(" ? ")" : "]");
+        } else if (type === "{" && brackets.length > 0) {
+          brackets.push("}");
+        } else if (type === brackets[brackets.length - 1]) {
+          brackets.pop();
+        }
+        if (brackets.length === 0) {
+          if (type === ";") {
+            node2.source.end = this.getPosition(token[2]);
+            node2.source.end.offset++;
+            this.semicolon = true;
+            break;
+          } else if (type === "{") {
+            open = true;
+            break;
+          } else if (type === "}") {
+            if (params.length > 0) {
+              shift = params.length - 1;
+              prev = params[shift];
+              while (prev && prev[0] === "space") {
+                prev = params[--shift];
+              }
+              if (prev) {
+                node2.source.end = this.getPosition(prev[3] || prev[2]);
+                node2.source.end.offset++;
+              }
+            }
+            this.end(token);
+            break;
+          } else {
+            params.push(token);
+          }
         } else {
           params.push(token);
         }
+        if (this.tokenizer.endOfFile()) {
+          last = true;
+          break;
+        }
+      }
+      node2.raws.between = this.spacesAndCommentsFromEnd(params);
+      if (params.length) {
+        node2.raws.afterName = this.spacesAndCommentsFromStart(params);
+        this.raw(node2, "params", params);
+        if (last) {
+          token = params[params.length - 1];
+          node2.source.end = this.getPosition(token[3] || token[2]);
+          node2.source.end.offset++;
+          this.spaces = node2.raws.between;
+          node2.raws.between = "";
+        }
       } else {
-        params.push(token);
+        node2.raws.afterName = "";
+        node2.params = "";
       }
-      if (this.tokenizer.endOfFile()) {
-        last = true;
-        break;
+      if (open) {
+        node2.nodes = [];
+        this.current = node2;
       }
     }
-    node2.raws.between = this.spacesAndCommentsFromEnd(params);
-    if (params.length) {
-      node2.raws.afterName = this.spacesAndCommentsFromStart(params);
-      this.raw(node2, "params", params);
-      if (last) {
-        token = params[params.length - 1];
-        node2.source.end = this.getPosition(token[3] || token[2]);
-        node2.source.end.offset++;
-        this.spaces = node2.raws.between;
-        node2.raws.between = "";
+    checkMissedSemicolon(tokens) {
+      let colon = this.colon(tokens);
+      if (colon === false) return;
+      let founded = 0;
+      let token;
+      for (let j2 = colon - 1; j2 >= 0; j2--) {
+        token = tokens[j2];
+        if (token[0] !== "space") {
+          founded += 1;
+          if (founded === 2) break;
+        }
       }
-    } else {
-      node2.raws.afterName = "";
-      node2.params = "";
+      throw this.input.error(
+        "Missed semicolon",
+        token[0] === "word" ? token[3] + 1 : token[2]
+      );
     }
-    if (open) {
-      node2.nodes = [];
+    colon(tokens) {
+      let brackets = 0;
+      let prev, token, type;
+      for (let [i2, element] of tokens.entries()) {
+        token = element;
+        type = token[0];
+        if (type === "(") {
+          brackets += 1;
+        }
+        if (type === ")") {
+          brackets -= 1;
+        }
+        if (brackets === 0 && type === ":") {
+          if (!prev) {
+            this.doubleColon(token);
+          } else if (prev[0] === "word" && prev[1] === "progid") {
+            continue;
+          } else {
+            return i2;
+          }
+        }
+        prev = token;
+      }
+      return false;
+    }
+    comment(token) {
+      let node2 = new Comment();
+      this.init(node2, token[2]);
+      node2.source.end = this.getPosition(token[3] || token[2]);
+      node2.source.end.offset++;
+      let text = token[1].slice(2, -2);
+      if (/^\s*$/.test(text)) {
+        node2.text = "";
+        node2.raws.left = text;
+        node2.raws.right = "";
+      } else {
+        let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
+        node2.text = match[2];
+        node2.raws.left = match[1];
+        node2.raws.right = match[3];
+      }
+    }
+    createTokenizer() {
+      this.tokenizer = tokenizer(this.input);
+    }
+    decl(tokens, customProperty) {
+      let node2 = new Declaration();
+      this.init(node2, tokens[0][2]);
+      let last = tokens[tokens.length - 1];
+      if (last[0] === ";") {
+        this.semicolon = true;
+        tokens.pop();
+      }
+      node2.source.end = this.getPosition(
+        last[3] || last[2] || findLastWithPosition(tokens)
+      );
+      node2.source.end.offset++;
+      while (tokens[0][0] !== "word") {
+        if (tokens.length === 1) this.unknownWord(tokens);
+        node2.raws.before += tokens.shift()[1];
+      }
+      node2.source.start = this.getPosition(tokens[0][2]);
+      node2.prop = "";
+      while (tokens.length) {
+        let type = tokens[0][0];
+        if (type === ":" || type === "space" || type === "comment") {
+          break;
+        }
+        node2.prop += tokens.shift()[1];
+      }
+      node2.raws.between = "";
+      let token;
+      while (tokens.length) {
+        token = tokens.shift();
+        if (token[0] === ":") {
+          node2.raws.between += token[1];
+          break;
+        } else {
+          if (token[0] === "word" && /\w/.test(token[1])) {
+            this.unknownWord([token]);
+          }
+          node2.raws.between += token[1];
+        }
+      }
+      if (node2.prop[0] === "_" || node2.prop[0] === "*") {
+        node2.raws.before += node2.prop[0];
+        node2.prop = node2.prop.slice(1);
+      }
+      let firstSpaces = [];
+      let next;
+      while (tokens.length) {
+        next = tokens[0][0];
+        if (next !== "space" && next !== "comment") break;
+        firstSpaces.push(tokens.shift());
+      }
+      this.precheckMissedSemicolon(tokens);
+      for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
+        token = tokens[i2];
+        if (token[1].toLowerCase() === "!important") {
+          node2.important = true;
+          let string = this.stringFrom(tokens, i2);
+          string = this.spacesFromEnd(tokens) + string;
+          if (string !== " !important") node2.raws.important = string;
+          break;
+        } else if (token[1].toLowerCase() === "important") {
+          let cache = tokens.slice(0);
+          let str = "";
+          for (let j2 = i2; j2 > 0; j2--) {
+            let type = cache[j2][0];
+            if (str.trim().startsWith("!") && type !== "space") {
+              break;
+            }
+            str = cache.pop()[1] + str;
+          }
+          if (str.trim().startsWith("!")) {
+            node2.important = true;
+            node2.raws.important = str;
+            tokens = cache;
+          }
+        }
+        if (token[0] !== "space" && token[0] !== "comment") {
+          break;
+        }
+      }
+      let hasWord = tokens.some((i2) => i2[0] !== "space" && i2[0] !== "comment");
+      if (hasWord) {
+        node2.raws.between += firstSpaces.map((i2) => i2[1]).join("");
+        firstSpaces = [];
+      }
+      this.raw(node2, "value", firstSpaces.concat(tokens), customProperty);
+      if (node2.value.includes(":") && !customProperty) {
+        this.checkMissedSemicolon(tokens);
+      }
+    }
+    doubleColon(token) {
+      throw this.input.error(
+        "Double colon",
+        { offset: token[2] },
+        { offset: token[2] + token[1].length }
+      );
+    }
+    emptyRule(token) {
+      let node2 = new Rule();
+      this.init(node2, token[2]);
+      node2.selector = "";
+      node2.raws.between = "";
       this.current = node2;
     }
-  }
-  checkMissedSemicolon(tokens) {
-    let colon = this.colon(tokens);
-    if (colon === false) return;
-    let founded = 0;
-    let token;
-    for (let j = colon - 1; j >= 0; j--) {
-      token = tokens[j];
-      if (token[0] !== "space") {
-        founded += 1;
-        if (founded === 2) break;
+    end(token) {
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
       }
-    }
-    throw this.input.error(
-      "Missed semicolon",
-      token[0] === "word" ? token[3] + 1 : token[2]
-    );
-  }
-  colon(tokens) {
-    let brackets = 0;
-    let token, type, prev;
-    for (let [i2, element] of tokens.entries()) {
-      token = element;
-      type = token[0];
-      if (type === "(") {
-        brackets += 1;
-      }
-      if (type === ")") {
-        brackets -= 1;
-      }
-      if (brackets === 0 && type === ":") {
-        if (!prev) {
-          this.doubleColon(token);
-        } else if (prev[0] === "word" && prev[1] === "progid") {
-          continue;
-        } else {
-          return i2;
-        }
-      }
-      prev = token;
-    }
-    return false;
-  }
-  comment(token) {
-    let node2 = new Comment$2();
-    this.init(node2, token[2]);
-    node2.source.end = this.getPosition(token[3] || token[2]);
-    node2.source.end.offset++;
-    let text = token[1].slice(2, -2);
-    if (/^\s*$/.test(text)) {
-      node2.text = "";
-      node2.raws.left = text;
-      node2.raws.right = "";
-    } else {
-      let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
-      node2.text = match[2];
-      node2.raws.left = match[1];
-      node2.raws.right = match[3];
-    }
-  }
-  createTokenizer() {
-    this.tokenizer = tokenizer22(this.input);
-  }
-  decl(tokens, customProperty) {
-    let node2 = new Declaration$2();
-    this.init(node2, tokens[0][2]);
-    let last = tokens[tokens.length - 1];
-    if (last[0] === ";") {
-      this.semicolon = true;
-      tokens.pop();
-    }
-    node2.source.end = this.getPosition(
-      last[3] || last[2] || findLastWithPosition(tokens)
-    );
-    node2.source.end.offset++;
-    while (tokens[0][0] !== "word") {
-      if (tokens.length === 1) this.unknownWord(tokens);
-      node2.raws.before += tokens.shift()[1];
-    }
-    node2.source.start = this.getPosition(tokens[0][2]);
-    node2.prop = "";
-    while (tokens.length) {
-      let type = tokens[0][0];
-      if (type === ":" || type === "space" || type === "comment") {
-        break;
-      }
-      node2.prop += tokens.shift()[1];
-    }
-    node2.raws.between = "";
-    let token;
-    while (tokens.length) {
-      token = tokens.shift();
-      if (token[0] === ":") {
-        node2.raws.between += token[1];
-        break;
+      this.semicolon = false;
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      this.spaces = "";
+      if (this.current.parent) {
+        this.current.source.end = this.getPosition(token[2]);
+        this.current.source.end.offset++;
+        this.current = this.current.parent;
       } else {
-        if (token[0] === "word" && /\w/.test(token[1])) {
-          this.unknownWord([token]);
-        }
-        node2.raws.between += token[1];
+        this.unexpectedClose(token);
       }
     }
-    if (node2.prop[0] === "_" || node2.prop[0] === "*") {
-      node2.raws.before += node2.prop[0];
-      node2.prop = node2.prop.slice(1);
+    endFile() {
+      if (this.current.parent) this.unclosedBlock();
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
+      }
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      this.root.source.end = this.getPosition(this.tokenizer.position());
     }
-    let firstSpaces = [];
-    let next;
-    while (tokens.length) {
-      next = tokens[0][0];
-      if (next !== "space" && next !== "comment") break;
-      firstSpaces.push(tokens.shift());
-    }
-    this.precheckMissedSemicolon(tokens);
-    for (let i2 = tokens.length - 1; i2 >= 0; i2--) {
-      token = tokens[i2];
-      if (token[1].toLowerCase() === "!important") {
-        node2.important = true;
-        let string = this.stringFrom(tokens, i2);
-        string = this.spacesFromEnd(tokens) + string;
-        if (string !== " !important") node2.raws.important = string;
-        break;
-      } else if (token[1].toLowerCase() === "important") {
-        let cache = tokens.slice(0);
-        let str = "";
-        for (let j = i2; j > 0; j--) {
-          let type = cache[j][0];
-          if (str.trim().indexOf("!") === 0 && type !== "space") {
-            break;
-          }
-          str = cache.pop()[1] + str;
-        }
-        if (str.trim().indexOf("!") === 0) {
-          node2.important = true;
-          node2.raws.important = str;
-          tokens = cache;
+    freeSemicolon(token) {
+      this.spaces += token[1];
+      if (this.current.nodes) {
+        let prev = this.current.nodes[this.current.nodes.length - 1];
+        if (prev && prev.type === "rule" && !prev.raws.ownSemicolon) {
+          prev.raws.ownSemicolon = this.spaces;
+          this.spaces = "";
+          prev.source.end = this.getPosition(token[2]);
+          prev.source.end.offset += prev.raws.ownSemicolon.length;
         }
       }
-      if (token[0] !== "space" && token[0] !== "comment") {
-        break;
-      }
     }
-    let hasWord = tokens.some((i2) => i2[0] !== "space" && i2[0] !== "comment");
-    if (hasWord) {
-      node2.raws.between += firstSpaces.map((i2) => i2[1]).join("");
-      firstSpaces = [];
+    // Helpers
+    getPosition(offset) {
+      let pos = this.input.fromOffset(offset);
+      return {
+        column: pos.col,
+        line: pos.line,
+        offset
+      };
     }
-    this.raw(node2, "value", firstSpaces.concat(tokens), customProperty);
-    if (node2.value.includes(":") && !customProperty) {
-      this.checkMissedSemicolon(tokens);
+    init(node2, offset) {
+      this.current.push(node2);
+      node2.source = {
+        input: this.input,
+        start: this.getPosition(offset)
+      };
+      node2.raws.before = this.spaces;
+      this.spaces = "";
+      if (node2.type !== "comment") this.semicolon = false;
     }
-  }
-  doubleColon(token) {
-    throw this.input.error(
-      "Double colon",
-      { offset: token[2] },
-      { offset: token[2] + token[1].length }
-    );
-  }
-  emptyRule(token) {
-    let node2 = new Rule$2();
-    this.init(node2, token[2]);
-    node2.selector = "";
-    node2.raws.between = "";
-    this.current = node2;
-  }
-  end(token) {
-    if (this.current.nodes && this.current.nodes.length) {
-      this.current.raws.semicolon = this.semicolon;
-    }
-    this.semicolon = false;
-    this.current.raws.after = (this.current.raws.after || "") + this.spaces;
-    this.spaces = "";
-    if (this.current.parent) {
-      this.current.source.end = this.getPosition(token[2]);
-      this.current.source.end.offset++;
-      this.current = this.current.parent;
-    } else {
-      this.unexpectedClose(token);
-    }
-  }
-  endFile() {
-    if (this.current.parent) this.unclosedBlock();
-    if (this.current.nodes && this.current.nodes.length) {
-      this.current.raws.semicolon = this.semicolon;
-    }
-    this.current.raws.after = (this.current.raws.after || "") + this.spaces;
-    this.root.source.end = this.getPosition(this.tokenizer.position());
-  }
-  freeSemicolon(token) {
-    this.spaces += token[1];
-    if (this.current.nodes) {
-      let prev = this.current.nodes[this.current.nodes.length - 1];
-      if (prev && prev.type === "rule" && !prev.raws.ownSemicolon) {
-        prev.raws.ownSemicolon = this.spaces;
-        this.spaces = "";
-      }
-    }
-  }
-  // Helpers
-  getPosition(offset) {
-    let pos = this.input.fromOffset(offset);
-    return {
-      column: pos.col,
-      line: pos.line,
-      offset
-    };
-  }
-  init(node2, offset) {
-    this.current.push(node2);
-    node2.source = {
-      input: this.input,
-      start: this.getPosition(offset)
-    };
-    node2.raws.before = this.spaces;
-    this.spaces = "";
-    if (node2.type !== "comment") this.semicolon = false;
-  }
-  other(start) {
-    let end = false;
-    let type = null;
-    let colon = false;
-    let bracket = null;
-    let brackets = [];
-    let customProperty = start[1].startsWith("--");
-    let tokens = [];
-    let token = start;
-    while (token) {
-      type = token[0];
-      tokens.push(token);
-      if (type === "(" || type === "[") {
-        if (!bracket) bracket = token;
-        brackets.push(type === "(" ? ")" : "]");
-      } else if (customProperty && colon && type === "{") {
-        if (!bracket) bracket = token;
-        brackets.push("}");
-      } else if (brackets.length === 0) {
-        if (type === ";") {
-          if (colon) {
-            this.decl(tokens, customProperty);
+    other(start) {
+      let end = false;
+      let type = null;
+      let colon = false;
+      let bracket = null;
+      let brackets = [];
+      let customProperty = start[1].startsWith("--");
+      let tokens = [];
+      let token = start;
+      while (token) {
+        type = token[0];
+        tokens.push(token);
+        if (type === "(" || type === "[") {
+          if (!bracket) bracket = token;
+          brackets.push(type === "(" ? ")" : "]");
+        } else if (customProperty && colon && type === "{") {
+          if (!bracket) bracket = token;
+          brackets.push("}");
+        } else if (brackets.length === 0) {
+          if (type === ";") {
+            if (colon) {
+              this.decl(tokens, customProperty);
+              return;
+            } else {
+              break;
+            }
+          } else if (type === "{") {
+            this.rule(tokens);
             return;
-          } else {
+          } else if (type === "}") {
+            this.tokenizer.back(tokens.pop());
+            end = true;
             break;
+          } else if (type === ":") {
+            colon = true;
           }
-        } else if (type === "{") {
-          this.rule(tokens);
-          return;
-        } else if (type === "}") {
-          this.tokenizer.back(tokens.pop());
-          end = true;
-          break;
-        } else if (type === ":") {
-          colon = true;
+        } else if (type === brackets[brackets.length - 1]) {
+          brackets.pop();
+          if (brackets.length === 0) bracket = null;
         }
-      } else if (type === brackets[brackets.length - 1]) {
-        brackets.pop();
-        if (brackets.length === 0) bracket = null;
+        token = this.tokenizer.nextToken();
       }
-      token = this.tokenizer.nextToken();
+      if (this.tokenizer.endOfFile()) end = true;
+      if (brackets.length > 0) this.unclosedBracket(bracket);
+      if (end && colon) {
+        if (!customProperty) {
+          while (tokens.length) {
+            token = tokens[tokens.length - 1][0];
+            if (token !== "space" && token !== "comment") break;
+            this.tokenizer.back(tokens.pop());
+          }
+        }
+        this.decl(tokens, customProperty);
+      } else {
+        this.unknownWord(tokens);
+      }
     }
-    if (this.tokenizer.endOfFile()) end = true;
-    if (brackets.length > 0) this.unclosedBracket(bracket);
-    if (end && colon) {
-      if (!customProperty) {
-        while (tokens.length) {
-          token = tokens[tokens.length - 1][0];
-          if (token !== "space" && token !== "comment") break;
-          this.tokenizer.back(tokens.pop());
+    parse() {
+      let token;
+      while (!this.tokenizer.endOfFile()) {
+        token = this.tokenizer.nextToken();
+        switch (token[0]) {
+          case "space":
+            this.spaces += token[1];
+            break;
+          case ";":
+            this.freeSemicolon(token);
+            break;
+          case "}":
+            this.end(token);
+            break;
+          case "comment":
+            this.comment(token);
+            break;
+          case "at-word":
+            this.atrule(token);
+            break;
+          case "{":
+            this.emptyRule(token);
+            break;
+          default:
+            this.other(token);
+            break;
         }
       }
-      this.decl(tokens, customProperty);
-    } else {
-      this.unknownWord(tokens);
+      this.endFile();
     }
-  }
-  parse() {
-    let token;
-    while (!this.tokenizer.endOfFile()) {
-      token = this.tokenizer.nextToken();
-      switch (token[0]) {
-        case "space":
-          this.spaces += token[1];
-          break;
-        case ";":
-          this.freeSemicolon(token);
-          break;
-        case "}":
-          this.end(token);
-          break;
-        case "comment":
-          this.comment(token);
-          break;
-        case "at-word":
-          this.atrule(token);
-          break;
-        case "{":
-          this.emptyRule(token);
-          break;
-        default:
-          this.other(token);
-          break;
-      }
+    precheckMissedSemicolon() {
     }
-    this.endFile();
-  }
-  precheckMissedSemicolon() {
-  }
-  raw(node2, prop, tokens, customProperty) {
-    let token, type;
-    let length = tokens.length;
-    let value = "";
-    let clean = true;
-    let next, prev;
-    for (let i2 = 0; i2 < length; i2 += 1) {
-      token = tokens[i2];
-      type = token[0];
-      if (type === "space" && i2 === length - 1 && !customProperty) {
-        clean = false;
-      } else if (type === "comment") {
-        prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
-        next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
-        if (!SAFE_COMMENT_NEIGHBOR[prev] && !SAFE_COMMENT_NEIGHBOR[next]) {
-          if (value.slice(-1) === ",") {
-            clean = false;
+    raw(node2, prop, tokens, customProperty) {
+      let token, type;
+      let length = tokens.length;
+      let value = "";
+      let clean = true;
+      let next, prev;
+      for (let i2 = 0; i2 < length; i2 += 1) {
+        token = tokens[i2];
+        type = token[0];
+        if (type === "space" && i2 === length - 1 && !customProperty) {
+          clean = false;
+        } else if (type === "comment") {
+          prev = tokens[i2 - 1] ? tokens[i2 - 1][0] : "empty";
+          next = tokens[i2 + 1] ? tokens[i2 + 1][0] : "empty";
+          if (!SAFE_COMMENT_NEIGHBOR[prev] && !SAFE_COMMENT_NEIGHBOR[next]) {
+            if (value.slice(-1) === ",") {
+              clean = false;
+            } else {
+              value += token[1];
+            }
           } else {
-            value += token[1];
+            clean = false;
           }
         } else {
-          clean = false;
+          value += token[1];
+        }
+      }
+      if (!clean) {
+        let raw = tokens.reduce((all, i2) => all + i2[1], "");
+        node2.raws[prop] = { raw, value };
+      }
+      node2[prop] = value;
+    }
+    rule(tokens) {
+      tokens.pop();
+      let node2 = new Rule();
+      this.init(node2, tokens[0][2]);
+      node2.raws.between = this.spacesAndCommentsFromEnd(tokens);
+      this.raw(node2, "selector", tokens);
+      this.current = node2;
+    }
+    spacesAndCommentsFromEnd(tokens) {
+      let lastTokenType;
+      let spaces = "";
+      while (tokens.length) {
+        lastTokenType = tokens[tokens.length - 1][0];
+        if (lastTokenType !== "space" && lastTokenType !== "comment") break;
+        spaces = tokens.pop()[1] + spaces;
+      }
+      return spaces;
+    }
+    // Errors
+    spacesAndCommentsFromStart(tokens) {
+      let next;
+      let spaces = "";
+      while (tokens.length) {
+        next = tokens[0][0];
+        if (next !== "space" && next !== "comment") break;
+        spaces += tokens.shift()[1];
+      }
+      return spaces;
+    }
+    spacesFromEnd(tokens) {
+      let lastTokenType;
+      let spaces = "";
+      while (tokens.length) {
+        lastTokenType = tokens[tokens.length - 1][0];
+        if (lastTokenType !== "space") break;
+        spaces = tokens.pop()[1] + spaces;
+      }
+      return spaces;
+    }
+    stringFrom(tokens, from) {
+      let result2 = "";
+      for (let i2 = from; i2 < tokens.length; i2++) {
+        result2 += tokens[i2][1];
+      }
+      tokens.splice(from, tokens.length - from);
+      return result2;
+    }
+    unclosedBlock() {
+      let pos = this.current.source.start;
+      throw this.input.error("Unclosed block", pos.line, pos.column);
+    }
+    unclosedBracket(bracket) {
+      throw this.input.error(
+        "Unclosed bracket",
+        { offset: bracket[2] },
+        { offset: bracket[2] + 1 }
+      );
+    }
+    unexpectedClose(token) {
+      throw this.input.error(
+        "Unexpected }",
+        { offset: token[2] },
+        { offset: token[2] + 1 }
+      );
+    }
+    unknownWord(tokens) {
+      throw this.input.error(
+        "Unknown word " + tokens[0][1],
+        { offset: tokens[0][2] },
+        { offset: tokens[0][2] + tokens[0][1].length }
+      );
+    }
+    unnamedAtrule(node2, token) {
+      throw this.input.error(
+        "At-rule without name",
+        { offset: token[2] },
+        { offset: token[2] + token[1].length }
+      );
+    }
+  }
+  parser = Parser;
+  return parser;
+}
+var parse_1;
+var hasRequiredParse;
+function requireParse() {
+  if (hasRequiredParse) return parse_1;
+  hasRequiredParse = 1;
+  let Container = requireContainer();
+  let Input = requireInput();
+  let Parser = requireParser();
+  function parse(css, opts) {
+    let input2 = new Input(css, opts);
+    let parser2 = new Parser(input2);
+    try {
+      parser2.parse();
+    } catch (e2) {
+      if (true) {
+        if (e2.name === "CssSyntaxError" && opts && opts.from) {
+          if (/\.scss$/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse SCSS with the standard CSS parser; try again with the postcss-scss parser";
+          } else if (/\.sass/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse Sass with the standard CSS parser; try again with the postcss-sass parser";
+          } else if (/\.less$/i.test(opts.from)) {
+            e2.message += "\nYou tried to parse Less with the standard CSS parser; try again with the postcss-less parser";
+          }
+        }
+      }
+      throw e2;
+    }
+    return parser2.root;
+  }
+  parse_1 = parse;
+  parse.default = parse;
+  Container.registerParse(parse);
+  return parse_1;
+}
+var warning;
+var hasRequiredWarning;
+function requireWarning() {
+  if (hasRequiredWarning) return warning;
+  hasRequiredWarning = 1;
+  class Warning {
+    constructor(text, opts = {}) {
+      this.type = "warning";
+      this.text = text;
+      if (opts.node && opts.node.source) {
+        let range = opts.node.rangeBy(opts);
+        this.line = range.start.line;
+        this.column = range.start.column;
+        this.endLine = range.end.line;
+        this.endColumn = range.end.column;
+      }
+      for (let opt in opts) this[opt] = opts[opt];
+    }
+    toString() {
+      if (this.node) {
+        return this.node.error(this.text, {
+          index: this.index,
+          plugin: this.plugin,
+          word: this.word
+        }).message;
+      }
+      if (this.plugin) {
+        return this.plugin + ": " + this.text;
+      }
+      return this.text;
+    }
+  }
+  warning = Warning;
+  Warning.default = Warning;
+  return warning;
+}
+var result;
+var hasRequiredResult;
+function requireResult() {
+  if (hasRequiredResult) return result;
+  hasRequiredResult = 1;
+  let Warning = requireWarning();
+  class Result {
+    get content() {
+      return this.css;
+    }
+    constructor(processor2, root2, opts) {
+      this.processor = processor2;
+      this.messages = [];
+      this.root = root2;
+      this.opts = opts;
+      this.css = "";
+      this.map = void 0;
+    }
+    toString() {
+      return this.css;
+    }
+    warn(text, opts = {}) {
+      if (!opts.plugin) {
+        if (this.lastPlugin && this.lastPlugin.postcssPlugin) {
+          opts.plugin = this.lastPlugin.postcssPlugin;
+        }
+      }
+      let warning2 = new Warning(text, opts);
+      this.messages.push(warning2);
+      return warning2;
+    }
+    warnings() {
+      return this.messages.filter((i2) => i2.type === "warning");
+    }
+  }
+  result = Result;
+  Result.default = Result;
+  return result;
+}
+var warnOnce;
+var hasRequiredWarnOnce;
+function requireWarnOnce() {
+  if (hasRequiredWarnOnce) return warnOnce;
+  hasRequiredWarnOnce = 1;
+  let printed = {};
+  warnOnce = function warnOnce2(message) {
+    if (printed[message]) return;
+    printed[message] = true;
+    if (typeof console !== "undefined" && console.warn) {
+      console.warn(message);
+    }
+  };
+  return warnOnce;
+}
+var lazyResult;
+var hasRequiredLazyResult;
+function requireLazyResult() {
+  if (hasRequiredLazyResult) return lazyResult;
+  hasRequiredLazyResult = 1;
+  let Container = requireContainer();
+  let Document2 = requireDocument();
+  let MapGenerator = requireMapGenerator();
+  let parse = requireParse();
+  let Result = requireResult();
+  let Root = requireRoot();
+  let stringify = requireStringify();
+  let { isClean, my } = requireSymbols();
+  let warnOnce2 = requireWarnOnce();
+  const TYPE_TO_CLASS_NAME = {
+    atrule: "AtRule",
+    comment: "Comment",
+    decl: "Declaration",
+    document: "Document",
+    root: "Root",
+    rule: "Rule"
+  };
+  const PLUGIN_PROPS = {
+    AtRule: true,
+    AtRuleExit: true,
+    Comment: true,
+    CommentExit: true,
+    Declaration: true,
+    DeclarationExit: true,
+    Document: true,
+    DocumentExit: true,
+    Once: true,
+    OnceExit: true,
+    postcssPlugin: true,
+    prepare: true,
+    Root: true,
+    RootExit: true,
+    Rule: true,
+    RuleExit: true
+  };
+  const NOT_VISITORS = {
+    Once: true,
+    postcssPlugin: true,
+    prepare: true
+  };
+  const CHILDREN = 0;
+  function isPromise(obj) {
+    return typeof obj === "object" && typeof obj.then === "function";
+  }
+  function getEvents(node2) {
+    let key = false;
+    let type = TYPE_TO_CLASS_NAME[node2.type];
+    if (node2.type === "decl") {
+      key = node2.prop.toLowerCase();
+    } else if (node2.type === "atrule") {
+      key = node2.name.toLowerCase();
+    }
+    if (key && node2.append) {
+      return [
+        type,
+        type + "-" + key,
+        CHILDREN,
+        type + "Exit",
+        type + "Exit-" + key
+      ];
+    } else if (key) {
+      return [type, type + "-" + key, type + "Exit", type + "Exit-" + key];
+    } else if (node2.append) {
+      return [type, CHILDREN, type + "Exit"];
+    } else {
+      return [type, type + "Exit"];
+    }
+  }
+  function toStack(node2) {
+    let events;
+    if (node2.type === "document") {
+      events = ["Document", CHILDREN, "DocumentExit"];
+    } else if (node2.type === "root") {
+      events = ["Root", CHILDREN, "RootExit"];
+    } else {
+      events = getEvents(node2);
+    }
+    return {
+      eventIndex: 0,
+      events,
+      iterator: 0,
+      node: node2,
+      visitorIndex: 0,
+      visitors: []
+    };
+  }
+  function cleanMarks(node2) {
+    node2[isClean] = false;
+    if (node2.nodes) node2.nodes.forEach((i2) => cleanMarks(i2));
+    return node2;
+  }
+  let postcss2 = {};
+  class LazyResult {
+    get content() {
+      return this.stringify().content;
+    }
+    get css() {
+      return this.stringify().css;
+    }
+    get map() {
+      return this.stringify().map;
+    }
+    get messages() {
+      return this.sync().messages;
+    }
+    get opts() {
+      return this.result.opts;
+    }
+    get processor() {
+      return this.result.processor;
+    }
+    get root() {
+      return this.sync().root;
+    }
+    get [Symbol.toStringTag]() {
+      return "LazyResult";
+    }
+    constructor(processor2, css, opts) {
+      this.stringified = false;
+      this.processed = false;
+      let root2;
+      if (typeof css === "object" && css !== null && (css.type === "root" || css.type === "document")) {
+        root2 = cleanMarks(css);
+      } else if (css instanceof LazyResult || css instanceof Result) {
+        root2 = cleanMarks(css.root);
+        if (css.map) {
+          if (typeof opts.map === "undefined") opts.map = {};
+          if (!opts.map.inline) opts.map.inline = false;
+          opts.map.prev = css.map;
         }
       } else {
-        value += token[1];
+        let parser2 = parse;
+        if (opts.syntax) parser2 = opts.syntax.parse;
+        if (opts.parser) parser2 = opts.parser;
+        if (parser2.parse) parser2 = parser2.parse;
+        try {
+          root2 = parser2(css, opts);
+        } catch (error) {
+          this.processed = true;
+          this.error = error;
+        }
+        if (root2 && !root2[my]) {
+          Container.rebuild(root2);
+        }
+      }
+      this.result = new Result(processor2, root2, opts);
+      this.helpers = __spreadProps(__spreadValues({}, postcss2), { postcss: postcss2, result: this.result });
+      this.plugins = this.processor.plugins.map((plugin) => {
+        if (typeof plugin === "object" && plugin.prepare) {
+          return __spreadValues(__spreadValues({}, plugin), plugin.prepare(this.result));
+        } else {
+          return plugin;
+        }
+      });
+    }
+    async() {
+      if (this.error) return Promise.reject(this.error);
+      if (this.processed) return Promise.resolve(this.result);
+      if (!this.processing) {
+        this.processing = this.runAsync();
+      }
+      return this.processing;
+    }
+    catch(onRejected) {
+      return this.async().catch(onRejected);
+    }
+    finally(onFinally) {
+      return this.async().then(onFinally, onFinally);
+    }
+    getAsyncError() {
+      throw new Error("Use process(css).then(cb) to work with async plugins");
+    }
+    handleError(error, node2) {
+      let plugin = this.result.lastPlugin;
+      try {
+        if (node2) node2.addToError(error);
+        this.error = error;
+        if (error.name === "CssSyntaxError" && !error.plugin) {
+          error.plugin = plugin.postcssPlugin;
+          error.setMessage();
+        } else if (plugin.postcssVersion) {
+          if (true) {
+            let pluginName = plugin.postcssPlugin;
+            let pluginVer = plugin.postcssVersion;
+            let runtimeVer = this.result.processor.version;
+            let a2 = pluginVer.split(".");
+            let b2 = runtimeVer.split(".");
+            if (a2[0] !== b2[0] || parseInt(a2[1]) > parseInt(b2[1])) {
+              console.error(
+                "Unknown error from PostCSS plugin. Your current PostCSS version is " + runtimeVer + ", but " + pluginName + " uses " + pluginVer + ". Perhaps this is the source of the error below."
+              );
+            }
+          }
+        }
+      } catch (err) {
+        if (console && console.error) console.error(err);
+      }
+      return error;
+    }
+    prepareVisitors() {
+      this.listeners = {};
+      let add = (plugin, type, cb) => {
+        if (!this.listeners[type]) this.listeners[type] = [];
+        this.listeners[type].push([plugin, cb]);
+      };
+      for (let plugin of this.plugins) {
+        if (typeof plugin === "object") {
+          for (let event in plugin) {
+            if (!PLUGIN_PROPS[event] && /^[A-Z]/.test(event)) {
+              throw new Error(
+                `Unknown event ${event} in ${plugin.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
+              );
+            }
+            if (!NOT_VISITORS[event]) {
+              if (typeof plugin[event] === "object") {
+                for (let filter in plugin[event]) {
+                  if (filter === "*") {
+                    add(plugin, event, plugin[event][filter]);
+                  } else {
+                    add(
+                      plugin,
+                      event + "-" + filter.toLowerCase(),
+                      plugin[event][filter]
+                    );
+                  }
+                }
+              } else if (typeof plugin[event] === "function") {
+                add(plugin, event, plugin[event]);
+              }
+            }
+          }
+        }
+      }
+      this.hasListener = Object.keys(this.listeners).length > 0;
+    }
+    async runAsync() {
+      this.plugin = 0;
+      for (let i2 = 0; i2 < this.plugins.length; i2++) {
+        let plugin = this.plugins[i2];
+        let promise = this.runOnRoot(plugin);
+        if (isPromise(promise)) {
+          try {
+            await promise;
+          } catch (error) {
+            throw this.handleError(error);
+          }
+        }
+      }
+      this.prepareVisitors();
+      if (this.hasListener) {
+        let root2 = this.result.root;
+        while (!root2[isClean]) {
+          root2[isClean] = true;
+          let stack = [toStack(root2)];
+          while (stack.length > 0) {
+            let promise = this.visitTick(stack);
+            if (isPromise(promise)) {
+              try {
+                await promise;
+              } catch (e2) {
+                let node2 = stack[stack.length - 1].node;
+                throw this.handleError(e2, node2);
+              }
+            }
+          }
+        }
+        if (this.listeners.OnceExit) {
+          for (let [plugin, visitor] of this.listeners.OnceExit) {
+            this.result.lastPlugin = plugin;
+            try {
+              if (root2.type === "document") {
+                let roots = root2.nodes.map(
+                  (subRoot) => visitor(subRoot, this.helpers)
+                );
+                await Promise.all(roots);
+              } else {
+                await visitor(root2, this.helpers);
+              }
+            } catch (e2) {
+              throw this.handleError(e2);
+            }
+          }
+        }
+      }
+      this.processed = true;
+      return this.stringify();
+    }
+    runOnRoot(plugin) {
+      this.result.lastPlugin = plugin;
+      try {
+        if (typeof plugin === "object" && plugin.Once) {
+          if (this.result.root.type === "document") {
+            let roots = this.result.root.nodes.map(
+              (root2) => plugin.Once(root2, this.helpers)
+            );
+            if (isPromise(roots[0])) {
+              return Promise.all(roots);
+            }
+            return roots;
+          }
+          return plugin.Once(this.result.root, this.helpers);
+        } else if (typeof plugin === "function") {
+          return plugin(this.result.root, this.result);
+        }
+      } catch (error) {
+        throw this.handleError(error);
       }
     }
-    if (!clean) {
-      let raw = tokens.reduce((all, i2) => all + i2[1], "");
-      node2.raws[prop] = { raw, value };
+    stringify() {
+      if (this.error) throw this.error;
+      if (this.stringified) return this.result;
+      this.stringified = true;
+      this.sync();
+      let opts = this.result.opts;
+      let str = stringify;
+      if (opts.syntax) str = opts.syntax.stringify;
+      if (opts.stringifier) str = opts.stringifier;
+      if (str.stringify) str = str.stringify;
+      let map = new MapGenerator(str, this.result.root, this.result.opts);
+      let data = map.generate();
+      this.result.css = data[0];
+      this.result.map = data[1];
+      return this.result;
     }
-    node2[prop] = value;
-  }
-  rule(tokens) {
-    tokens.pop();
-    let node2 = new Rule$2();
-    this.init(node2, tokens[0][2]);
-    node2.raws.between = this.spacesAndCommentsFromEnd(tokens);
-    this.raw(node2, "selector", tokens);
-    this.current = node2;
-  }
-  spacesAndCommentsFromEnd(tokens) {
-    let lastTokenType;
-    let spaces = "";
-    while (tokens.length) {
-      lastTokenType = tokens[tokens.length - 1][0];
-      if (lastTokenType !== "space" && lastTokenType !== "comment") break;
-      spaces = tokens.pop()[1] + spaces;
+    sync() {
+      if (this.error) throw this.error;
+      if (this.processed) return this.result;
+      this.processed = true;
+      if (this.processing) {
+        throw this.getAsyncError();
+      }
+      for (let plugin of this.plugins) {
+        let promise = this.runOnRoot(plugin);
+        if (isPromise(promise)) {
+          throw this.getAsyncError();
+        }
+      }
+      this.prepareVisitors();
+      if (this.hasListener) {
+        let root2 = this.result.root;
+        while (!root2[isClean]) {
+          root2[isClean] = true;
+          this.walkSync(root2);
+        }
+        if (this.listeners.OnceExit) {
+          if (root2.type === "document") {
+            for (let subRoot of root2.nodes) {
+              this.visitSync(this.listeners.OnceExit, subRoot);
+            }
+          } else {
+            this.visitSync(this.listeners.OnceExit, root2);
+          }
+        }
+      }
+      return this.result;
     }
-    return spaces;
-  }
-  // Errors
-  spacesAndCommentsFromStart(tokens) {
-    let next;
-    let spaces = "";
-    while (tokens.length) {
-      next = tokens[0][0];
-      if (next !== "space" && next !== "comment") break;
-      spaces += tokens.shift()[1];
+    then(onFulfilled, onRejected) {
+      if (true) {
+        if (!("from" in this.opts)) {
+          warnOnce2(
+            "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
+          );
+        }
+      }
+      return this.async().then(onFulfilled, onRejected);
     }
-    return spaces;
-  }
-  spacesFromEnd(tokens) {
-    let lastTokenType;
-    let spaces = "";
-    while (tokens.length) {
-      lastTokenType = tokens[tokens.length - 1][0];
-      if (lastTokenType !== "space") break;
-      spaces = tokens.pop()[1] + spaces;
+    toString() {
+      return this.css;
     }
-    return spaces;
-  }
-  stringFrom(tokens, from) {
-    let result2 = "";
-    for (let i2 = from; i2 < tokens.length; i2++) {
-      result2 += tokens[i2][1];
-    }
-    tokens.splice(from, tokens.length - from);
-    return result2;
-  }
-  unclosedBlock() {
-    let pos = this.current.source.start;
-    throw this.input.error("Unclosed block", pos.line, pos.column);
-  }
-  unclosedBracket(bracket) {
-    throw this.input.error(
-      "Unclosed bracket",
-      { offset: bracket[2] },
-      { offset: bracket[2] + 1 }
-    );
-  }
-  unexpectedClose(token) {
-    throw this.input.error(
-      "Unexpected }",
-      { offset: token[2] },
-      { offset: token[2] + 1 }
-    );
-  }
-  unknownWord(tokens) {
-    throw this.input.error(
-      "Unknown word",
-      { offset: tokens[0][2] },
-      { offset: tokens[0][2] + tokens[0][1].length }
-    );
-  }
-  unnamedAtrule(node2, token) {
-    throw this.input.error(
-      "At-rule without name",
-      { offset: token[2] },
-      { offset: token[2] + token[1].length }
-    );
-  }
-};
-var parser = Parser$1;
-let Container$2 = container;
-let Parser22 = parser;
-let Input$2 = input;
-function parse$3(css, opts) {
-  let input2 = new Input$2(css, opts);
-  let parser2 = new Parser22(input2);
-  try {
-    parser2.parse();
-  } catch (e2) {
-    if (true) {
-      if (e2.name === "CssSyntaxError" && opts && opts.from) {
-        if (/\.scss$/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse SCSS with the standard CSS parser; try again with the postcss-scss parser";
-        } else if (/\.sass/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse Sass with the standard CSS parser; try again with the postcss-sass parser";
-        } else if (/\.less$/i.test(opts.from)) {
-          e2.message += "\nYou tried to parse Less with the standard CSS parser; try again with the postcss-less parser";
+    visitSync(visitors, node2) {
+      for (let [plugin, visitor] of visitors) {
+        this.result.lastPlugin = plugin;
+        let promise;
+        try {
+          promise = visitor(node2, this.helpers);
+        } catch (e2) {
+          throw this.handleError(e2, node2.proxyOf);
+        }
+        if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
+          return true;
+        }
+        if (isPromise(promise)) {
+          throw this.getAsyncError();
         }
       }
     }
-    throw e2;
-  }
-  return parser2.root;
-}
-var parse_1 = parse$3;
-parse$3.default = parse$3;
-Container$2.registerParse(parse$3);
-let { isClean, my } = symbols;
-let MapGenerator$1 = mapGenerator;
-let stringify$2 = stringify_1;
-let Container$1 = container;
-let Document$2 = document$1;
-let warnOnce$1 = warnOnce$2;
-let Result$2 = result;
-let parse$2 = parse_1;
-let Root$3 = root;
-const TYPE_TO_CLASS_NAME = {
-  atrule: "AtRule",
-  comment: "Comment",
-  decl: "Declaration",
-  document: "Document",
-  root: "Root",
-  rule: "Rule"
-};
-const PLUGIN_PROPS = {
-  AtRule: true,
-  AtRuleExit: true,
-  Comment: true,
-  CommentExit: true,
-  Declaration: true,
-  DeclarationExit: true,
-  Document: true,
-  DocumentExit: true,
-  Once: true,
-  OnceExit: true,
-  postcssPlugin: true,
-  prepare: true,
-  Root: true,
-  RootExit: true,
-  Rule: true,
-  RuleExit: true
-};
-const NOT_VISITORS = {
-  Once: true,
-  postcssPlugin: true,
-  prepare: true
-};
-const CHILDREN = 0;
-function isPromise(obj) {
-  return typeof obj === "object" && typeof obj.then === "function";
-}
-function getEvents(node2) {
-  let key = false;
-  let type = TYPE_TO_CLASS_NAME[node2.type];
-  if (node2.type === "decl") {
-    key = node2.prop.toLowerCase();
-  } else if (node2.type === "atrule") {
-    key = node2.name.toLowerCase();
-  }
-  if (key && node2.append) {
-    return [
-      type,
-      type + "-" + key,
-      CHILDREN,
-      type + "Exit",
-      type + "Exit-" + key
-    ];
-  } else if (key) {
-    return [type, type + "-" + key, type + "Exit", type + "Exit-" + key];
-  } else if (node2.append) {
-    return [type, CHILDREN, type + "Exit"];
-  } else {
-    return [type, type + "Exit"];
-  }
-}
-function toStack(node2) {
-  let events;
-  if (node2.type === "document") {
-    events = ["Document", CHILDREN, "DocumentExit"];
-  } else if (node2.type === "root") {
-    events = ["Root", CHILDREN, "RootExit"];
-  } else {
-    events = getEvents(node2);
-  }
-  return {
-    eventIndex: 0,
-    events,
-    iterator: 0,
-    node: node2,
-    visitorIndex: 0,
-    visitors: []
-  };
-}
-function cleanMarks(node2) {
-  node2[isClean] = false;
-  if (node2.nodes) node2.nodes.forEach((i2) => cleanMarks(i2));
-  return node2;
-}
-let postcss$2 = {};
-let LazyResult$2 = class LazyResult2 {
-  constructor(processor2, css, opts) {
-    this.stringified = false;
-    this.processed = false;
-    let root2;
-    if (typeof css === "object" && css !== null && (css.type === "root" || css.type === "document")) {
-      root2 = cleanMarks(css);
-    } else if (css instanceof LazyResult2 || css instanceof Result$2) {
-      root2 = cleanMarks(css.root);
-      if (css.map) {
-        if (typeof opts.map === "undefined") opts.map = {};
-        if (!opts.map.inline) opts.map.inline = false;
-        opts.map.prev = css.map;
+    visitTick(stack) {
+      let visit2 = stack[stack.length - 1];
+      let { node: node2, visitors } = visit2;
+      if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
+        stack.pop();
+        return;
       }
-    } else {
-      let parser2 = parse$2;
-      if (opts.syntax) parser2 = opts.syntax.parse;
-      if (opts.parser) parser2 = opts.parser;
-      if (parser2.parse) parser2 = parser2.parse;
+      if (visitors.length > 0 && visit2.visitorIndex < visitors.length) {
+        let [plugin, visitor] = visitors[visit2.visitorIndex];
+        visit2.visitorIndex += 1;
+        if (visit2.visitorIndex === visitors.length) {
+          visit2.visitors = [];
+          visit2.visitorIndex = 0;
+        }
+        this.result.lastPlugin = plugin;
+        try {
+          return visitor(node2.toProxy(), this.helpers);
+        } catch (e2) {
+          throw this.handleError(e2, node2);
+        }
+      }
+      if (visit2.iterator !== 0) {
+        let iterator = visit2.iterator;
+        let child;
+        while (child = node2.nodes[node2.indexes[iterator]]) {
+          node2.indexes[iterator] += 1;
+          if (!child[isClean]) {
+            child[isClean] = true;
+            stack.push(toStack(child));
+            return;
+          }
+        }
+        visit2.iterator = 0;
+        delete node2.indexes[iterator];
+      }
+      let events = visit2.events;
+      while (visit2.eventIndex < events.length) {
+        let event = events[visit2.eventIndex];
+        visit2.eventIndex += 1;
+        if (event === CHILDREN) {
+          if (node2.nodes && node2.nodes.length) {
+            node2[isClean] = true;
+            visit2.iterator = node2.getIterator();
+          }
+          return;
+        } else if (this.listeners[event]) {
+          visit2.visitors = this.listeners[event];
+          return;
+        }
+      }
+      stack.pop();
+    }
+    walkSync(node2) {
+      node2[isClean] = true;
+      let events = getEvents(node2);
+      for (let event of events) {
+        if (event === CHILDREN) {
+          if (node2.nodes) {
+            node2.each((child) => {
+              if (!child[isClean]) this.walkSync(child);
+            });
+          }
+        } else {
+          let visitors = this.listeners[event];
+          if (visitors) {
+            if (this.visitSync(visitors, node2.toProxy())) return;
+          }
+        }
+      }
+    }
+    warnings() {
+      return this.sync().warnings();
+    }
+  }
+  LazyResult.registerPostcss = (dependant) => {
+    postcss2 = dependant;
+  };
+  lazyResult = LazyResult;
+  LazyResult.default = LazyResult;
+  Root.registerLazyResult(LazyResult);
+  Document2.registerLazyResult(LazyResult);
+  return lazyResult;
+}
+var noWorkResult;
+var hasRequiredNoWorkResult;
+function requireNoWorkResult() {
+  if (hasRequiredNoWorkResult) return noWorkResult;
+  hasRequiredNoWorkResult = 1;
+  let MapGenerator = requireMapGenerator();
+  let parse = requireParse();
+  const Result = requireResult();
+  let stringify = requireStringify();
+  let warnOnce2 = requireWarnOnce();
+  class NoWorkResult {
+    get content() {
+      return this.result.css;
+    }
+    get css() {
+      return this.result.css;
+    }
+    get map() {
+      return this.result.map;
+    }
+    get messages() {
+      return [];
+    }
+    get opts() {
+      return this.result.opts;
+    }
+    get processor() {
+      return this.result.processor;
+    }
+    get root() {
+      if (this._root) {
+        return this._root;
+      }
+      let root2;
+      let parser2 = parse;
       try {
-        root2 = parser2(css, opts);
+        root2 = parser2(this._css, this._opts);
       } catch (error) {
-        this.processed = true;
         this.error = error;
       }
-      if (root2 && !root2[my]) {
-        Container$1.rebuild(root2);
-      }
-    }
-    this.result = new Result$2(processor2, root2, opts);
-    this.helpers = __spreadProps(__spreadValues({}, postcss$2), { postcss: postcss$2, result: this.result });
-    this.plugins = this.processor.plugins.map((plugin22) => {
-      if (typeof plugin22 === "object" && plugin22.prepare) {
-        return __spreadValues(__spreadValues({}, plugin22), plugin22.prepare(this.result));
+      if (this.error) {
+        throw this.error;
       } else {
-        return plugin22;
-      }
-    });
-  }
-  async() {
-    if (this.error) return Promise.reject(this.error);
-    if (this.processed) return Promise.resolve(this.result);
-    if (!this.processing) {
-      this.processing = this.runAsync();
-    }
-    return this.processing;
-  }
-  catch(onRejected) {
-    return this.async().catch(onRejected);
-  }
-  finally(onFinally) {
-    return this.async().then(onFinally, onFinally);
-  }
-  getAsyncError() {
-    throw new Error("Use process(css).then(cb) to work with async plugins");
-  }
-  handleError(error, node2) {
-    let plugin22 = this.result.lastPlugin;
-    try {
-      if (node2) node2.addToError(error);
-      this.error = error;
-      if (error.name === "CssSyntaxError" && !error.plugin) {
-        error.plugin = plugin22.postcssPlugin;
-        error.setMessage();
-      } else if (plugin22.postcssVersion) {
-        if (true) {
-          let pluginName = plugin22.postcssPlugin;
-          let pluginVer = plugin22.postcssVersion;
-          let runtimeVer = this.result.processor.version;
-          let a2 = pluginVer.split(".");
-          let b = runtimeVer.split(".");
-          if (a2[0] !== b[0] || parseInt(a2[1]) > parseInt(b[1])) {
-            console.error(
-              "Unknown error from PostCSS plugin. Your current PostCSS version is " + runtimeVer + ", but " + pluginName + " uses " + pluginVer + ". Perhaps this is the source of the error below."
-            );
-          }
-        }
-      }
-    } catch (err) {
-      if (console && console.error) console.error(err);
-    }
-    return error;
-  }
-  prepareVisitors() {
-    this.listeners = {};
-    let add = (plugin22, type, cb) => {
-      if (!this.listeners[type]) this.listeners[type] = [];
-      this.listeners[type].push([plugin22, cb]);
-    };
-    for (let plugin22 of this.plugins) {
-      if (typeof plugin22 === "object") {
-        for (let event in plugin22) {
-          if (!PLUGIN_PROPS[event] && /^[A-Z]/.test(event)) {
-            throw new Error(
-              `Unknown event ${event} in ${plugin22.postcssPlugin}. Try to update PostCSS (${this.processor.version} now).`
-            );
-          }
-          if (!NOT_VISITORS[event]) {
-            if (typeof plugin22[event] === "object") {
-              for (let filter in plugin22[event]) {
-                if (filter === "*") {
-                  add(plugin22, event, plugin22[event][filter]);
-                } else {
-                  add(
-                    plugin22,
-                    event + "-" + filter.toLowerCase(),
-                    plugin22[event][filter]
-                  );
-                }
-              }
-            } else if (typeof plugin22[event] === "function") {
-              add(plugin22, event, plugin22[event]);
-            }
-          }
-        }
+        this._root = root2;
+        return root2;
       }
     }
-    this.hasListener = Object.keys(this.listeners).length > 0;
-  }
-  async runAsync() {
-    this.plugin = 0;
-    for (let i2 = 0; i2 < this.plugins.length; i2++) {
-      let plugin22 = this.plugins[i2];
-      let promise = this.runOnRoot(plugin22);
-      if (isPromise(promise)) {
-        try {
-          await promise;
-        } catch (error) {
-          throw this.handleError(error);
+    get [Symbol.toStringTag]() {
+      return "NoWorkResult";
+    }
+    constructor(processor2, css, opts) {
+      css = css.toString();
+      this.stringified = false;
+      this._processor = processor2;
+      this._css = css;
+      this._opts = opts;
+      this._map = void 0;
+      let root2;
+      let str = stringify;
+      this.result = new Result(this._processor, root2, this._opts);
+      this.result.css = css;
+      let self2 = this;
+      Object.defineProperty(this.result, "root", {
+        get() {
+          return self2.root;
         }
+      });
+      let map = new MapGenerator(str, root2, this._opts, css);
+      if (map.isMap()) {
+        let [generatedCSS, generatedMap] = map.generate();
+        if (generatedCSS) {
+          this.result.css = generatedCSS;
+        }
+        if (generatedMap) {
+          this.result.map = generatedMap;
+        }
+      } else {
+        map.clearAnnotation();
+        this.result.css = map.css;
       }
     }
-    this.prepareVisitors();
-    if (this.hasListener) {
-      let root2 = this.result.root;
-      while (!root2[isClean]) {
-        root2[isClean] = true;
-        let stack = [toStack(root2)];
-        while (stack.length > 0) {
-          let promise = this.visitTick(stack);
-          if (isPromise(promise)) {
-            try {
-              await promise;
-            } catch (e2) {
-              let node2 = stack[stack.length - 1].node;
-              throw this.handleError(e2, node2);
-            }
-          }
-        }
-      }
-      if (this.listeners.OnceExit) {
-        for (let [plugin22, visitor] of this.listeners.OnceExit) {
-          this.result.lastPlugin = plugin22;
-          try {
-            if (root2.type === "document") {
-              let roots = root2.nodes.map(
-                (subRoot) => visitor(subRoot, this.helpers)
-              );
-              await Promise.all(roots);
-            } else {
-              await visitor(root2, this.helpers);
-            }
-          } catch (e2) {
-            throw this.handleError(e2);
-          }
-        }
-      }
+    async() {
+      if (this.error) return Promise.reject(this.error);
+      return Promise.resolve(this.result);
     }
-    this.processed = true;
-    return this.stringify();
-  }
-  runOnRoot(plugin22) {
-    this.result.lastPlugin = plugin22;
-    try {
-      if (typeof plugin22 === "object" && plugin22.Once) {
-        if (this.result.root.type === "document") {
-          let roots = this.result.root.nodes.map(
-            (root2) => plugin22.Once(root2, this.helpers)
+    catch(onRejected) {
+      return this.async().catch(onRejected);
+    }
+    finally(onFinally) {
+      return this.async().then(onFinally, onFinally);
+    }
+    sync() {
+      if (this.error) throw this.error;
+      return this.result;
+    }
+    then(onFulfilled, onRejected) {
+      if (true) {
+        if (!("from" in this._opts)) {
+          warnOnce2(
+            "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
           );
-          if (isPromise(roots[0])) {
-            return Promise.all(roots);
-          }
-          return roots;
         }
-        return plugin22.Once(this.result.root, this.helpers);
-      } else if (typeof plugin22 === "function") {
-        return plugin22(this.result.root, this.result);
       }
-    } catch (error) {
-      throw this.handleError(error);
+      return this.async().then(onFulfilled, onRejected);
+    }
+    toString() {
+      return this._css;
+    }
+    warnings() {
+      return [];
     }
   }
-  stringify() {
-    if (this.error) throw this.error;
-    if (this.stringified) return this.result;
-    this.stringified = true;
-    this.sync();
-    let opts = this.result.opts;
-    let str = stringify$2;
-    if (opts.syntax) str = opts.syntax.stringify;
-    if (opts.stringifier) str = opts.stringifier;
-    if (str.stringify) str = str.stringify;
-    let map = new MapGenerator$1(str, this.result.root, this.result.opts);
-    let data = map.generate();
-    this.result.css = data[0];
-    this.result.map = data[1];
-    return this.result;
-  }
-  sync() {
-    if (this.error) throw this.error;
-    if (this.processed) return this.result;
-    this.processed = true;
-    if (this.processing) {
-      throw this.getAsyncError();
+  noWorkResult = NoWorkResult;
+  NoWorkResult.default = NoWorkResult;
+  return noWorkResult;
+}
+var processor;
+var hasRequiredProcessor;
+function requireProcessor() {
+  if (hasRequiredProcessor) return processor;
+  hasRequiredProcessor = 1;
+  let Document2 = requireDocument();
+  let LazyResult = requireLazyResult();
+  let NoWorkResult = requireNoWorkResult();
+  let Root = requireRoot();
+  class Processor {
+    constructor(plugins = []) {
+      this.version = "8.5.6";
+      this.plugins = this.normalize(plugins);
     }
-    for (let plugin22 of this.plugins) {
-      let promise = this.runOnRoot(plugin22);
-      if (isPromise(promise)) {
-        throw this.getAsyncError();
-      }
-    }
-    this.prepareVisitors();
-    if (this.hasListener) {
-      let root2 = this.result.root;
-      while (!root2[isClean]) {
-        root2[isClean] = true;
-        this.walkSync(root2);
-      }
-      if (this.listeners.OnceExit) {
-        if (root2.type === "document") {
-          for (let subRoot of root2.nodes) {
-            this.visitSync(this.listeners.OnceExit, subRoot);
+    normalize(plugins) {
+      let normalized = [];
+      for (let i2 of plugins) {
+        if (i2.postcss === true) {
+          i2 = i2();
+        } else if (i2.postcss) {
+          i2 = i2.postcss;
+        }
+        if (typeof i2 === "object" && Array.isArray(i2.plugins)) {
+          normalized = normalized.concat(i2.plugins);
+        } else if (typeof i2 === "object" && i2.postcssPlugin) {
+          normalized.push(i2);
+        } else if (typeof i2 === "function") {
+          normalized.push(i2);
+        } else if (typeof i2 === "object" && (i2.parse || i2.stringify)) {
+          if (true) {
+            throw new Error(
+              "PostCSS syntaxes cannot be used as plugins. Instead, please use one of the syntax/parser/stringifier options as outlined in your PostCSS runner documentation."
+            );
           }
         } else {
-          this.visitSync(this.listeners.OnceExit, root2);
+          throw new Error(i2 + " is not a PostCSS plugin");
         }
       }
+      return normalized;
     }
-    return this.result;
-  }
-  then(onFulfilled, onRejected) {
-    if (true) {
-      if (!("from" in this.opts)) {
-        warnOnce$1(
-          "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
-        );
-      }
-    }
-    return this.async().then(onFulfilled, onRejected);
-  }
-  toString() {
-    return this.css;
-  }
-  visitSync(visitors, node2) {
-    for (let [plugin22, visitor] of visitors) {
-      this.result.lastPlugin = plugin22;
-      let promise;
-      try {
-        promise = visitor(node2, this.helpers);
-      } catch (e2) {
-        throw this.handleError(e2, node2.proxyOf);
-      }
-      if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
-        return true;
-      }
-      if (isPromise(promise)) {
-        throw this.getAsyncError();
-      }
-    }
-  }
-  visitTick(stack) {
-    let visit2 = stack[stack.length - 1];
-    let { node: node2, visitors } = visit2;
-    if (node2.type !== "root" && node2.type !== "document" && !node2.parent) {
-      stack.pop();
-      return;
-    }
-    if (visitors.length > 0 && visit2.visitorIndex < visitors.length) {
-      let [plugin22, visitor] = visitors[visit2.visitorIndex];
-      visit2.visitorIndex += 1;
-      if (visit2.visitorIndex === visitors.length) {
-        visit2.visitors = [];
-        visit2.visitorIndex = 0;
-      }
-      this.result.lastPlugin = plugin22;
-      try {
-        return visitor(node2.toProxy(), this.helpers);
-      } catch (e2) {
-        throw this.handleError(e2, node2);
-      }
-    }
-    if (visit2.iterator !== 0) {
-      let iterator = visit2.iterator;
-      let child;
-      while (child = node2.nodes[node2.indexes[iterator]]) {
-        node2.indexes[iterator] += 1;
-        if (!child[isClean]) {
-          child[isClean] = true;
-          stack.push(toStack(child));
-          return;
-        }
-      }
-      visit2.iterator = 0;
-      delete node2.indexes[iterator];
-    }
-    let events = visit2.events;
-    while (visit2.eventIndex < events.length) {
-      let event = events[visit2.eventIndex];
-      visit2.eventIndex += 1;
-      if (event === CHILDREN) {
-        if (node2.nodes && node2.nodes.length) {
-          node2[isClean] = true;
-          visit2.iterator = node2.getIterator();
-        }
-        return;
-      } else if (this.listeners[event]) {
-        visit2.visitors = this.listeners[event];
-        return;
-      }
-    }
-    stack.pop();
-  }
-  walkSync(node2) {
-    node2[isClean] = true;
-    let events = getEvents(node2);
-    for (let event of events) {
-      if (event === CHILDREN) {
-        if (node2.nodes) {
-          node2.each((child) => {
-            if (!child[isClean]) this.walkSync(child);
-          });
-        }
+    process(css, opts = {}) {
+      if (!this.plugins.length && !opts.parser && !opts.stringifier && !opts.syntax) {
+        return new NoWorkResult(this, css, opts);
       } else {
-        let visitors = this.listeners[event];
-        if (visitors) {
-          if (this.visitSync(visitors, node2.toProxy())) return;
-        }
+        return new LazyResult(this, css, opts);
       }
     }
-  }
-  warnings() {
-    return this.sync().warnings();
-  }
-  get content() {
-    return this.stringify().content;
-  }
-  get css() {
-    return this.stringify().css;
-  }
-  get map() {
-    return this.stringify().map;
-  }
-  get messages() {
-    return this.sync().messages;
-  }
-  get opts() {
-    return this.result.opts;
-  }
-  get processor() {
-    return this.result.processor;
-  }
-  get root() {
-    return this.sync().root;
-  }
-  get [Symbol.toStringTag]() {
-    return "LazyResult";
-  }
-};
-LazyResult$2.registerPostcss = (dependant) => {
-  postcss$2 = dependant;
-};
-var lazyResult = LazyResult$2;
-LazyResult$2.default = LazyResult$2;
-Root$3.registerLazyResult(LazyResult$2);
-Document$2.registerLazyResult(LazyResult$2);
-let MapGenerator22 = mapGenerator;
-let stringify$1 = stringify_1;
-let warnOnce22 = warnOnce$2;
-let parse$1 = parse_1;
-const Result$1 = result;
-let NoWorkResult$1 = class NoWorkResult2 {
-  constructor(processor2, css, opts) {
-    css = css.toString();
-    this.stringified = false;
-    this._processor = processor2;
-    this._css = css;
-    this._opts = opts;
-    this._map = void 0;
-    let root2;
-    let str = stringify$1;
-    this.result = new Result$1(this._processor, root2, this._opts);
-    this.result.css = css;
-    let self = this;
-    Object.defineProperty(this.result, "root", {
-      get() {
-        return self.root;
-      }
-    });
-    let map = new MapGenerator22(str, root2, this._opts, css);
-    if (map.isMap()) {
-      let [generatedCSS, generatedMap] = map.generate();
-      if (generatedCSS) {
-        this.result.css = generatedCSS;
-      }
-      if (generatedMap) {
-        this.result.map = generatedMap;
-      }
-    } else {
-      map.clearAnnotation();
-      this.result.css = map.css;
+    use(plugin) {
+      this.plugins = this.plugins.concat(this.normalize([plugin]));
+      return this;
     }
   }
-  async() {
-    if (this.error) return Promise.reject(this.error);
-    return Promise.resolve(this.result);
+  processor = Processor;
+  Processor.default = Processor;
+  Root.registerProcessor(Processor);
+  Document2.registerProcessor(Processor);
+  return processor;
+}
+var postcss_1;
+var hasRequiredPostcss;
+function requirePostcss() {
+  if (hasRequiredPostcss) return postcss_1;
+  hasRequiredPostcss = 1;
+  let AtRule = requireAtRule();
+  let Comment = requireComment();
+  let Container = requireContainer();
+  let CssSyntaxError = requireCssSyntaxError();
+  let Declaration = requireDeclaration();
+  let Document2 = requireDocument();
+  let fromJSON = requireFromJSON();
+  let Input = requireInput();
+  let LazyResult = requireLazyResult();
+  let list = requireList();
+  let Node2 = requireNode();
+  let parse = requireParse();
+  let Processor = requireProcessor();
+  let Result = requireResult();
+  let Root = requireRoot();
+  let Rule = requireRule();
+  let stringify = requireStringify();
+  let Warning = requireWarning();
+  function postcss2(...plugins) {
+    if (plugins.length === 1 && Array.isArray(plugins[0])) {
+      plugins = plugins[0];
+    }
+    return new Processor(plugins);
   }
-  catch(onRejected) {
-    return this.async().catch(onRejected);
-  }
-  finally(onFinally) {
-    return this.async().then(onFinally, onFinally);
-  }
-  sync() {
-    if (this.error) throw this.error;
-    return this.result;
-  }
-  then(onFulfilled, onRejected) {
-    if (true) {
-      if (!("from" in this._opts)) {
-        warnOnce22(
-          "Without `from` option PostCSS could generate wrong source map and will not find Browserslist config. Set it to CSS file path or to `undefined` to prevent this warning."
+  postcss2.plugin = function plugin(name, initializer) {
+    let warningPrinted = false;
+    function creator(...args) {
+      if (console && console.warn && !warningPrinted) {
+        warningPrinted = true;
+        console.warn(
+          name + ": postcss.plugin was deprecated. Migration guide:\nhttps://evilmartians.com/chronicles/postcss-8-plugin-migration"
         );
-      }
-    }
-    return this.async().then(onFulfilled, onRejected);
-  }
-  toString() {
-    return this._css;
-  }
-  warnings() {
-    return [];
-  }
-  get content() {
-    return this.result.css;
-  }
-  get css() {
-    return this.result.css;
-  }
-  get map() {
-    return this.result.map;
-  }
-  get messages() {
-    return [];
-  }
-  get opts() {
-    return this.result.opts;
-  }
-  get processor() {
-    return this.result.processor;
-  }
-  get root() {
-    if (this._root) {
-      return this._root;
-    }
-    let root2;
-    let parser2 = parse$1;
-    try {
-      root2 = parser2(this._css, this._opts);
-    } catch (error) {
-      this.error = error;
-    }
-    if (this.error) {
-      throw this.error;
-    } else {
-      this._root = root2;
-      return root2;
-    }
-  }
-  get [Symbol.toStringTag]() {
-    return "NoWorkResult";
-  }
-};
-var noWorkResult = NoWorkResult$1;
-NoWorkResult$1.default = NoWorkResult$1;
-let NoWorkResult22 = noWorkResult;
-let LazyResult$1 = lazyResult;
-let Document$1 = document$1;
-let Root$2 = root;
-let Processor$1 = class Processor2 {
-  constructor(plugins = []) {
-    this.version = "8.4.38";
-    this.plugins = this.normalize(plugins);
-  }
-  normalize(plugins) {
-    let normalized = [];
-    for (let i2 of plugins) {
-      if (i2.postcss === true) {
-        i2 = i2();
-      } else if (i2.postcss) {
-        i2 = i2.postcss;
-      }
-      if (typeof i2 === "object" && Array.isArray(i2.plugins)) {
-        normalized = normalized.concat(i2.plugins);
-      } else if (typeof i2 === "object" && i2.postcssPlugin) {
-        normalized.push(i2);
-      } else if (typeof i2 === "function") {
-        normalized.push(i2);
-      } else if (typeof i2 === "object" && (i2.parse || i2.stringify)) {
-        if (true) {
-          throw new Error(
-            "PostCSS syntaxes cannot be used as plugins. Instead, please use one of the syntax/parser/stringifier options as outlined in your PostCSS runner documentation."
+        if (process.env.LANG && process.env.LANG.startsWith("cn")) {
+          console.warn(
+            name + ": \u91CC\u9762 postcss.plugin \u88AB\u5F03\u7528. \u8FC1\u79FB\u6307\u5357:\nhttps://www.w3ctech.com/topic/2226"
           );
         }
-      } else {
-        throw new Error(i2 + " is not a PostCSS plugin");
       }
+      let transformer = initializer(...args);
+      transformer.postcssPlugin = name;
+      transformer.postcssVersion = new Processor().version;
+      return transformer;
     }
-    return normalized;
-  }
-  process(css, opts = {}) {
-    if (!this.plugins.length && !opts.parser && !opts.stringifier && !opts.syntax) {
-      return new NoWorkResult22(this, css, opts);
-    } else {
-      return new LazyResult$1(this, css, opts);
-    }
-  }
-  use(plugin22) {
-    this.plugins = this.plugins.concat(this.normalize([plugin22]));
-    return this;
-  }
-};
-var processor = Processor$1;
-Processor$1.default = Processor$1;
-Root$2.registerProcessor(Processor$1);
-Document$1.registerProcessor(Processor$1);
-let Declaration$1 = declaration;
-let PreviousMap22 = previousMap;
-let Comment$1 = comment;
-let AtRule$1 = atRule;
-let Input$1 = input;
-let Root$1 = root;
-let Rule$1 = rule;
-function fromJSON$1(json, inputs) {
-  if (Array.isArray(json)) return json.map((n2) => fromJSON$1(n2));
-  let _a2 = json, { inputs: ownInputs } = _a2, defaults = __objRest(_a2, ["inputs"]);
-  if (ownInputs) {
-    inputs = [];
-    for (let input2 of ownInputs) {
-      let inputHydrated = __spreadProps(__spreadValues({}, input2), { __proto__: Input$1.prototype });
-      if (inputHydrated.map) {
-        inputHydrated.map = __spreadProps(__spreadValues({}, inputHydrated.map), {
-          __proto__: PreviousMap22.prototype
-        });
+    let cache;
+    Object.defineProperty(creator, "postcss", {
+      get() {
+        if (!cache) cache = creator();
+        return cache;
       }
-      inputs.push(inputHydrated);
-    }
-  }
-  if (defaults.nodes) {
-    defaults.nodes = json.nodes.map((n2) => fromJSON$1(n2, inputs));
-  }
-  if (defaults.source) {
-    let _b = defaults.source, { inputId } = _b, source = __objRest(_b, ["inputId"]);
-    defaults.source = source;
-    if (inputId != null) {
-      defaults.source.input = inputs[inputId];
-    }
-  }
-  if (defaults.type === "root") {
-    return new Root$1(defaults);
-  } else if (defaults.type === "decl") {
-    return new Declaration$1(defaults);
-  } else if (defaults.type === "rule") {
-    return new Rule$1(defaults);
-  } else if (defaults.type === "comment") {
-    return new Comment$1(defaults);
-  } else if (defaults.type === "atrule") {
-    return new AtRule$1(defaults);
-  } else {
-    throw new Error("Unknown node type: " + json.type);
-  }
-}
-var fromJSON_1 = fromJSON$1;
-fromJSON$1.default = fromJSON$1;
-let CssSyntaxError22 = cssSyntaxError;
-let Declaration22 = declaration;
-let LazyResult22 = lazyResult;
-let Container22 = container;
-let Processor22 = processor;
-let stringify = stringify_1;
-let fromJSON = fromJSON_1;
-let Document222 = document$1;
-let Warning22 = warning;
-let Comment22 = comment;
-let AtRule22 = atRule;
-let Result22 = result;
-let Input22 = input;
-let parse = parse_1;
-let list = list_1;
-let Rule22 = rule;
-let Root22 = root;
-let Node22 = node;
-function postcss(...plugins) {
-  if (plugins.length === 1 && Array.isArray(plugins[0])) {
-    plugins = plugins[0];
-  }
-  return new Processor22(plugins);
-}
-postcss.plugin = function plugin2(name, initializer) {
-  let warningPrinted = false;
-  function creator(...args) {
-    if (console && console.warn && !warningPrinted) {
-      warningPrinted = true;
-      console.warn(
-        name + ": postcss.plugin was deprecated. Migration guide:\nhttps://evilmartians.com/chronicles/postcss-8-plugin-migration"
-      );
-      if (process.env.LANG && process.env.LANG.startsWith("cn")) {
-        console.warn(
-          name + ": \u91CC\u9762 postcss.plugin \u88AB\u5F03\u7528. \u8FC1\u79FB\u6307\u5357:\nhttps://www.w3ctech.com/topic/2226"
-        );
-      }
-    }
-    let transformer = initializer(...args);
-    transformer.postcssPlugin = name;
-    transformer.postcssVersion = new Processor22().version;
-    return transformer;
-  }
-  let cache;
-  Object.defineProperty(creator, "postcss", {
-    get() {
-      if (!cache) cache = creator();
-      return cache;
-    }
-  });
-  creator.process = function(css, processOpts, pluginOpts) {
-    return postcss([creator(pluginOpts)]).process(css, processOpts);
+    });
+    creator.process = function(css, processOpts, pluginOpts) {
+      return postcss2([creator(pluginOpts)]).process(css, processOpts);
+    };
+    return creator;
   };
-  return creator;
-};
-postcss.stringify = stringify;
-postcss.parse = parse;
-postcss.fromJSON = fromJSON;
-postcss.list = list;
-postcss.comment = (defaults) => new Comment22(defaults);
-postcss.atRule = (defaults) => new AtRule22(defaults);
-postcss.decl = (defaults) => new Declaration22(defaults);
-postcss.rule = (defaults) => new Rule22(defaults);
-postcss.root = (defaults) => new Root22(defaults);
-postcss.document = (defaults) => new Document222(defaults);
-postcss.CssSyntaxError = CssSyntaxError22;
-postcss.Declaration = Declaration22;
-postcss.Container = Container22;
-postcss.Processor = Processor22;
-postcss.Document = Document222;
-postcss.Comment = Comment22;
-postcss.Warning = Warning22;
-postcss.AtRule = AtRule22;
-postcss.Result = Result22;
-postcss.Input = Input22;
-postcss.Rule = Rule22;
-postcss.Root = Root22;
-postcss.Node = Node22;
-LazyResult22.registerPostcss(postcss);
-var postcss_1 = postcss;
-postcss.default = postcss;
-const postcss$1 = /* @__PURE__ */ getDefaultExportFromCjs(postcss_1);
-postcss$1.stringify;
-postcss$1.fromJSON;
-postcss$1.plugin;
-postcss$1.parse;
-postcss$1.list;
-postcss$1.document;
-postcss$1.comment;
-postcss$1.atRule;
-postcss$1.rule;
-postcss$1.decl;
-postcss$1.root;
-postcss$1.CssSyntaxError;
-postcss$1.Declaration;
-postcss$1.Container;
-postcss$1.Processor;
-postcss$1.Document;
-postcss$1.Comment;
-postcss$1.Warning;
-postcss$1.AtRule;
-postcss$1.Result;
-postcss$1.Input;
-postcss$1.Rule;
-postcss$1.Root;
-postcss$1.Node;
+  postcss2.stringify = stringify;
+  postcss2.parse = parse;
+  postcss2.fromJSON = fromJSON;
+  postcss2.list = list;
+  postcss2.comment = (defaults) => new Comment(defaults);
+  postcss2.atRule = (defaults) => new AtRule(defaults);
+  postcss2.decl = (defaults) => new Declaration(defaults);
+  postcss2.rule = (defaults) => new Rule(defaults);
+  postcss2.root = (defaults) => new Root(defaults);
+  postcss2.document = (defaults) => new Document2(defaults);
+  postcss2.CssSyntaxError = CssSyntaxError;
+  postcss2.Declaration = Declaration;
+  postcss2.Container = Container;
+  postcss2.Processor = Processor;
+  postcss2.Document = Document2;
+  postcss2.Comment = Comment;
+  postcss2.Warning = Warning;
+  postcss2.AtRule = AtRule;
+  postcss2.Result = Result;
+  postcss2.Input = Input;
+  postcss2.Rule = Rule;
+  postcss2.Root = Root;
+  postcss2.Node = Node2;
+  LazyResult.registerPostcss(postcss2);
+  postcss_1 = postcss2;
+  postcss2.default = postcss2;
+  return postcss_1;
+}
+var safeParser$1;
+var hasRequiredSafeParser;
+function requireSafeParser() {
+  if (hasRequiredSafeParser) return safeParser$1;
+  hasRequiredSafeParser = 1;
+  let Comment = requireComment();
+  let Parser = requireParser();
+  let tokenizer = requireTokenize();
+  class SafeParser extends Parser {
+    checkMissedSemicolon() {
+    }
+    comment(token) {
+      let node2 = new Comment();
+      this.init(node2, token[2]);
+      let pos = this.input.fromOffset(token[3]) || this.input.fromOffset(this.input.css.length - 1);
+      node2.source.end = {
+        column: pos.col,
+        line: pos.line,
+        offset: token[3] + 1
+      };
+      let text = token[1].slice(2);
+      if (text.slice(-2) === "*/") text = text.slice(0, -2);
+      if (/^\s*$/.test(text)) {
+        node2.text = "";
+        node2.raws.left = text;
+        node2.raws.right = "";
+      } else {
+        let match = text.match(/^(\s*)([^]*\S)(\s*)$/);
+        node2.text = match[2];
+        node2.raws.left = match[1];
+        node2.raws.right = match[3];
+      }
+    }
+    createTokenizer() {
+      this.tokenizer = tokenizer(this.input, { ignoreErrors: true });
+    }
+    decl(tokens) {
+      if (tokens.length > 1 && tokens.some((i2) => i2[0] === "word")) {
+        super.decl(tokens);
+      }
+    }
+    doubleColon() {
+    }
+    endFile() {
+      if (this.current.nodes && this.current.nodes.length) {
+        this.current.raws.semicolon = this.semicolon;
+      }
+      this.current.raws.after = (this.current.raws.after || "") + this.spaces;
+      while (this.current.parent) {
+        this.current = this.current.parent;
+        this.current.raws.after = "";
+      }
+      this.root.source.end = this.getPosition(this.tokenizer.position());
+    }
+    precheckMissedSemicolon(tokens) {
+      let colon = this.colon(tokens);
+      if (colon === false) return;
+      let nextStart, prevEnd;
+      for (nextStart = colon - 1; nextStart >= 0; nextStart--) {
+        if (tokens[nextStart][0] === "word") break;
+      }
+      if (nextStart === 0 || nextStart < 0) return;
+      for (prevEnd = nextStart - 1; prevEnd >= 0; prevEnd--) {
+        if (tokens[prevEnd][0] !== "space") {
+          prevEnd += 1;
+          break;
+        }
+      }
+      let other = tokens.slice(nextStart);
+      let spaces = tokens.slice(prevEnd, nextStart);
+      tokens.splice(prevEnd, tokens.length - prevEnd);
+      this.spaces = spaces.map((i2) => i2[1]).join("");
+      this.decl(other);
+    }
+    unclosedBracket() {
+    }
+    unexpectedClose() {
+      this.current.raws.after += "}";
+    }
+    unknownWord(tokens) {
+      this.spaces += tokens.map((i2) => i2[1]).join("");
+    }
+    unnamedAtrule(node2) {
+      node2.name = "";
+    }
+  }
+  safeParser$1 = SafeParser;
+  return safeParser$1;
+}
+var safeParse;
+var hasRequiredSafeParse;
+function requireSafeParse() {
+  if (hasRequiredSafeParse) return safeParse;
+  hasRequiredSafeParse = 1;
+  let { Input } = requirePostcss();
+  let SafeParser = requireSafeParser();
+  safeParse = function safeParse2(css, opts) {
+    let input2 = new Input(css, opts);
+    let parser2 = new SafeParser(input2);
+    parser2.parse();
+    return parser2.root;
+  };
+  return safeParse;
+}
+requireSafeParse();
+var postcssExports = requirePostcss();
+const postcss = /* @__PURE__ */ getDefaultExportFromCjs(postcssExports);
+postcss.stringify;
+postcss.fromJSON;
+postcss.plugin;
+postcss.parse;
+postcss.list;
+postcss.document;
+postcss.comment;
+postcss.atRule;
+postcss.rule;
+postcss.decl;
+postcss.root;
+postcss.CssSyntaxError;
+postcss.Declaration;
+postcss.Container;
+postcss.Processor;
+postcss.Document;
+postcss.Comment;
+postcss.Warning;
+postcss.AtRule;
+postcss.Result;
+postcss.Input;
+postcss.Rule;
+postcss.Root;
+postcss.Node;
 var NodeType$1 = /* @__PURE__ */ ((NodeType2) => {
   NodeType2[NodeType2["Document"] = 0] = "Document";
   NodeType2[NodeType2["DocumentType"] = 1] = "DocumentType";
@@ -10282,14 +11356,20 @@ const testableMethods = {
   MutationObserver: ["constructor"]
 };
 const untaintedBasePrototype = {};
-const isAngularZonePresent = () => {
-  return !!globalThis.Zone;
-};
+function angularZoneUnpatchedAlternative(key) {
+  var _a2, _b;
+  const angularUnpatchedVersionSymbol = (_b = (_a2 = globalThis == null ? void 0 : globalThis.Zone) == null ? void 0 : _a2.__symbol__) == null ? void 0 : _b.call(_a2, key);
+  if (angularUnpatchedVersionSymbol && globalThis[angularUnpatchedVersionSymbol]) {
+    return globalThis[angularUnpatchedVersionSymbol];
+  } else {
+    return void 0;
+  }
+}
 function getUntaintedPrototype(key) {
   if (untaintedBasePrototype[key])
     return untaintedBasePrototype[key];
-  const defaultObj = globalThis[key];
-  const defaultPrototype = defaultObj.prototype;
+  const candidate = angularZoneUnpatchedAlternative(key) || globalThis[key];
+  const defaultPrototype = candidate.prototype;
   const accessorNames = key in testableAccessors ? testableAccessors[key] : void 0;
   const isUntaintedAccessors = Boolean(
     accessorNames && // @ts-expect-error 2345
@@ -10312,15 +11392,15 @@ function getUntaintedPrototype(key) {
       }
     )
   );
-  if (isUntaintedAccessors && isUntaintedMethods && !isAngularZonePresent()) {
-    untaintedBasePrototype[key] = defaultObj.prototype;
-    return defaultObj.prototype;
+  if (isUntaintedAccessors && isUntaintedMethods) {
+    untaintedBasePrototype[key] = candidate.prototype;
+    return candidate.prototype;
   }
   try {
     const iframeEl = document.createElement("iframe");
     document.body.appendChild(iframeEl);
     const win = iframeEl.contentWindow;
-    if (!win) return defaultObj.prototype;
+    if (!win) return candidate.prototype;
     const untaintedObject = win[key].prototype;
     document.body.removeChild(iframeEl);
     if (!untaintedObject) return defaultPrototype;
@@ -10397,6 +11477,32 @@ function querySelectorAll(n2, selectors) {
 function mutationObserverCtor() {
   return getUntaintedPrototype("MutationObserver").constructor;
 }
+function patch(source, name, replacement) {
+  try {
+    if (!(name in source)) {
+      return () => {
+      };
+    }
+    const original = source[name];
+    const wrapped = replacement(original);
+    if (typeof wrapped === "function") {
+      wrapped.prototype = wrapped.prototype || {};
+      Object.defineProperties(wrapped, {
+        __rrweb_original__: {
+          enumerable: false,
+          value: original
+        }
+      });
+    }
+    source[name] = wrapped;
+    return () => {
+      source[name] = original;
+    };
+  } catch (e2) {
+    return () => {
+    };
+  }
+}
 const index = {
   childNodes,
   parentNode,
@@ -10409,7 +11515,8 @@ const index = {
   shadowRoot,
   querySelector,
   querySelectorAll,
-  mutationObserver: mutationObserverCtor
+  mutationObserver: mutationObserverCtor,
+  patch
 };
 function on(type, fn, target = document) {
   const options = { capture: true, passive: true };
@@ -10491,32 +11598,6 @@ function hookSetter(target, key, d, isRevoked, win = window) {
     }
   );
   return () => hookSetter(target, key, original || {}, true);
-}
-function patch(source, name, replacement) {
-  try {
-    if (!(name in source)) {
-      return () => {
-      };
-    }
-    const original = source[name];
-    const wrapped = replacement(original);
-    if (typeof wrapped === "function") {
-      wrapped.prototype = wrapped.prototype || {};
-      Object.defineProperties(wrapped, {
-        __rrweb_original__: {
-          enumerable: false,
-          value: original
-        }
-      });
-    }
-    source[name] = wrapped;
-    return () => {
-      source[name] = original;
-    };
-  } catch (e2) {
-    return () => {
-    };
-  }
 }
 let nowTimestamp = Date.now;
 if (!/* @__PURE__ */ /[1-9][0-9]{12}/.test(Date.now().toString())) {
@@ -10804,7 +11885,6 @@ const utils = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.definePropert
     return nowTimestamp;
   },
   on,
-  patch,
   polyfill: polyfill$1,
   queueToResolveTrees,
   shadowHostInDom,
@@ -11043,17 +12123,8 @@ class MutationBuffer {
       };
       const pushAdd = (n2) => {
         const parent = index.parentNode(n2);
-        if (!parent || !inDom(n2)) {
+        if (!parent || !inDom(n2) || parent.tagName === "TEXTAREA") {
           return;
-        }
-        let cssCaptured = false;
-        if (n2.nodeType === Node.TEXT_NODE) {
-          const parentTag = parent.tagName;
-          if (parentTag === "TEXTAREA") {
-            return;
-          } else if (parentTag === "STYLE" && this.addedSet.has(parent)) {
-            cssCaptured = true;
-          }
         }
         const parentId = isShadowRoot(parent) ? this.mirror.getId(getShadowHost(n2)) : this.mirror.getId(parent);
         const nextId = getNextId(n2);
@@ -11096,8 +12167,7 @@ class MutationBuffer {
           },
           onStylesheetLoad: (link, childSn) => {
             this.stylesheetManager.attachLinkElement(link, childSn);
-          },
-          cssCaptured
+          }
         });
         if (sn) {
           adds.push({
@@ -11300,7 +12370,9 @@ class MutationBuffer {
               this.doc,
               toLowerCase(target.tagName),
               toLowerCase(attributeName),
-              value
+              value,
+              target,
+              this.dataURLOptions
             );
             if (attributeName === "style") {
               if (!this.unattachedDoc) {
@@ -11458,6 +12530,11 @@ class MutationBuffer {
   reset() {
     this.shadowDomManager.reset();
     this.canvasManager.reset();
+  }
+  destroy() {
+    while (this.mapRemoves.length) {
+      this.mirror.removeNodeFromMap(this.mapRemoves.shift());
+    }
   }
 }
 function deepDelete(addsSet, n2) {
@@ -12273,7 +13350,11 @@ function initFontObserver({ fontCb, doc }) {
   const fontMap = /* @__PURE__ */ new WeakMap();
   const originalFontFace = win.FontFace;
   win.FontFace = function FontFace2(family, source, descriptors) {
-    const fontFace = new originalFontFace(family, source, descriptors);
+    const fontFace = new originalFontFace(
+      family,
+      source,
+      descriptors
+    );
     fontMap.set(fontFace, {
       family,
       buffer: typeof source !== "string",
@@ -12497,12 +13578,13 @@ function initObservers(o2, hooks = {}) {
   const selectionObserver = initSelectionObserver(o2);
   const customElementObserver = initCustomElementObserver(o2);
   const pluginHandlers = [];
-  for (const plugin3 of o2.plugins) {
+  for (const plugin of o2.plugins) {
     pluginHandlers.push(
-      plugin3.observer(plugin3.callback, currentWindow, plugin3.options)
+      plugin.observer(plugin.callback, currentWindow, plugin.options)
     );
   }
   return callbackWrapper(() => {
+    mutationBuffers.forEach((b) => b.destroy());
     mutationBuffers.forEach((b) => b.reset());
     mutationObserver == null ? void 0 : mutationObserver.disconnect();
     mousemoveHandler();
@@ -12518,6 +13600,7 @@ function initObservers(o2, hooks = {}) {
     selectionObserver();
     customElementObserver();
     pluginHandlers.forEach((h) => h());
+    mutationBuffers.length = 0;
   });
 }
 function hasNestedCSSRule(prop) {
@@ -12604,6 +13687,9 @@ class IframeManager {
     __publicField(this, "loadListener");
     __publicField(this, "stylesheetManager");
     __publicField(this, "recordCrossOriginIframes");
+    __publicField(this, "messageHandler");
+    __publicField(this, "nestedIframeListeners", /* @__PURE__ */ new Map());
+    __publicField(this, "attachedIframes", /* @__PURE__ */ new Map());
     this.mutationCb = options.mutationCb;
     this.wrappedEmit = options.wrappedEmit;
     this.stylesheetManager = options.stylesheetManager;
@@ -12614,8 +13700,9 @@ class IframeManager {
       )
     );
     this.mirror = options.mirror;
+    this.messageHandler = this.handleMessage.bind(this);
     if (this.recordCrossOriginIframes) {
-      window.addEventListener("message", this.handleMessage.bind(this));
+      window.addEventListener("message", this.messageHandler);
     }
   }
   addIframe(iframeEl) {
@@ -12626,12 +13713,21 @@ class IframeManager {
   addLoadListener(cb) {
     this.loadListener = cb;
   }
+  removeLoadListener() {
+    this.loadListener = void 0;
+  }
+  trackIframeContent(iframeEl, content) {
+    const iframeId = this.mirror.getId(iframeEl);
+    this.attachedIframes.set(iframeId, { element: iframeEl, content });
+    return iframeId;
+  }
   attachIframe(iframeEl, childSn) {
-    var _a2, _b;
+    var _a2;
+    const iframeId = this.trackIframeContent(iframeEl, childSn);
     this.mutationCb({
       adds: [
         {
-          parentId: this.mirror.getId(iframeEl),
+          parentId: iframeId,
           nextId: null,
           node: childSn
         }
@@ -12641,12 +13737,13 @@ class IframeManager {
       attributes: [],
       isAttachIframe: true
     });
-    if (this.recordCrossOriginIframes)
-      (_a2 = iframeEl.contentWindow) == null ? void 0 : _a2.addEventListener(
-        "message",
-        this.handleMessage.bind(this)
-      );
-    (_b = this.loadListener) == null ? void 0 : _b.call(this, iframeEl);
+    const win = iframeEl.contentWindow;
+    if (this.recordCrossOriginIframes && win && !this.nestedIframeListeners.has(win)) {
+      const nestedHandler = this.handleMessage.bind(this);
+      this.nestedIframeListeners.set(win, nestedHandler);
+      win.addEventListener("message", nestedHandler);
+    }
+    (_a2 = this.loadListener) == null ? void 0 : _a2.call(this, iframeEl);
     if (iframeEl.contentDocument && iframeEl.contentDocument.adoptedStyleSheets && iframeEl.contentDocument.adoptedStyleSheets.length > 0)
       this.stylesheetManager.adoptStyleSheets(
         iframeEl.contentDocument.adoptedStyleSheets,
@@ -12682,6 +13779,7 @@ class IframeManager {
         const rootId = e2.data.node.id;
         this.crossOriginIframeRootIdMap.set(iframeEl, rootId);
         this.patchRootIdOnNode(e2.data.node, rootId);
+        this.trackIframeContent(iframeEl, e2.data.node);
         return {
           timestamp: e2.timestamp,
           type: EventType.IncrementalSnapshot,
@@ -12823,6 +13921,61 @@ class IframeManager {
         this.patchRootIdOnNode(child, rootId);
       });
     }
+  }
+  removeIframeById(iframeId) {
+    const entry = this.attachedIframes.get(iframeId);
+    const iframe = (entry == null ? void 0 : entry.element) || this.mirror.getNode(iframeId);
+    if (iframe) {
+      const win = iframe.contentWindow;
+      if (win && this.nestedIframeListeners.has(win)) {
+        const handler = this.nestedIframeListeners.get(win);
+        win.removeEventListener("message", handler);
+        this.nestedIframeListeners.delete(win);
+      }
+      if (win) {
+        this.crossOriginIframeMap.delete(win);
+      }
+      this.iframes.delete(iframe);
+    }
+    if (entry) {
+      this.attachedIframes.delete(iframeId);
+    }
+  }
+  reattachIframes() {
+    this.attachedIframes.forEach(({ content }, iframeId) => {
+      if (!this.mirror.has(iframeId)) {
+        this.attachedIframes.delete(iframeId);
+        return;
+      }
+      this.mutationCb({
+        adds: [
+          {
+            parentId: iframeId,
+            nextId: null,
+            node: content
+          }
+        ],
+        removes: [],
+        texts: [],
+        attributes: [],
+        isAttachIframe: true
+      });
+    });
+  }
+  destroy() {
+    if (this.recordCrossOriginIframes) {
+      window.removeEventListener("message", this.messageHandler);
+    }
+    this.nestedIframeListeners.forEach((handler, contentWindow) => {
+      contentWindow.removeEventListener("message", handler);
+    });
+    this.nestedIframeListeners.clear();
+    this.crossOriginIframeMirror.reset();
+    this.crossOriginIframeStyleMirror.reset();
+    this.attachedIframes.clear();
+    this.crossOriginIframeMap = /* @__PURE__ */ new WeakMap();
+    this.iframes = /* @__PURE__ */ new WeakMap();
+    this.crossOriginIframeRootIdMap = /* @__PURE__ */ new WeakMap();
   }
 }
 class ShadowDomManager {
@@ -12981,17 +14134,17 @@ const saveWebGLVar = (value, win, ctx) => {
   if (!value || !(isInstanceOfWebGLObject(value, win) || typeof value === "object"))
     return;
   const name = value.constructor.name;
-  const list2 = variableListFor$1(ctx, name);
-  let index2 = list2.indexOf(value);
+  const list = variableListFor$1(ctx, name);
+  let index2 = list.indexOf(value);
   if (index2 === -1) {
-    index2 = list2.length;
-    list2.push(value);
+    index2 = list.length;
+    list.push(value);
   }
   return index2;
 };
-function serializeArg(value, win, ctx) {
+function serializeArg(value, win, ctx, dataURLOptions) {
   if (value instanceof Array) {
-    return value.map((arg) => serializeArg(arg, win, ctx));
+    return value.map((arg) => serializeArg(arg, win, ctx, dataURLOptions));
   } else if (value === null) {
     return value;
   } else if (value instanceof Float32Array || value instanceof Float64Array || value instanceof Int32Array || value instanceof Uint32Array || value instanceof Uint8Array || value instanceof Uint16Array || value instanceof Int16Array || value instanceof Int8Array || value instanceof Uint8ClampedArray) {
@@ -13017,7 +14170,7 @@ function serializeArg(value, win, ctx) {
     return {
       rr_type: name,
       args: [
-        serializeArg(value.buffer, win, ctx),
+        serializeArg(value.buffer, win, ctx, dataURLOptions),
         value.byteOffset,
         value.byteLength
       ]
@@ -13031,7 +14184,7 @@ function serializeArg(value, win, ctx) {
     };
   } else if (value instanceof HTMLCanvasElement) {
     const name = "HTMLImageElement";
-    const src = value.toDataURL();
+    const src = value.toDataURL(dataURLOptions.type, dataURLOptions.quality);
     return {
       rr_type: name,
       src
@@ -13040,7 +14193,11 @@ function serializeArg(value, win, ctx) {
     const name = value.constructor.name;
     return {
       rr_type: name,
-      args: [serializeArg(value.data, win, ctx), value.width, value.height]
+      args: [
+        serializeArg(value.data, win, ctx, dataURLOptions),
+        value.width,
+        value.height
+      ]
     };
   } else if (isInstanceOfWebGLObject(value, win) || typeof value === "object") {
     const name = value.constructor.name;
@@ -13052,8 +14209,8 @@ function serializeArg(value, win, ctx) {
   }
   return value;
 }
-const serializeArgs = (args, win, ctx) => {
-  return args.map((arg) => serializeArg(arg, win, ctx));
+const serializeArgs = (args, win, ctx, dataURLOptions) => {
+  return args.map((arg) => serializeArg(arg, win, ctx, dataURLOptions));
 };
 const isInstanceOfWebGLObject = (value, win) => {
   const webGLConstructorNames = [
@@ -13079,7 +14236,7 @@ const isInstanceOfWebGLObject = (value, win) => {
     )
   );
 };
-function initCanvas2DMutationObserver(cb, win, blockClass, blockSelector) {
+function initCanvas2DMutationObserver(cb, win, blockClass, blockSelector, dataURLOptions) {
   const handlers = [];
   const props2D = Object.getOwnPropertyNames(
     win.CanvasRenderingContext2D.prototype
@@ -13096,7 +14253,12 @@ function initCanvas2DMutationObserver(cb, win, blockClass, blockSelector) {
           return function(...args) {
             if (!isBlocked(this.canvas, blockClass, blockSelector, true)) {
               setTimeout(() => {
-                const recordArgs = serializeArgs(args, win, this);
+                const recordArgs = serializeArgs(
+                  args,
+                  win,
+                  this,
+                  dataURLOptions
+                );
                 cb(this.canvas, {
                   type: CanvasContext["2D"],
                   property: prop,
@@ -13170,7 +14332,7 @@ function initCanvasContextObserver(win, blockClass, blockSelector, setPreserveDr
     handlers.forEach((h) => h());
   };
 }
-function patchGLPrototype(prototype, type, cb, blockClass, blockSelector, win) {
+function patchGLPrototype(prototype, type, cb, blockClass, blockSelector, win, dataURLOptions) {
   const handlers = [];
   const props = Object.getOwnPropertyNames(prototype);
   for (const prop of props) {
@@ -13197,7 +14359,7 @@ function patchGLPrototype(prototype, type, cb, blockClass, blockSelector, win) {
             const result2 = original.apply(this, args);
             saveWebGLVar(result2, win, this);
             if ("tagName" in this.canvas && !isBlocked(this.canvas, blockClass, blockSelector, true)) {
-              const recordArgs = serializeArgs(args, win, this);
+              const recordArgs = serializeArgs(args, win, this, dataURLOptions);
               const mutation = {
                 type,
                 property: prop,
@@ -13226,7 +14388,7 @@ function patchGLPrototype(prototype, type, cb, blockClass, blockSelector, win) {
   }
   return handlers;
 }
-function initCanvasWebGLMutationObserver(cb, win, blockClass, blockSelector) {
+function initCanvasWebGLMutationObserver(cb, win, blockClass, blockSelector, dataURLOptions) {
   const handlers = [];
   handlers.push(
     ...patchGLPrototype(
@@ -13235,7 +14397,8 @@ function initCanvasWebGLMutationObserver(cb, win, blockClass, blockSelector) {
       cb,
       blockClass,
       blockSelector,
-      win
+      win,
+      dataURLOptions
     )
   );
   if (typeof win.WebGL2RenderingContext !== "undefined") {
@@ -13246,7 +14409,8 @@ function initCanvasWebGLMutationObserver(cb, win, blockClass, blockSelector) {
         cb,
         blockClass,
         blockSelector,
-        win
+        win,
+        dataURLOptions
       )
     );
   }
@@ -13254,30 +14418,29 @@ function initCanvasWebGLMutationObserver(cb, win, blockClass, blockSelector) {
     handlers.forEach((h) => h());
   };
 }
-const encodedJs = "KGZ1bmN0aW9uKCkgewogICJ1c2Ugc3RyaWN0IjsKICB2YXIgY2hhcnMgPSAiQUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVphYmNkZWZnaGlqa2xtbm9wcXJzdHV2d3h5ejAxMjM0NTY3ODkrLyI7CiAgdmFyIGxvb2t1cCA9IHR5cGVvZiBVaW50OEFycmF5ID09PSAidW5kZWZpbmVkIiA/IFtdIDogbmV3IFVpbnQ4QXJyYXkoMjU2KTsKICBmb3IgKHZhciBpID0gMDsgaSA8IGNoYXJzLmxlbmd0aDsgaSsrKSB7CiAgICBsb29rdXBbY2hhcnMuY2hhckNvZGVBdChpKV0gPSBpOwogIH0KICB2YXIgZW5jb2RlID0gZnVuY3Rpb24oYXJyYXlidWZmZXIpIHsKICAgIHZhciBieXRlcyA9IG5ldyBVaW50OEFycmF5KGFycmF5YnVmZmVyKSwgaTIsIGxlbiA9IGJ5dGVzLmxlbmd0aCwgYmFzZTY0ID0gIiI7CiAgICBmb3IgKGkyID0gMDsgaTIgPCBsZW47IGkyICs9IDMpIHsKICAgICAgYmFzZTY0ICs9IGNoYXJzW2J5dGVzW2kyXSA+PiAyXTsKICAgICAgYmFzZTY0ICs9IGNoYXJzWyhieXRlc1tpMl0gJiAzKSA8PCA0IHwgYnl0ZXNbaTIgKyAxXSA+PiA0XTsKICAgICAgYmFzZTY0ICs9IGNoYXJzWyhieXRlc1tpMiArIDFdICYgMTUpIDw8IDIgfCBieXRlc1tpMiArIDJdID4+IDZdOwogICAgICBiYXNlNjQgKz0gY2hhcnNbYnl0ZXNbaTIgKyAyXSAmIDYzXTsKICAgIH0KICAgIGlmIChsZW4gJSAzID09PSAyKSB7CiAgICAgIGJhc2U2NCA9IGJhc2U2NC5zdWJzdHJpbmcoMCwgYmFzZTY0Lmxlbmd0aCAtIDEpICsgIj0iOwogICAgfSBlbHNlIGlmIChsZW4gJSAzID09PSAxKSB7CiAgICAgIGJhc2U2NCA9IGJhc2U2NC5zdWJzdHJpbmcoMCwgYmFzZTY0Lmxlbmd0aCAtIDIpICsgIj09IjsKICAgIH0KICAgIHJldHVybiBiYXNlNjQ7CiAgfTsKICBjb25zdCBsYXN0QmxvYk1hcCA9IC8qIEBfX1BVUkVfXyAqLyBuZXcgTWFwKCk7CiAgY29uc3QgdHJhbnNwYXJlbnRCbG9iTWFwID0gLyogQF9fUFVSRV9fICovIG5ldyBNYXAoKTsKICBhc3luYyBmdW5jdGlvbiBnZXRUcmFuc3BhcmVudEJsb2JGb3Iod2lkdGgsIGhlaWdodCwgZGF0YVVSTE9wdGlvbnMpIHsKICAgIGNvbnN0IGlkID0gYCR7d2lkdGh9LSR7aGVpZ2h0fWA7CiAgICBpZiAoIk9mZnNjcmVlbkNhbnZhcyIgaW4gZ2xvYmFsVGhpcykgewogICAgICBpZiAodHJhbnNwYXJlbnRCbG9iTWFwLmhhcyhpZCkpIHJldHVybiB0cmFuc3BhcmVudEJsb2JNYXAuZ2V0KGlkKTsKICAgICAgY29uc3Qgb2Zmc2NyZWVuID0gbmV3IE9mZnNjcmVlbkNhbnZhcyh3aWR0aCwgaGVpZ2h0KTsKICAgICAgb2Zmc2NyZWVuLmdldENvbnRleHQoIjJkIik7CiAgICAgIGNvbnN0IGJsb2IgPSBhd2FpdCBvZmZzY3JlZW4uY29udmVydFRvQmxvYihkYXRhVVJMT3B0aW9ucyk7CiAgICAgIGNvbnN0IGFycmF5QnVmZmVyID0gYXdhaXQgYmxvYi5hcnJheUJ1ZmZlcigpOwogICAgICBjb25zdCBiYXNlNjQgPSBlbmNvZGUoYXJyYXlCdWZmZXIpOwogICAgICB0cmFuc3BhcmVudEJsb2JNYXAuc2V0KGlkLCBiYXNlNjQpOwogICAgICByZXR1cm4gYmFzZTY0OwogICAgfSBlbHNlIHsKICAgICAgcmV0dXJuICIiOwogICAgfQogIH0KICBjb25zdCB3b3JrZXIgPSBzZWxmOwogIHdvcmtlci5vbm1lc3NhZ2UgPSBhc3luYyBmdW5jdGlvbihlKSB7CiAgICBpZiAoIk9mZnNjcmVlbkNhbnZhcyIgaW4gZ2xvYmFsVGhpcykgewogICAgICBjb25zdCB7IGlkLCBiaXRtYXAsIHdpZHRoLCBoZWlnaHQsIGRhdGFVUkxPcHRpb25zIH0gPSBlLmRhdGE7CiAgICAgIGNvbnN0IHRyYW5zcGFyZW50QmFzZTY0ID0gZ2V0VHJhbnNwYXJlbnRCbG9iRm9yKAogICAgICAgIHdpZHRoLAogICAgICAgIGhlaWdodCwKICAgICAgICBkYXRhVVJMT3B0aW9ucwogICAgICApOwogICAgICBjb25zdCBvZmZzY3JlZW4gPSBuZXcgT2Zmc2NyZWVuQ2FudmFzKHdpZHRoLCBoZWlnaHQpOwogICAgICBjb25zdCBjdHggPSBvZmZzY3JlZW4uZ2V0Q29udGV4dCgiMmQiKTsKICAgICAgY3R4LmRyYXdJbWFnZShiaXRtYXAsIDAsIDApOwogICAgICBiaXRtYXAuY2xvc2UoKTsKICAgICAgY29uc3QgYmxvYiA9IGF3YWl0IG9mZnNjcmVlbi5jb252ZXJ0VG9CbG9iKGRhdGFVUkxPcHRpb25zKTsKICAgICAgY29uc3QgdHlwZSA9IGJsb2IudHlwZTsKICAgICAgY29uc3QgYXJyYXlCdWZmZXIgPSBhd2FpdCBibG9iLmFycmF5QnVmZmVyKCk7CiAgICAgIGNvbnN0IGJhc2U2NCA9IGVuY29kZShhcnJheUJ1ZmZlcik7CiAgICAgIGlmICghbGFzdEJsb2JNYXAuaGFzKGlkKSAmJiBhd2FpdCB0cmFuc3BhcmVudEJhc2U2NCA9PT0gYmFzZTY0KSB7CiAgICAgICAgbGFzdEJsb2JNYXAuc2V0KGlkLCBiYXNlNjQpOwogICAgICAgIHJldHVybiB3b3JrZXIucG9zdE1lc3NhZ2UoeyBpZCB9KTsKICAgICAgfQogICAgICBpZiAobGFzdEJsb2JNYXAuZ2V0KGlkKSA9PT0gYmFzZTY0KSByZXR1cm4gd29ya2VyLnBvc3RNZXNzYWdlKHsgaWQgfSk7CiAgICAgIHdvcmtlci5wb3N0TWVzc2FnZSh7CiAgICAgICAgaWQsCiAgICAgICAgdHlwZSwKICAgICAgICBiYXNlNjQsCiAgICAgICAgd2lkdGgsCiAgICAgICAgaGVpZ2h0CiAgICAgIH0pOwogICAgICBsYXN0QmxvYk1hcC5zZXQoaWQsIGJhc2U2NCk7CiAgICB9IGVsc2UgewogICAgICByZXR1cm4gd29ya2VyLnBvc3RNZXNzYWdlKHsgaWQ6IGUuZGF0YS5pZCB9KTsKICAgIH0KICB9Owp9KSgpOwovLyMgc291cmNlTWFwcGluZ1VSTD1pbWFnZS1iaXRtYXAtZGF0YS11cmwtd29ya2VyLUlKcEM3Z19iLmpzLm1hcAo=";
-const decodeBase64 = (base64) => Uint8Array.from(atob(base64), (c2) => c2.charCodeAt(0));
-const blob = typeof window !== "undefined" && window.Blob && new Blob([decodeBase64(encodedJs)], { type: "text/javascript;charset=utf-8" });
+const jsContent = '(function() {\n  "use strict";\n  var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";\n  var lookup = typeof Uint8Array === "undefined" ? [] : new Uint8Array(256);\n  for (var i = 0; i < chars.length; i++) {\n    lookup[chars.charCodeAt(i)] = i;\n  }\n  var encode = function(arraybuffer) {\n    var bytes = new Uint8Array(arraybuffer), i2, len = bytes.length, base64 = "";\n    for (i2 = 0; i2 < len; i2 += 3) {\n      base64 += chars[bytes[i2] >> 2];\n      base64 += chars[(bytes[i2] & 3) << 4 | bytes[i2 + 1] >> 4];\n      base64 += chars[(bytes[i2 + 1] & 15) << 2 | bytes[i2 + 2] >> 6];\n      base64 += chars[bytes[i2 + 2] & 63];\n    }\n    if (len % 3 === 2) {\n      base64 = base64.substring(0, base64.length - 1) + "=";\n    } else if (len % 3 === 1) {\n      base64 = base64.substring(0, base64.length - 2) + "==";\n    }\n    return base64;\n  };\n  const lastFingerprintMap = /* @__PURE__ */ new Map();\n  const transparentBlobMap = /* @__PURE__ */ new Map();\n  function fnv1aHash(buffer) {\n    const view = new Uint8Array(buffer);\n    let hash = 2166136261;\n    for (let i2 = 0; i2 < view.length; i2++) {\n      hash ^= view[i2];\n      hash = hash * 16777619 | 0;\n    }\n    return (hash >>> 0).toString(16);\n  }\n  async function getTransparentBlobFor(width, height, dataURLOptions) {\n    const id = `${width}-${height}`;\n    if ("OffscreenCanvas" in globalThis) {\n      if (transparentBlobMap.has(id)) return transparentBlobMap.get(id);\n      const offscreen = new OffscreenCanvas(width, height);\n      offscreen.getContext("2d");\n      const blob = await offscreen.convertToBlob(dataURLOptions);\n      const arrayBuffer = await blob.arrayBuffer();\n      const base64 = encode(arrayBuffer);\n      transparentBlobMap.set(id, base64);\n      return base64;\n    } else {\n      return "";\n    }\n  }\n  const worker = self;\n  let reusableCanvas = null;\n  let reusableCtx = null;\n  worker.onmessage = async function(e) {\n    if ("OffscreenCanvas" in globalThis) {\n      const { id, bitmap, width, height, dataURLOptions } = e.data;\n      const transparentBase64 = getTransparentBlobFor(\n        width,\n        height,\n        dataURLOptions\n      );\n      if (!reusableCanvas || reusableCanvas.width !== width || reusableCanvas.height !== height) {\n        reusableCanvas = new OffscreenCanvas(width, height);\n        reusableCtx = reusableCanvas.getContext("2d");\n      }\n      reusableCtx.clearRect(0, 0, width, height);\n      reusableCtx.drawImage(bitmap, 0, 0);\n      bitmap.close();\n      const blob = await reusableCanvas.convertToBlob(dataURLOptions);\n      const type = blob.type;\n      const arrayBuffer = await blob.arrayBuffer();\n      const fingerprint = fnv1aHash(arrayBuffer);\n      if (!lastFingerprintMap.has(id)) {\n        const base642 = encode(arrayBuffer);\n        if (await transparentBase64 === base642) {\n          lastFingerprintMap.set(id, fingerprint);\n          return worker.postMessage({ id });\n        }\n        lastFingerprintMap.set(id, fingerprint);\n        worker.postMessage({ id, type, base64: base642, width, height });\n        return;\n      }\n      if (lastFingerprintMap.get(id) === fingerprint)\n        return worker.postMessage({ id });\n      const base64 = encode(arrayBuffer);\n      worker.postMessage({ id, type, base64, width, height });\n      lastFingerprintMap.set(id, fingerprint);\n    } else {\n      e.data.bitmap.close();\n      return worker.postMessage({ id: e.data.id });\n    }\n  };\n})();\n//# sourceMappingURL=image-bitmap-data-url-worker-B8-18rdG.js.map\n';
+const blob = typeof self !== "undefined" && self.Blob && new Blob([jsContent], { type: "text/javascript;charset=utf-8" });
 function WorkerWrapper(options) {
   let objURL;
   try {
-    objURL = blob && (window.URL || window.webkitURL).createObjectURL(blob);
+    objURL = blob && (self.URL || self.webkitURL).createObjectURL(blob);
     if (!objURL) throw "";
     const worker = new Worker(objURL, {
       name: options == null ? void 0 : options.name
     });
     worker.addEventListener("error", () => {
-      (window.URL || window.webkitURL).revokeObjectURL(objURL);
+      (self.URL || self.webkitURL).revokeObjectURL(objURL);
     });
     return worker;
   } catch (e2) {
     return new Worker(
-      "data:text/javascript;base64," + encodedJs,
+      "data:text/javascript;charset=utf-8," + encodeURIComponent(jsContent),
       {
         name: options == null ? void 0 : options.name
       }
     );
   } finally {
-    objURL && (window.URL || window.webkitURL).revokeObjectURL(objURL);
+    objURL && (self.URL || self.webkitURL).revokeObjectURL(objURL);
   }
 }
 class CanvasManager {
@@ -13289,6 +14452,8 @@ class CanvasManager {
     __publicField(this, "resetObservers");
     __publicField(this, "frozen", false);
     __publicField(this, "locked", false);
+    __publicField(this, "rafIdTimestamp", null);
+    __publicField(this, "rafIdFlush", null);
     __publicField(this, "processMutation", (target, mutation) => {
       const newFrame = this.rafStamps.invokeId && this.rafStamps.latestId !== this.rafStamps.invokeId;
       if (newFrame || !this.rafStamps.invokeId)
@@ -13309,7 +14474,12 @@ class CanvasManager {
     this.mutationCb = options.mutationCb;
     this.mirror = options.mirror;
     if (recordCanvas && sampling === "all")
-      this.initCanvasMutationObserver(win, blockClass, blockSelector);
+      this.initCanvasMutationObserver(
+        win,
+        blockClass,
+        blockSelector,
+        dataURLOptions
+      );
     if (recordCanvas && typeof sampling === "number")
       this.initCanvasFPSObserver(sampling, win, blockClass, blockSelector, {
         dataURLOptions
@@ -13318,6 +14488,14 @@ class CanvasManager {
   reset() {
     this.pendingCanvasMutations.clear();
     this.resetObservers && this.resetObservers();
+    if (this.rafIdTimestamp !== null) {
+      cancelAnimationFrame(this.rafIdTimestamp);
+      this.rafIdTimestamp = null;
+    }
+    if (this.rafIdFlush !== null) {
+      cancelAnimationFrame(this.rafIdFlush);
+      this.rafIdFlush = null;
+    }
   }
   freeze() {
     this.frozen = true;
@@ -13332,6 +14510,9 @@ class CanvasManager {
     this.locked = false;
   }
   initCanvasFPSObserver(fps, win, blockClass, blockSelector, options) {
+    if (!("OffscreenCanvas" in win)) {
+      return;
+    }
     const canvasContextReset = initCanvasContextObserver(
       win,
       blockClass,
@@ -13372,7 +14553,9 @@ class CanvasManager {
               0
             ]
           }
-        ]
+        ],
+        displayWidth: width,
+        displayHeight: height
       });
     };
     const timeBetweenSnapshots = 1e3 / fps;
@@ -13380,11 +14563,19 @@ class CanvasManager {
     let rafId;
     const getCanvas = () => {
       const matchedCanvas = [];
-      win.document.querySelectorAll("canvas").forEach((canvas) => {
-        if (!isBlocked(canvas, blockClass, blockSelector, true)) {
-          matchedCanvas.push(canvas);
-        }
-      });
+      const searchCanvas = (haystack) => {
+        haystack.querySelectorAll("canvas").forEach((canvas) => {
+          if (!isBlocked(canvas, blockClass, blockSelector, true)) {
+            matchedCanvas.push(canvas);
+          }
+        });
+        haystack.querySelectorAll("*").forEach((elem) => {
+          if (elem.shadowRoot) {
+            searchCanvas(elem.shadowRoot);
+          }
+        });
+      };
+      searchCanvas(win.document);
       return matchedCanvas;
     };
     const takeCanvasSnapshots = (timestamp) => {
@@ -13405,13 +14596,18 @@ class CanvasManager {
             context.clear(context.COLOR_BUFFER_BIT);
           }
         }
-        const bitmap = await createImageBitmap(canvas);
+        const width = canvas.clientWidth || canvas.width;
+        const height = canvas.clientHeight || canvas.height;
+        const bitmap = await createImageBitmap(canvas, {
+          resizeWidth: width,
+          resizeHeight: height
+        });
         worker.postMessage(
           {
             id,
             bitmap,
-            width: canvas.width,
-            height: canvas.height,
+            width,
+            height,
             dataURLOptions: options.dataURLOptions
           },
           [bitmap]
@@ -13425,7 +14621,7 @@ class CanvasManager {
       cancelAnimationFrame(rafId);
     };
   }
-  initCanvasMutationObserver(win, blockClass, blockSelector) {
+  initCanvasMutationObserver(win, blockClass, blockSelector, dataURLOptions) {
     this.startRAFTimestamping();
     this.startPendingCanvasMutationFlusher();
     const canvasContextReset = initCanvasContextObserver(
@@ -13438,13 +14634,15 @@ class CanvasManager {
       this.processMutation.bind(this),
       win,
       blockClass,
-      blockSelector
+      blockSelector,
+      dataURLOptions
     );
     const canvasWebGL1and2Reset = initCanvasWebGLMutationObserver(
       this.processMutation.bind(this),
       win,
       blockClass,
-      blockSelector
+      blockSelector,
+      dataURLOptions
     );
     this.resetObservers = () => {
       canvasContextReset();
@@ -13453,14 +14651,16 @@ class CanvasManager {
     };
   }
   startPendingCanvasMutationFlusher() {
-    requestAnimationFrame(() => this.flushPendingCanvasMutations());
+    this.rafIdFlush = requestAnimationFrame(
+      () => this.flushPendingCanvasMutations()
+    );
   }
   startRAFTimestamping() {
     const setLatestRAFTimestamp = (timestamp) => {
       this.rafStamps.latestId = timestamp;
-      requestAnimationFrame(setLatestRAFTimestamp);
+      this.rafIdTimestamp = requestAnimationFrame(setLatestRAFTimestamp);
     };
-    requestAnimationFrame(setLatestRAFTimestamp);
+    this.rafIdTimestamp = requestAnimationFrame(setLatestRAFTimestamp);
   }
   flushPendingCanvasMutations() {
     this.pendingCanvasMutations.forEach(
@@ -13469,7 +14669,9 @@ class CanvasManager {
         this.flushPendingCanvasMutationFor(canvas, id);
       }
     );
-    requestAnimationFrame(() => this.flushPendingCanvasMutations());
+    this.rafIdFlush = requestAnimationFrame(
+      () => this.flushPendingCanvasMutations()
+    );
   }
   flushPendingCanvasMutationFor(canvas, id) {
     if (this.frozen || this.locked) {
@@ -13574,7 +14776,7 @@ let takeFullSnapshot$1;
 let canvasManager;
 let recording = false;
 try {
-  if (Array.from([1], (x2) => x2 * 2)[0] !== 2) {
+  if (Array.from([1], (x) => x * 2)[0] !== 2) {
     const cleanFrame = document.createElement("iframe");
     document.body.appendChild(cleanFrame);
     Array.from = ((_a = cleanFrame.contentWindow) == null ? void 0 : _a.Array.from) || Array.from;
@@ -13604,7 +14806,7 @@ function record(options = {}) {
     hooks,
     packFn,
     sampling = {},
-    dataURLOptions = {},
+    dataURLOptions: _dataURLOptions = {},
     mousemoveWait,
     recordDOM = true,
     recordCanvas = false,
@@ -13619,6 +14821,11 @@ function record(options = {}) {
     errorHandler: errorHandler2
   } = options;
   registerErrorHandler(errorHandler2);
+  const dataURLOptions = __spreadValues({
+    type: "image/webp",
+    quality: 0.4,
+    maxBase64ImageLength: 1048576
+  }, _dataURLOptions);
   const inEmittingFrame = recordCrossOriginIframes ? window.parent === window : true;
   let passEmitsToParent = false;
   if (!inEmittingFrame) {
@@ -13678,9 +14885,9 @@ function record(options = {}) {
   let lastFullSnapshotEvent;
   let incrementalSnapshotCount = 0;
   const eventProcessor = (e2) => {
-    for (const plugin3 of plugins || []) {
-      if (plugin3.eventProcessor) {
-        e2 = plugin3.eventProcessor(e2);
+    for (const plugin of plugins || []) {
+      if (plugin.eventProcessor) {
+        e2 = plugin.eventProcessor(e2);
       }
     }
     if (packFn && // Disable packing events which will be emitted to parent frames.
@@ -13723,6 +14930,14 @@ function record(options = {}) {
     }
   };
   const wrappedMutationEmit = (m) => {
+    if (recordCrossOriginIframes && m.removes && m.removes.length > 0) {
+      const addedIds = m.adds.length > 0 ? new Set(m.adds.map((add) => add.node.id)) : null;
+      m.removes.forEach(({ id }) => {
+        if (!addedIds || !addedIds.has(id)) {
+          iframeManager.removeIframeById(id);
+        }
+      });
+    }
     wrappedEmit({
       type: EventType.IncrementalSnapshot,
       data: __spreadValues({
@@ -13759,9 +14974,9 @@ function record(options = {}) {
     recordCrossOriginIframes,
     wrappedEmit
   });
-  for (const plugin3 of plugins || []) {
-    if (plugin3.getMirror)
-      plugin3.getMirror({
+  for (const plugin of plugins || []) {
+    if (plugin.getMirror)
+      plugin.getMirror({
         nodeMirror: mirror,
         crossOriginIframeMirror: iframeManager.crossOriginIframeMirror,
         crossOriginIframeStyleMirror: iframeManager.crossOriginIframeStyleMirror
@@ -13869,6 +15084,9 @@ function record(options = {}) {
       isCheckout
     );
     mutationBuffers.forEach((buf) => buf.unlock());
+    if (recordCrossOriginIframes) {
+      iframeManager.reattachIframes();
+    }
     if (document.adoptedStyleSheets && document.adoptedStyleSheets.length > 0)
       stylesheetManager.adoptStyleSheets(
         document.adoptedStyleSheets,
@@ -13991,13 +15209,14 @@ function record(options = {}) {
         hooks
       );
     };
-    iframeManager.addLoadListener((iframeEl) => {
+    const loadListener = (iframeEl) => {
       try {
         handlers.push(observe(iframeEl.contentDocument));
       } catch (error) {
         console.warn(error);
       }
-    });
+    };
+    iframeManager.addLoadListener(loadListener);
     const init = () => {
       takeFullSnapshot$1();
       handlers.push(observe(document));
@@ -14032,6 +15251,9 @@ function record(options = {}) {
     return () => {
       handlers.forEach((h) => h());
       processedNodeManager.destroy();
+      iframeManager.removeLoadListener();
+      iframeManager.destroy();
+      mirror.reset();
       recording = false;
       unregisterErrorHandler();
     };
@@ -14099,8 +15321,8 @@ function polyfill(w = window, d = document) {
     return new RegExp(userAgentPatterns.join("|")).test(userAgent);
   }
   const ROUNDING_TOLERANCE = isMicrosoftBrowser(w.navigator.userAgent) ? 1 : 0;
-  function scrollElement(x2, y) {
-    this.scrollLeft = x2;
+  function scrollElement(x, y) {
+    this.scrollLeft = x;
     this.scrollTop = y;
   }
   function ease(k) {
@@ -14155,7 +15377,7 @@ function polyfill(w = window, d = document) {
       w.requestAnimationFrame(step.bind(w, context));
     }
   }
-  function smoothScroll(el, x2, y) {
+  function smoothScroll(el, x, y) {
     let scrollable;
     let startX;
     let startY;
@@ -14178,7 +15400,7 @@ function polyfill(w = window, d = document) {
       startTime,
       startX,
       startY,
-      x: x2,
+      x,
       y
     });
   }
@@ -14463,9 +15685,9 @@ function s(n2, o2) {
   var s2 = t(f(r(n2.states[n2.initial].entry).map(function(t2) {
     return i(t2, o2.actions);
   }), n2.context, e), 2), l2 = s2[0], v2 = s2[1], y = { config: n2, _options: o2, initialState: { value: n2.initial, actions: l2, context: v2, matches: a(n2.initial) }, transition: function(e2, o3) {
-    var s3, l3, v3 = "string" == typeof e2 ? { value: e2, context: n2.context } : e2, p = v3.value, g = v3.context, d = u(o3), x2 = n2.states[p];
-    if (x2.on) {
-      var m = r(x2.on[d.type]);
+    var s3, l3, v3 = "string" == typeof e2 ? { value: e2, context: n2.context } : e2, p = v3.value, g = v3.context, d = u(o3), x = n2.states[p];
+    if (x.on) {
+      var m = r(x.on[d.type]);
       try {
         for (var h = function(t2) {
           var n3 = "function" == typeof Symbol && Symbol.iterator, e3 = n3 && t2[n3], r2 = 0;
@@ -14481,7 +15703,7 @@ function s(n2, o2) {
             return true;
           } : N, _ = void 0 === j, k = null != j ? j : p, T = n2.states[k];
           if (O(g, d)) {
-            var q = t(f((_ ? r(R) : [].concat(x2.exit, R, T.entry).filter(function(t2) {
+            var q = t(f((_ ? r(R) : [].concat(x.exit, R, T.entry).filter(function(t2) {
               return t2;
             })).map(function(t2) {
               return i(t2, y._options.actions);
@@ -14966,6 +16188,7 @@ async function canvasMutation({
     errorHandler2(mutation, error);
   }
 }
+const SUPPORTED_MEDIA_ELEMENT_NAMES = ["AUDIO", "VIDEO"];
 class MediaManager {
   constructor(options) {
     __publicField(this, "mediaMap", /* @__PURE__ */ new Map());
@@ -15097,7 +16320,7 @@ class MediaManager {
     }
   }
   addMediaElements(node2, timeOffset, mirror2) {
-    if (!["AUDIO", "VIDEO"].includes(node2.nodeName)) return;
+    if (!this.isSupportedMediaElement(node2)) return;
     const target = node2;
     const serializedNode = mirror2.getMeta(target);
     if (!serializedNode || !("attributes" in serializedNode)) return;
@@ -15150,6 +16373,9 @@ class MediaManager {
     timeOffset,
     mutation
   }) {
+    if (!SUPPORTED_MEDIA_ELEMENT_NAMES.includes(target.nodeName)) {
+      return;
+    }
     this.mediaMap.set(
       target,
       this.getMediaStateFromMutation({
@@ -15161,7 +16387,7 @@ class MediaManager {
     this.syncTargetWithState(target);
   }
   isSupportedMediaElement(node2) {
-    return ["AUDIO", "VIDEO"].includes(node2.nodeName);
+    return SUPPORTED_MEDIA_ELEMENT_NAMES.includes(node2.nodeName);
   }
   reset() {
     this.mediaMap.clear();
@@ -15241,6 +16467,11 @@ class Replayer {
     __publicField(this, "lastSelectionData", null);
     __publicField(this, "constructedStyleMutations", []);
     __publicField(this, "adoptedStyleSheets", []);
+    __publicField(this, "emitterHandlers", []);
+    __publicField(this, "serviceSubscription");
+    __publicField(this, "speedServiceSubscription");
+    __publicField(this, "timeouts", /* @__PURE__ */ new Set());
+    __publicField(this, "styleSheetLoadListeners", /* @__PURE__ */ new Map());
     __publicField(this, "handleResize", (dimension) => {
       this.iframe.style.display = "inherit";
       for (const el of [this.mouseTail, this.iframe]) {
@@ -15349,8 +16580,8 @@ class Replayer {
         if (castFn) {
           castFn();
         }
-        for (const plugin3 of this.config.plugins || []) {
-          if (plugin3.handler) plugin3.handler(event, isSync, { replayer: this });
+        for (const plugin of this.config.plugins || []) {
+          if (plugin.handler) plugin.handler(event, isSync, { replayer: this });
         }
         this.service.send({ type: "CAST_EVENT", payload: { event } });
         const last_index = this.service.state.context.events.length - 1;
@@ -15400,12 +16631,12 @@ class Replayer {
     this.handleResize = this.handleResize.bind(this);
     this.getCastFn = this.getCastFn.bind(this);
     this.applyEventsSynchronously = this.applyEventsSynchronously.bind(this);
-    this.emitter.on(ReplayerEvents.Resize, this.handleResize);
+    this.addEmitterHandler(ReplayerEvents.Resize, this.handleResize);
     this.setupDom();
-    for (const plugin3 of this.config.plugins || []) {
-      if (plugin3.getMirror) plugin3.getMirror({ nodeMirror: this.mirror });
+    for (const plugin of this.config.plugins || []) {
+      if (plugin.getMirror) plugin.getMirror({ nodeMirror: this.mirror });
     }
-    this.emitter.on(ReplayerEvents.Flush, () => {
+    const flushHandler = () => {
       if (this.usingVirtualDom) {
         const replayerHandler = {
           mirror: this.mirror,
@@ -15428,8 +16659,8 @@ class Replayer {
               this.applyStyleDeclaration(data, styleSheet);
           },
           afterAppend: (node2, id) => {
-            for (const plugin3 of this.config.plugins || []) {
-              if (plugin3.onBuild) plugin3.onBuild(node2, { id, replayer: this });
+            for (const plugin of this.config.plugins || []) {
+              if (plugin.onBuild) plugin.onBuild(node2, { id, replayer: this });
             }
           }
         };
@@ -15442,7 +16673,7 @@ class Replayer {
               this.virtualDom.mirror
             );
           } catch (e2) {
-            console.warn(e2);
+            this.warn(e2);
           }
         this.virtualDom.destroyTree();
         this.usingVirtualDom = false;
@@ -15501,13 +16732,15 @@ class Replayer {
         this.applySelection(this.lastSelectionData);
         this.lastSelectionData = null;
       }
-    });
-    this.emitter.on(ReplayerEvents.PlayBack, () => {
+    };
+    this.addEmitterHandler(ReplayerEvents.Flush, flushHandler);
+    const playBackHandler = () => {
       this.firstFullSnapshot = null;
       this.mirror.reset();
       this.styleMirror.reset();
       this.mediaManager.reset();
-    });
+    };
+    this.addEmitterHandler(ReplayerEvents.PlayBack, playBackHandler);
     const timer = new Timer([], {
       speed: this.config.speed
     });
@@ -15531,7 +16764,7 @@ class Replayer {
       }
     );
     this.service.start();
-    this.service.subscribe((state) => {
+    this.serviceSubscription = this.service.subscribe((state) => {
       this.emitter.emit(ReplayerEvents.StateChange, {
         player: state
       });
@@ -15541,7 +16774,7 @@ class Replayer {
       timer
     });
     this.speedService.start();
-    this.speedService.subscribe((state) => {
+    this.speedServiceSubscription = this.speedService.subscribe((state) => {
       this.emitter.emit(ReplayerEvents.StateChange, {
         speed: state
       });
@@ -15561,7 +16794,7 @@ class Replayer {
     );
     if (firstMeta) {
       const { width, height } = firstMeta.data;
-      setTimeout(() => {
+      this.addTimeout(() => {
         this.emitter.emit(ReplayerEvents.Resize, {
           width,
           height
@@ -15569,7 +16802,7 @@ class Replayer {
       }, 0);
     }
     if (firstFullsnapshot) {
-      setTimeout(() => {
+      this.addTimeout(() => {
         var _a2;
         if (this.firstFullSnapshot) {
           return;
@@ -15597,6 +16830,24 @@ class Replayer {
   off(event, handler) {
     this.emitter.off(event, handler);
     return this;
+  }
+  /**
+   * Track emitter handlers for cleanup
+   */
+  addEmitterHandler(event, handler) {
+    this.emitter.on(event, handler);
+    this.emitterHandlers.push({ event, handler });
+  }
+  /**
+   * Track timeouts for cleanup
+   */
+  addTimeout(callback, delay) {
+    const timeout = setTimeout(() => {
+      this.timeouts.delete(timeout);
+      callback();
+    }, delay);
+    this.timeouts.add(timeout);
+    return timeout;
   }
   setConfig(config) {
     Object.keys(config).forEach((key) => {
@@ -15700,10 +16951,33 @@ class Replayer {
    * Memory occupation can be released by removing all references to this replayer.
    */
   destroy() {
+    var _a2, _b;
+    if (!this.wrapper || !this.wrapper.parentNode) {
+      return;
+    }
     this.pause();
+    this.emitterHandlers.forEach(({ event, handler }) => {
+      this.emitter.off(event, handler);
+    });
+    this.emitterHandlers = [];
+    (_a2 = this.serviceSubscription) == null ? void 0 : _a2.unsubscribe();
+    (_b = this.speedServiceSubscription) == null ? void 0 : _b.unsubscribe();
+    this.serviceSubscription = void 0;
+    this.speedServiceSubscription = void 0;
+    this.service.stop();
+    this.speedService.stop();
+    this.timeouts.forEach((timeout) => clearTimeout(timeout));
+    this.timeouts.clear();
+    this.styleSheetLoadListeners.forEach((handler, element) => {
+      element.removeEventListener("load", handler);
+    });
+    this.styleSheetLoadListeners.clear();
+    this.imageMap.clear();
+    this.canvasEventMap.clear();
     this.mirror.reset();
     this.styleMirror.reset();
     this.mediaManager.reset();
+    this.resetCache();
     this.config.root.removeChild(this.wrapper);
     this.emitter.emit(ReplayerEvents.Destroy);
   }
@@ -15789,9 +17063,9 @@ class Replayer {
           this.mirror
         );
       }
-      for (const plugin3 of this.config.plugins || []) {
-        if (plugin3.onBuild)
-          plugin3.onBuild(builtNode, {
+      for (const plugin of this.config.plugins || []) {
+        if (plugin.onBuild)
+          plugin.onBuild(builtNode, {
             id,
             replayer: this
           });
@@ -15839,9 +17113,6 @@ class Replayer {
         "html.rrweb-paused *, html.rrweb-paused *:before, html.rrweb-paused *:after { animation-play-state: paused !important; }"
       );
     }
-    if (!injectStylesRules.length) {
-      return;
-    }
     if (this.usingVirtualDom) {
       const styleEl = this.virtualDom.createElement("style");
       this.virtualDom.mirror.add(
@@ -15884,9 +17155,9 @@ class Replayer {
         );
       }
       if (this.usingVirtualDom) return;
-      for (const plugin3 of this.config.plugins || []) {
-        if (plugin3.onBuild)
-          plugin3.onBuild(builtNode, {
+      for (const plugin of this.config.plugins || []) {
+        if (plugin.onBuild)
+          plugin.onBuild(builtNode, {
             id,
             replayer: this
           });
@@ -16331,16 +17602,6 @@ class Replayer {
     });
     const legacy_missingNodeMap = __spreadValues({}, this.legacy_missingNodeRetryMap);
     const queue = [];
-    const nextNotInDOM = (mutation) => {
-      let next = null;
-      if (mutation.nextId) {
-        next = mirror2.getNode(mutation.nextId);
-      }
-      if (mutation.nextId !== null && mutation.nextId !== void 0 && mutation.nextId !== -1 && !next) {
-        return true;
-      }
-      return false;
-    };
     const appendNode = (mutation) => {
       var _a2, _b;
       if (!this.iframe.contentDocument) {
@@ -16353,7 +17614,10 @@ class Replayer {
         if (mutation.node.type === NodeType.Document) {
           return this.newDocumentQueue.push(mutation);
         }
-        return queue.push(mutation);
+        const parentIdInCurrentBatch = d.adds.some(
+          (add) => add.node.id === mutation.parentId
+        );
+        return parentIdInCurrentBatch ? queue.push(mutation) : void 0;
       }
       if (mutation.node.isShadow) {
         if (!hasShadowRoot(parent)) {
@@ -16369,9 +17633,6 @@ class Replayer {
       if (mutation.nextId) {
         next = mirror2.getNode(mutation.nextId);
       }
-      if (nextNotInDOM(mutation)) {
-        return queue.push(mutation);
-      }
       if (mutation.node.rootId && !mirror2.getNode(mutation.node.rootId)) {
         return;
       }
@@ -16386,8 +17647,8 @@ class Replayer {
       const afterAppend = (node2, id) => {
         if (this.usingVirtualDom) return;
         applyDialogToTopLevel(node2);
-        for (const plugin3 of this.config.plugins || []) {
-          if (plugin3.onBuild) plugin3.onBuild(node2, { id, replayer: this });
+        for (const plugin of this.config.plugins || []) {
+          if (plugin.onBuild) plugin.onBuild(node2, { id, replayer: this });
         }
       };
       const target = buildNodeWithSN(mutation.node, {
@@ -16477,11 +17738,11 @@ class Replayer {
     d.adds.forEach((mutation) => {
       appendNode(mutation);
     });
-    const startTime = Date.now();
+    const startTime = performance.now();
     while (queue.length) {
       const resolveTrees = queueToResolveTrees(queue);
       queue.length = 0;
-      if (Date.now() - startTime > 500) {
+      if (performance.now() - startTime > 150) {
         this.warn(
           "Timeout in the loop, please check the resolve tree data:",
           resolveTrees
@@ -16514,12 +17775,7 @@ class Replayer {
         }
         return this.warnNodeNotFound(d, mutation.id);
       }
-      const parentEl = target.parentElement;
-      if (mutation.value && parentEl && parentEl.tagName === "STYLE") {
-        target.textContent = adaptCssForReplay(mutation.value, this.cache);
-      } else {
-        target.textContent = mutation.value;
-      }
+      target.textContent = mutation.value;
       if (this.usingVirtualDom) {
         const parent = target.parentNode;
         if (((_a2 = parent == null ? void 0 : parent.rules) == null ? void 0 : _a2.length) > 0) parent.rules = [];
@@ -16741,12 +17997,13 @@ class Replayer {
       }
   }
   applyStyleDeclaration(data, styleSheet) {
+    var _a2, _b;
     if (data.set) {
       const rule2 = getNestedRule(
         styleSheet.rules,
         data.index
       );
-      rule2.style.setProperty(
+      (_a2 = rule2 == null ? void 0 : rule2.style) == null ? void 0 : _a2.setProperty(
         data.set.property,
         data.set.value,
         data.set.priority
@@ -16757,7 +18014,7 @@ class Replayer {
         styleSheet.rules,
         data.index
       );
-      rule2.style.removeProperty(data.remove.property);
+      (_b = rule2 == null ? void 0 : rule2.style) == null ? void 0 : _b.removeProperty(data.remove.property);
     }
   }
   applyAdoptedStyleSheet(data) {
@@ -16830,13 +18087,13 @@ class Replayer {
       }
     }
   }
-  moveAndHover(x2, y, id, isSync, debugData) {
+  moveAndHover(x, y, id, isSync, debugData) {
     const target = this.mirror.getNode(id);
     if (!target) {
       return this.debugNodeNotFound(debugData, id);
     }
     const base = getBaseDimension(target, this.iframe);
-    const _x = x2 * base.absoluteScale + base.x;
+    const _x = x * base.absoluteScale + base.x;
     const _y = y * base.absoluteScale + base.y;
     this.mouse.style.left = `${_x}px`;
     this.mouse.style.top = `${_y}px`;
@@ -16938,9 +18195,11 @@ exports.addCustomEvent = addCustomEvent;
 exports.canvasMutation = canvasMutation;
 exports.freezePage = freezePage;
 exports.record = record;
+exports.resetMaxDepthState = resetMaxDepthState;
 exports.takeFullSnapshot = takeFullSnapshot;
 exports.utils = utils;
-if (typeof module.exports == "object" && typeof exports == "object") {
+exports.wasMaxDepthReached = wasMaxDepthReached;
+;if (typeof module.exports == "object" && typeof exports == "object") {
   var __cp = (to, from, except, desc) => {
     if ((from && typeof from === "object") || typeof from === "function") {
       for (let key of Object.getOwnPropertyNames(from)) {

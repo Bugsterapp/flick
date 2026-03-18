@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { isAuthenticated, signOut } from "@/lib/auth";
-import { projects as projectsApi } from "@/lib/api";
+import { projects as projectsApi, pendingIssues as pendingApi } from "@/lib/api";
 import {
   BarChart3,
   Brain,
+  ClipboardCheck,
   LayoutDashboard,
   ScrollText,
   Settings,
@@ -15,6 +16,7 @@ import {
   ChevronDown,
   Plus,
 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { motion } from "framer-motion";
@@ -123,13 +125,32 @@ export default function DashboardLayout({
     router.push("/auth/login");
   }
 
+  const reviewEnabled = currentProject?.review_required === true;
+
+  const { data: pendingStats } = useQuery({
+    queryKey: ["pending-issues-stats", currentProject?.id],
+    queryFn: () => pendingApi.stats(currentProject.id),
+    enabled: !!currentProject?.id && reviewEnabled,
+    refetchInterval: 30_000,
+  });
+  const pendingCount = pendingStats?.pending ?? 0;
+
   const mainNav = [
-    { href: "/dashboard", label: "Issues", icon: LayoutDashboard },
-    { href: "/dashboard/memory", label: "Memory", icon: Brain },
-    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText },
-    { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3 },
+    { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+    ...(reviewEnabled
+      ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
+      : []),
+    { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
+    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
+    { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
   ];
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
+
+  useEffect(() => {
+    if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {
+      router.push("/dashboard/new");
+    }
+  }, [ready, loading, projectList.length, canRenderWithoutProject, router]);
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] flex flex-col md:flex-row overflow-hidden text-dark-900">
@@ -195,6 +216,7 @@ export default function DashboardLayout({
           {mainNav.map((item) => {
             const active = pathname === item.href
               || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
+              || (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review"))
               || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
               || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"))
               || (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory"));
@@ -210,6 +232,11 @@ export default function DashboardLayout({
               >
                 <item.icon className={`w-4 h-4 ${active ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={active ? 2 : 1.5} />
                 {item.label}
+                {item.badge > 0 && (
+                  <span className="ml-auto inline-flex items-center justify-center h-5 min-w-[20px] px-1.5 rounded-full text-[10px] font-bold bg-amber-500 text-white">
+                    {item.badge}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -288,22 +315,9 @@ export default function DashboardLayout({
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
           </div>
         ) : projectList.length === 0 ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center max-w-sm">
-              <div className="w-12 h-12 rounded-xl bg-sky-50 flex items-center justify-center mx-auto mb-4">
-                <Plus className="h-6 w-6 text-sky-500" />
-              </div>
-              <h2 className="font-mono text-lg font-semibold mb-2 text-dark-900">No projects yet</h2>
-              <p className="text-dark-600/70 text-sm mb-6 font-sans leading-relaxed">
-                Create a project and connect your PostHog account to get started.
-              </p>
-              <Link
-                href="/dashboard/new"
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-500 text-white text-sm font-medium rounded-lg hover:bg-sky-600 transition-colors duration-150"
-              >
-                <Plus className="h-4 w-4" /> Create project
-              </Link>
-            </div>
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <img src="/flick-new-icon.svg" alt="Flick" className="h-10 w-10 animate-pulse" />
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Redirecting to setup...</span>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-4">

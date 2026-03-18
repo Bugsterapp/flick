@@ -88,7 +88,7 @@ def enqueue_process_session(
     project_id: str,
     run_id: str,
     session_id: str,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
 ) -> str | None:
     return enqueue_task(
         "/internal/process-session",
@@ -107,7 +107,7 @@ def enqueue_discover_and_process(
     session_count: int,
     force_reprocess: bool = False,
     session_ids: list[str] | None = None,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
 ) -> str | None:
     return enqueue_task(
         "/internal/discover-and-enqueue",

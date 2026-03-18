@@ -1,5 +1,5 @@
 import uuid
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,7 +10,7 @@ import httpx
 from app.database import get_db
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
-from app.auth import AuthUser, get_current_user
+from app.auth import AuthUser, get_current_user, is_admin, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -23,11 +23,16 @@ class ProjectCreate(BaseModel):
     posthog_project_id: str
 
 
+class ProjectUpdate(BaseModel):
+    review_required: Optional[bool] = None
+
+
 class ProjectResponse(BaseModel):
     id: str
     name: str
     posthog_host: str
     posthog_project_id: str
+    review_required: bool = False
     created_at: str
 
     class Config:
@@ -36,12 +41,17 @@ class ProjectResponse(BaseModel):
 
 @router.get("/", response_model=List[ProjectResponse])
 async def list_projects(user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(Project).where(Project.user_id == user.id).order_by(Project.created_at.desc()))
+    query = select(Project).order_by(Project.created_at.desc())
+    if not is_admin(user):
+        query = query.where(Project.user_id == user.id)
+    result = await db.execute(query)
     projects = result.scalars().all()
     return [
         ProjectResponse(
             id=str(p.id), name=p.name, posthog_host=p.posthog_host,
-            posthog_project_id=p.posthog_project_id, created_at=p.created_at.isoformat()
+            posthog_project_id=p.posthog_project_id,
+            review_required=p.review_required,
+            created_at=p.created_at.isoformat(),
         )
         for p in projects
     ]
@@ -93,38 +103,46 @@ async def create_project(req: ProjectCreate, user: AuthUser = Depends(get_curren
     await db.commit()
     await db.refresh(project)
 
+    return _project_response(project)
+
+
+def _project_response(p: Project) -> ProjectResponse:
     return ProjectResponse(
-        id=str(project.id), name=project.name,
-        posthog_host=project.posthog_host, posthog_project_id=project.posthog_project_id,
-        created_at=project.created_at.isoformat()
+        id=str(p.id),
+        name=p.name,
+        posthog_host=p.posthog_host,
+        posthog_project_id=p.posthog_project_id,
+        review_required=p.review_required,
+        created_at=p.created_at.isoformat(),
     )
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
 async def get_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
-    )
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    return _project_response(project)
 
-    return ProjectResponse(
-        id=str(project.id), name=project.name,
-        posthog_host=project.posthog_host, posthog_project_id=project.posthog_project_id,
-        created_at=project.created_at.isoformat()
-    )
+
+@router.patch("/{project_id}", response_model=ProjectResponse)
+async def update_project(
+    project_id: str,
+    body: ProjectUpdate,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await get_project_for_user_or_admin(db, project_id, user)
+
+    if body.review_required is not None:
+        project.review_required = body.review_required
+
+    await db.commit()
+    await db.refresh(project)
+    return _project_response(project)
 
 
 @router.delete("/{project_id}")
 async def delete_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
-    )
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-
+    project = await get_project_for_user_or_admin(db, project_id, user)
     await db.delete(project)
     await db.commit()
     return {"ok": True}

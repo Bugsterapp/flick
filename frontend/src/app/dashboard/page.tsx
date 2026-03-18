@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tansta
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueGroupCard } from "@/components/IssueGroupCard";
-import { formatSourceLabel } from "@/components/SourceBadge";
 import { FilterChip } from "@/components/FilterChip";
 import {
   AlertTriangle,
@@ -22,12 +21,12 @@ import {
 } from "lucide-react";
 
 const PAGE_SIZE = 25;
-const SEVERITY_ORDER = ["critical", "high", "medium", "low"];
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "improvement"];
 const ISSUE_TYPES = [
   "rage_click",
   "dead_click",
   "error_state",
-  "slow_page",
+  "performance",
   "form_abandonment",
   "navigation_confusion",
   "broken_element",
@@ -62,7 +61,7 @@ export default function DashboardPage() {
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
   const [analysisMode, setAnalysisMode] = useState<"latest" | "session_id">("latest");
-  const [detectionMode, setDetectionMode] = useState<"heuristic_first" | "llm_only" | "vision_pipeline">("heuristic_first");
+  const detectionMode = "unified";
   const [sessionIdInput, setSessionIdInput] = useState("");
   const [toast, setToast] = useState("");
   const [userFilter, setUserFilter] = useState("");
@@ -162,12 +161,13 @@ export default function DashboardPage() {
   const isSlackConfigured = integrations.some((integration: any) => integration.type === "slack");
 
   const startAnalysis = useMutation({
-    mutationFn: () => {
+    mutationFn: (overrideCount?: number | React.MouseEvent) => {
       if (analysisMode === "session_id") {
         const trimmed = sessionIdInput.trim();
         return analysisApi.start(project.id, undefined, forceReprocess, [trimmed], detectionMode);
       }
-      return analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode);
+      const count = typeof overrideCount === "number" ? overrideCount : sessionCount;
+      return analysisApi.start(project.id, count, forceReprocess, undefined, detectionMode);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
@@ -315,7 +315,7 @@ export default function DashboardPage() {
             Analysis
           </button>
           <button
-            onClick={() => startAnalysis.mutate()}
+            onClick={() => startAnalysis.mutate(undefined)}
             disabled={isRunning || startAnalysis.isPending || !canStart}
             className="inline-flex items-center gap-2 px-5 py-2 bg-sky-500 text-white text-sm font-semibold rounded-lg hover:bg-sky-600 disabled:opacity-50 transition-colors"
           >
@@ -338,23 +338,9 @@ export default function DashboardPage() {
       {analysisOpen && (
         <div className="mb-6 bg-white border border-dark-900/10 rounded-xl p-4 shadow-sm">
           <div className="flex items-center flex-wrap gap-3">
-            <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
-              {(["heuristic_first", "llm_only", "vision_pipeline"] as const).map((mode, i) => (
-                <button
-                  key={mode}
-                  onClick={() => setDetectionMode(mode)}
-                  className={`px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    i > 0 ? "border-l border-dark-900/10" : ""
-                  } ${
-                    detectionMode === mode
-                      ? "bg-dark-900 text-white"
-                      : "bg-white text-dark-900 hover:bg-vanilla-100"
-                  }`}
-                >
-                  {mode === "heuristic_first" ? "Heuristic" : mode === "llm_only" ? "LLM" : "Vision"}
-                </button>
-              ))}
-            </div>
+            <span className="px-3 py-1.5 text-xs font-semibold text-dark-600/70 bg-vanilla-100 rounded-lg border border-dark-900/10" title="Unified pipeline: heuristic signals + LLM verification with screenshots">
+              Unified Pipeline
+            </span>
             <div className="inline-flex rounded-lg border border-dark-900/10 overflow-hidden">
               <button
                 onClick={() => setAnalysisMode("latest")}
@@ -551,7 +537,7 @@ export default function DashboardPage() {
           {sourceFilter && (
             <FilterChip
               label="Source"
-              value={formatSourceLabel(sourceFilter)}
+              value={sourceFilter === "llm_analyzer" ? "LLM Analyzer" : sourceFilter === "heuristic:content_overflow" ? "Content Overflow" : sourceFilter === "heuristic:data_transformation" ? "Data Transform" : sourceFilter === "heuristic:redirect_routing" ? "Redirect / Routing" : sourceFilter === "heuristic:payload_bloat" ? "Payload Bloat" : sourceFilter === "heuristic:waterfall_delay" ? "Waterfall Delay" : sourceFilter === "heuristic:asset_loading" ? "Asset Loading" : sourceFilter}
               onRemove={() => { setSourceFilter(""); setPage(0); }}
             />
           )}
@@ -677,7 +663,7 @@ export default function DashboardPage() {
                         .sort()
                         .map((s) => (
                           <option key={s} value={s}>
-                            {formatSourceLabel(s)} ({stats.by_source[s]})
+                            {s === "llm_analyzer" ? "LLM Analyzer" : s === "heuristic:content_overflow" ? "Content Overflow" : s === "heuristic:data_transformation" ? "Data Transform" : s === "heuristic:redirect_routing" ? "Redirect / Routing" : s === "heuristic:payload_bloat" ? "Payload Bloat" : s === "heuristic:waterfall_delay" ? "Waterfall Delay" : s === "heuristic:asset_loading" ? "Asset Loading" : s} ({stats.by_source[s]})
                           </option>
                         ))}
                   </select>
@@ -792,14 +778,41 @@ export default function DashboardPage() {
           </div>
         </div>
       ) : groupsList.length === 0 ? (
-        <div className="text-center py-12 bg-white border border-dark-900/10 rounded-xl shadow-sm">
-          <AlertTriangle className="h-8 w-8 text-dark-600/30 mx-auto mb-3" />
-          <h3 className="font-medium text-dark-900">No issues found</h3>
-          <p className="text-sm text-dark-600/70 mt-1">
-            {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter
-              ? "Try adjusting your filters"
-              : "Run an analysis to detect UX issues from your session replays"}
-          </p>
+        <div className="text-center py-16 px-4 bg-white border border-dark-900/10 rounded-xl shadow-sm">
+          {severityFilter || typeFilter || statusFilter || sourceFilter || feedbackFilter || userFilter ? (
+            <>
+              <AlertTriangle className="h-8 w-8 text-dark-600/30 mx-auto mb-3" />
+              <h3 className="font-medium text-dark-900">No issues found</h3>
+              <p className="text-sm text-dark-600/70 mt-1">Try adjusting your filters</p>
+            </>
+          ) : (
+            <div className="max-w-md mx-auto">
+              <div className="w-16 h-16 bg-sky-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
+                <Play className="h-8 w-8 text-sky-500 fill-current translate-x-0.5" />
+              </div>
+              <h3 className="text-2xl font-semibold font-sans text-dark-900 mb-2 tracking-tight">Welcome to Flick! Let's find your first bugs.</h3>
+              <p className="text-sm text-dark-600 mb-8 leading-relaxed">
+                Flick acts as an automated QA engineer. Click the button below to pull your recent PostHog session replays and analyze them for silent issues.
+              </p>
+              <button
+                onClick={() => startAnalysis.mutate(500)}
+                disabled={isRunning || startAnalysis.isPending}
+                className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-8 py-3.5 bg-sky-500 text-white text-sm font-semibold rounded-xl hover:bg-sky-600 disabled:opacity-50 transition-all duration-200 shadow-sm active:scale-[0.98]"
+              >
+                {isRunning || startAnalysis.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Starting Analysis...
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-4 w-4 fill-current" />
+                    Analyze First 500 Sessions
+                  </>
+                )}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className={`bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`}>

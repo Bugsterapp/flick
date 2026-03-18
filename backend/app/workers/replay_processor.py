@@ -17,6 +17,7 @@ from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.models.issue_group import IssueGroup
+from app.models.pending_issue import PendingIssue
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -31,6 +32,7 @@ from app.services.analysis_progress import (
 from app.routers.integrations import get_valid_posthog_token
 from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
+from app.services.llm_client import traced, current_span
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
@@ -53,7 +55,7 @@ from src.posthog_pipeline.filtering.feedback_filter import (
     apply_feedback_rules,
     compute_severity_boost,
 )
-from src.posthog_pipeline.verification.prompt_templates import render_product_context
+from src.posthog_pipeline.verification.unified_prompt import render_product_context
 
 logger = logging.getLogger(__name__)
 
@@ -150,7 +152,7 @@ async def process_single_session(
     project_id: str,
     run_id: str,
     session_id: str,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
 ) -> None:
     """Process one session end-to-end. Called by the /internal/process-session endpoint."""
     from app.services.analysis_progress import try_complete_run
@@ -234,7 +236,7 @@ async def discover_and_enqueue(
     session_count: int = 25,
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
 ) -> None:
     """Discover sessions for a run and enqueue Cloud Tasks for each one."""
     from app.services.cloud_tasks import enqueue_process_session
@@ -358,7 +360,7 @@ async def process_replays(
     session_count: int = 25,
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
 ):
     """Background task: fetch recordings from PostHog, analyze them, save issues.
 
@@ -585,11 +587,21 @@ async def _persist_session_result(
 ) -> None:
     """Write a SessionResult to the database (issues, logs, metrics)."""
     if session_result.status != "failed":
+        project = await db.get(Project, project_id)
         for issue_dict in session_result.issues:
-            issue = Issue(**issue_dict)
-            db.add(issue)
-            await db.flush()
-            await _upsert_issue_group(db, issue, issue_dict, recording)
+            if project and project.review_required:
+                pending_dict = {
+                    k: v for k, v in issue_dict.items()
+                    if k not in ("status", "linear_issue_id", "group_id")
+                }
+                pending_dict["recording_metadata"] = recording.model_dump(mode="json")
+                pending = PendingIssue(**pending_dict)
+                db.add(pending)
+            else:
+                issue = Issue(**issue_dict)
+                db.add(issue)
+                await db.flush()
+                await _upsert_issue_group(db, issue, issue_dict, recording)
 
     log = SessionProcessingLog(
         project_id=project_id,
@@ -750,6 +762,68 @@ async def _upsert_issue_group(
     issue.group_id = group.id
 
 
+def _llm_issues_to_issue_dicts(
+    llm_issues: list[dict],
+    *,
+    project_id: uuid.UUID,
+    session_id: str,
+    embed_url: Optional[str],
+    embed_token: Optional[str],
+    blob_events_count: int,
+    session_metadata: dict,
+    detection_source: str = "unified",
+) -> list[dict]:
+    """Convert LLM-produced issue dicts into Issue-compatible dicts."""
+    results: list[dict] = []
+    for issue_data in llm_issues:
+        issue_type = issue_data.get("type", "unknown")
+        title = (issue_data.get("title") or "")[:500]
+        affected = issue_data.get("affected_element")
+        replay_ts_ms = issue_data.get("replay_timestamp_ms")
+
+        if issue_type == "unknown":
+            logger.warning("Rejecting issue with type 'unknown': %s", title or "(no title)")
+            continue
+        if not title or title == "Untitled Issue":
+            logger.warning("Rejecting issue without descriptive title (type=%s)", issue_type)
+            continue
+        if replay_ts_ms is None:
+            logger.warning("Rejecting issue without replay_timestamp_ms: %s", title)
+            continue
+
+        tech = {
+            "raw_analysis": issue_data.get("technical_details", ""),
+            "blob_events_count": blob_events_count,
+            "source": detection_source,
+        }
+        if replay_ts_ms is not None:
+            tech["replay_timestamp_ms"] = replay_ts_ms
+            total_secs = int(replay_ts_ms) // 1000
+            mins, secs = divmod(total_secs, 60)
+            tech["replay_timestamp"] = f"{mins}m {secs}s"
+
+        results.append({
+            "project_id": project_id,
+            "session_id": session_id,
+            "type": issue_type,
+            "severity": issue_data.get("severity", "medium"),
+            "title": title,
+            "description": issue_data.get("description"),
+            "affected_element": affected,
+            "user_journey": issue_data.get("user_journey", []),
+            "technical_details": tech,
+            "replay_url": embed_url,
+            "replay_embed_token": embed_token,
+            "session_metadata": session_metadata,
+            "fingerprint": _compute_fingerprint(
+                issue_type, issue_type, None, affected,
+            ),
+            "source": f"unified:{detection_source}",
+        })
+    return results
+
+
+@traced
 async def _process_single_recording(
     run_id: str,
     posthog_sharing_client: PostHogClient,
@@ -759,15 +833,39 @@ async def _process_single_recording(
     session_index: int,
     session_total: int,
     project_id: uuid.UUID,
-    detection_mode: str = "heuristic_first",
+    detection_mode: str = "unified",
     memory: Optional[ProjectMemory] = None,
 ) -> SessionResult:
-    """Process a single recording and return a structured SessionResult."""
+    """Process a single recording through the unified detection pipeline."""
+    from app.services.llm_client import create_llm_client
+    from src.posthog_pipeline.detection.clustering import cluster_findings
+    from src.posthog_pipeline.rendering.frame_capture import (
+        capture_cluster_frames,
+        capture_navigation_frames,
+    )
+    from src.posthog_pipeline.verification.unified_analyzer import (
+        analyze_clusters,
+        analyze_general,
+    )
+
     session_id = recording.id
     logger.info(f"Processing session: {session_id}")
     t_start = time.monotonic()
 
+    span = current_span()
+    span.log(
+        metadata={
+            "session_id": session_id,
+            "project_id": str(project_id),
+            "run_id": run_id,
+            "detection_mode": detection_mode,
+            "session_url": recording.start_url,
+            "session_duration_s": recording.recording_duration,
+        }
+    )
+
     try:
+        # Phase 1: Ingestion
         update_run_progress(
             run_id=run_id,
             phase="phase1_ingestion",
@@ -781,6 +879,29 @@ async def _process_single_recording(
             recording=recording,
         )
         events = ingestion_result.analyzer_events
+        parity = ingestion_result.parity_diagnostics
+        parity_capture_enabled = bool(ingestion_result.blob_events)
+        if parity is not None:
+            logger.info(
+                "Session %s parity diagnostics: windows=%d, events=%d, full=%d, meta=%d, "
+                "synthetic_meta=%d, dropped_duplicates=%d, replayable=%s",
+                session_id,
+                parity.total_windows,
+                parity.total_events,
+                parity.total_full_snapshots,
+                parity.total_meta,
+                parity.synthetic_meta_added,
+                parity.duplicate_events_dropped,
+                parity.is_replayable,
+            )
+            parity_capture_enabled = parity.is_replayable
+
+        if not parity_capture_enabled:
+            logger.warning(
+                "Session %s: parity diagnostics indicate non-replayable snapshot stream; "
+                "frame capture will be skipped",
+                session_id,
+            )
 
         if not events and not ingestion_result.blob_events:
             elapsed = int((time.monotonic() - t_start) * 1000)
@@ -801,6 +922,17 @@ async def _process_single_recording(
                 detection_source="skipped",
             )
 
+        session_duration = recording.recording_duration or 0
+        if session_duration < 30:
+            elapsed = int((time.monotonic() - t_start) * 1000)
+            logger.info("Session %s: skipping — too short (%.1fs < 30s)", session_id, session_duration)
+            return SessionResult(
+                session_id=session_id,
+                status="skipped",
+                duration_ms=elapsed,
+                detection_source="too_short",
+            )
+
         embed_token = None
         embed_url = None
         try:
@@ -812,7 +944,7 @@ async def _process_single_recording(
         if not embed_url:
             embed_url = posthog_sharing_client.get_direct_replay_url(session_id)
 
-        # Phase 2: Extract typed streams from raw rrweb events.
+        # Phase 2: Extract typed streams
         update_run_progress(
             run_id=run_id,
             phase="phase2_extraction",
@@ -826,97 +958,44 @@ async def _process_single_recording(
             query_events=events,
         )
 
-        # Phase 3: Detection (heuristic and/or LLM depending on mode).
-        heuristic_findings: list[Finding] = []
-        llm_issues: list[dict] = []
-        detection_source = "none"
-        detector_stats: list[DetectorStats] = []
+        # Phase 3: Run all heuristic detectors (signal generators)
+        update_run_progress(
+            run_id=run_id,
+            phase="phase3_detection",
+            message=f"Phase 3: running detectors {session_index}/{session_total}",
+            current_session_id=session_id,
+            current_session_index=session_index,
+            current_session_total=session_total,
+        )
+        detection_result = run_all_detectors(streams, query_events=events)
+        raw_findings = detection_result.findings
+        detector_stats = detection_result.detector_stats
+        all_findings = _dedup_findings(raw_findings)
 
-        if detection_mode == "llm_only":
-            logger.info("Session %s: llm_only mode, skipping heuristic detectors", session_id)
-            if events:
-                update_run_progress(
-                    run_id=run_id,
-                    phase="analysis",
-                    message=f"LLM analysis for session {session_index}/{session_total}",
-                    current_session_id=session_id,
-                    current_session_index=session_index,
-                    current_session_total=session_total,
-                )
-                llm_issues = await analyzer.analyze_session(
-                    session_id=session_id,
-                    recording_data=recording.model_dump(mode="json"),
-                    events=events,
-                )
-                if llm_issues:
-                    detection_source = "llm"
+        deduped_by_detector: dict[str, int] = defaultdict(int)
+        for f in all_findings:
+            deduped_by_detector[f.detector] += 1
+        for stats in detector_stats:
+            stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
 
-        elif detection_mode == "vision_pipeline":
-            heuristic_findings, detector_stats = await _run_vision_pipeline(
-                run_id=run_id,
-                session_id=session_id,
-                session_index=session_index,
-                session_total=session_total,
-                streams=streams,
-                blob_events=ingestion_result.blob_events,
-                query_events=events,
-                memory=memory,
-            )
-            if heuristic_findings:
-                detection_source = "vision"
-
-        else:
-            update_run_progress(
-                run_id=run_id,
-                phase="phase3_detection",
-                message=f"Phase 3: running detectors {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
-            detection_result = run_all_detectors(streams, query_events=events)
-            raw_findings = detection_result.findings
-            detector_stats = detection_result.detector_stats
-            heuristic_findings = _dedup_findings(raw_findings)
-
-            deduped_by_detector: dict[str, int] = defaultdict(int)
-            for f in heuristic_findings:
-                deduped_by_detector[f.detector] += 1
-            for stats in detector_stats:
-                stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
-
-            # Apply feedback rules to suppress/deprioritize known patterns
-            if memory and memory.feedback_rules:
-                filter_result = apply_feedback_rules(heuristic_findings, memory.feedback_rules)
-                heuristic_findings = filter_result.findings
-                logger.info(
-                    "Session %s: feedback filter removed %d, deprioritized %d findings",
-                    session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
-                )
-
+        if memory and memory.feedback_rules:
+            filter_result = apply_feedback_rules(all_findings, memory.feedback_rules)
+            all_findings = filter_result.findings
             logger.info(
-                "Session %s: heuristic detectors produced %d findings (%d after dedup)",
-                session_id, len(raw_findings), len(heuristic_findings),
+                "Session %s: feedback filter removed %d, deprioritized %d findings",
+                session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
             )
 
-            if heuristic_findings:
-                detection_source = "heuristic"
-            elif events:
-                update_run_progress(
-                    run_id=run_id,
-                    phase="analysis",
-                    message=f"LLM analysis for session {session_index}/{session_total}",
-                    current_session_id=session_id,
-                    current_session_index=session_index,
-                    current_session_total=session_total,
-                )
-                llm_issues = await analyzer.analyze_session(
-                    session_id=session_id,
-                    recording_data=recording.model_dump(mode="json"),
-                    events=events,
-                )
-                if llm_issues:
-                    detection_source = "llm"
+        logger.info(
+            "Session %s: detectors produced %d findings (%d after dedup)",
+            session_id, len(raw_findings), len(all_findings),
+        )
+
+        session_duration = recording.recording_duration or 0
+        pages = ", ".join([
+            e.get("properties", {}).get("$current_url", "")
+            for e in (events or []) if e.get("event") == "$pageview"
+        ][:10]) or "Unknown"
 
         person_label = _person_display(recording)
         session_meta = {
@@ -930,62 +1009,134 @@ async def _process_single_recording(
             "start_url": recording.start_url,
             "activity_score": recording.activity_score,
         }
+        session_start_ms = _session_start_epoch_ms(session_meta)
 
-        source_prefix = "vision" if detection_mode == "vision_pipeline" else "heuristic"
-        boost_rules = memory.feedback_rules if memory else []
-        issue_dicts = _findings_to_issue_dicts(
-            heuristic_findings,
+        llm_client = create_llm_client()
+        llm_issues: list[dict] = []
+        detection_source = "none"
+
+        if all_findings:
+            # --- Main path: signal-guided analysis ---
+            clusters = cluster_findings(all_findings, session_start_ms=session_start_ms)
+            logger.info(
+                "Session %s: %d findings clustered into %d groups",
+                session_id, len(all_findings), len(clusters),
+            )
+
+            # Capture frames per cluster
+            update_run_progress(
+                run_id=run_id,
+                phase="phase4_frame_capture",
+                message=f"Phase 4: capturing frames for {len(clusters)} clusters {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            try:
+                if parity_capture_enabled:
+                    cluster_frames = await capture_cluster_frames(
+                        ingestion_result.blob_events, clusters,
+                    )
+                else:
+                    cluster_frames = {}
+            except Exception:
+                logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
+                cluster_frames = {}
+
+            # LLM analysis per cluster (timeline scoped per cluster)
+            update_run_progress(
+                run_id=run_id,
+                phase="phase5_llm_analysis",
+                message=f"Phase 5: LLM analysis of {len(clusters)} clusters {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            llm_issues = await analyze_clusters(
+                clusters=clusters,
+                cluster_frames=cluster_frames,
+                raw_events=events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+                llm_client=llm_client,
+                product_context=memory.product_context_text if memory else None,
+                feedback_rules=memory.feedback_rules if memory else None,
+                session_id=session_id,
+            )
+            if llm_issues:
+                detection_source = "unified"
+        else:
+            # --- Fallback: general LLM scan with navigation screenshots ---
+            logger.info("Session %s: no heuristic signals, running general LLM fallback", session_id)
+
+            events_timeline = analyzer.format_events_timeline(events) if events else "No events recorded"
+            console_errors = analyzer.extract_console_errors(events) if events else "None"
+            network_failures = analyzer.extract_network_failures(events) if events else "None"
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase4_fallback_capture",
+                message=f"Phase 4: capturing navigation screenshots {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            try:
+                if parity_capture_enabled:
+                    frames = await capture_navigation_frames(
+                        ingestion_result.blob_events,
+                        streams.navigation,
+                    )
+                else:
+                    frames = []
+            except Exception:
+                logger.exception("Session %s: nav frame capture failed", session_id)
+                frames = []
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase5_llm_fallback",
+                message=f"Phase 5: general LLM analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            llm_issues = await analyze_general(
+                frames=frames,
+                events_timeline=events_timeline,
+                console_errors=console_errors,
+                network_failures=network_failures,
+                session_duration=session_duration,
+                pages=pages,
+                llm_client=llm_client,
+                product_context=memory.product_context_text if memory else None,
+            )
+            if llm_issues:
+                detection_source = "unified_fallback"
+
+        # Convert LLM issues to issue dicts
+        issue_dicts = _llm_issues_to_issue_dicts(
+            llm_issues,
             project_id=project_id,
             session_id=session_id,
             embed_url=embed_url,
             embed_token=embed_token,
             blob_events_count=ingestion_result.blob_events_count,
             session_metadata=session_meta,
-            source_prefix=source_prefix,
-            feedback_rules=boost_rules,
+            detection_source=detection_source,
         )
 
-        # Generate user journeys for heuristic issues via a lightweight LLM call.
-        if heuristic_findings and issue_dicts and app_settings.ENABLE_HEURISTIC_USER_JOURNEY:
+        if issue_dicts:
+            from src.posthog_pipeline.verification.issue_filter import filter_top_session_issues
             update_run_progress(
                 run_id=run_id,
-                phase="phase4_journey",
-                message=f"Generating user journeys {session_index}/{session_total}",
+                phase="phase6_issue_filtering",
+                message=f"Phase 6: filtering top issues {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
-            journeys = await analyzer.generate_user_journeys(streams, issue_dicts)
-            for issue_dict, journey in zip(issue_dicts, journeys):
-                if journey:
-                    issue_dict["user_journey"] = journey
-
-        for issue_data in llm_issues:
-            llm_type = issue_data.get("type", "unknown")
-            llm_title = issue_data.get("title", "Untitled Issue")
-            llm_affected = issue_data.get("affected_element")
-            issue_dicts.append({
-                "project_id": project_id,
-                "session_id": session_id,
-                "type": llm_type,
-                "severity": issue_data.get("severity", "medium"),
-                "title": llm_title,
-                "description": issue_data.get("description"),
-                "affected_element": llm_affected,
-                "user_journey": issue_data.get("user_journey", []),
-                "technical_details": {
-                    "raw_analysis": issue_data.get("technical_details", ""),
-                    "console_errors": analyzer.extract_console_errors(events),
-                    "network_failures": analyzer.extract_network_failures(events),
-                    "blob_events_count": ingestion_result.blob_events_count,
-                    "source": "llm",
-                },
-                "replay_url": embed_url,
-                "replay_embed_token": embed_token,
-                "session_metadata": session_meta,
-                "fingerprint": _compute_fingerprint(llm_type, llm_type, None, llm_affected),
-                "source": "llm_analyzer",
-            })
+            issue_dicts = await filter_top_session_issues(issue_dicts, llm_client)
 
         elapsed = int((time.monotonic() - t_start) * 1000)
         logger.info(f"Session {session_id}: found {len(issue_dicts)} issues in {elapsed}ms")
@@ -1008,125 +1159,6 @@ async def _process_single_recording(
             error=str(e),
             duration_ms=elapsed,
         )
-
-
-async def _run_vision_pipeline(
-    *,
-    run_id: str,
-    session_id: str,
-    session_index: int,
-    session_total: int,
-    streams: SessionStreams,
-    blob_events: list[ParsedBlobEvent],
-    query_events: list[dict] | None,
-    memory: Optional[ProjectMemory] = None,
-) -> tuple[list[Finding], list[DetectorStats]]:
-    """Run the tiered vision pipeline: detect -> filter -> capture -> verify -> merge."""
-
-    # Phase 3a: run all detectors (existing + new + PostHog event signals)
-    update_run_progress(
-        run_id=run_id,
-        phase="phase3_signal_extract",
-        message=f"Phase 3a: extracting bug signals {session_index}/{session_total}",
-        current_session_id=session_id,
-        current_session_index=session_index,
-        current_session_total=session_total,
-    )
-    detection_result = run_all_detectors(streams, query_events=query_events)
-    all_findings = _dedup_findings(detection_result.findings)
-    detector_stats = detection_result.detector_stats
-
-    logger.info(
-        "Session %s: signal extraction produced %d findings (%d after dedup)",
-        session_id, len(detection_result.findings), len(all_findings),
-    )
-
-    # Apply feedback rules before frame capture to save LLM cost
-    if memory and memory.feedback_rules:
-        filter_result = apply_feedback_rules(all_findings, memory.feedback_rules)
-        all_findings = filter_result.findings
-        logger.info(
-            "Session %s: vision pipeline feedback filter removed %d, deprioritized %d",
-            session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
-        )
-
-    tier1_findings = [f for f in all_findings if (f.confidence_tier or 1) <= 1]
-    tier23_findings = [f for f in all_findings if f.confidence_tier is not None and f.confidence_tier >= 2]
-
-    if not tier23_findings:
-        logger.info("Session %s: no Tier 2/3 findings, skipping frame capture", session_id)
-        return all_findings, detector_stats
-
-    # Phase 3b: targeted frame capture
-    update_run_progress(
-        run_id=run_id,
-        phase="phase4_targeted_capture",
-        message=f"Phase 3b: capturing {len(tier23_findings)} frame sets {session_index}/{session_total}",
-        current_session_id=session_id,
-        current_session_index=session_index,
-        current_session_total=session_total,
-    )
-
-    try:
-        from src.posthog_pipeline.rendering.frame_capture import capture_frames
-
-        frames = await capture_frames(blob_events, all_findings)
-    except Exception:
-        logger.exception("Session %s: frame capture failed, returning unverified findings", session_id)
-        return all_findings, detector_stats
-
-    if not frames:
-        logger.warning("Session %s: frame capture returned no frames", session_id)
-        return all_findings, detector_stats
-
-    # Phase 3c: vision LLM verification
-    update_run_progress(
-        run_id=run_id,
-        phase="phase5_vision_verify",
-        message=f"Phase 3c: verifying {len(tier23_findings)} signals with vision LLM {session_index}/{session_total}",
-        current_session_id=session_id,
-        current_session_index=session_index,
-        current_session_total=session_total,
-    )
-
-    try:
-        from app.services.llm_client import create_llm_client
-        from src.posthog_pipeline.verification.vision_verifier import verify_findings
-
-        llm_client = create_llm_client()
-        results = await verify_findings(
-            all_findings, frames, llm_client,
-            product_context=memory.product_context_text if memory else None,
-            feedback_rules=memory.feedback_rules if memory else None,
-        )
-
-        for vr in results:
-            if vr.signal_index < len(all_findings):
-                finding = all_findings[vr.signal_index]
-                finding.verification_status = vr.verdict
-                finding.verification_explanation = vr.explanation
-    except Exception:
-        logger.exception("Session %s: vision verification failed, returning unverified findings", session_id)
-        return all_findings, detector_stats
-
-    # Merge: keep tier 1 + confirmed/unclear tier 2/3, drop false_positives
-    merged: list[Finding] = []
-    for f in all_findings:
-        if f.verification_status == "false_positive":
-            continue
-        merged.append(f)
-
-    logger.info(
-        "Session %s: vision pipeline result: %d tier1, %d tier2/3 verified, "
-        "%d false positives dropped, %d final findings",
-        session_id,
-        len(tier1_findings),
-        len(tier23_findings),
-        len(all_findings) - len(merged),
-        len(merged),
-    )
-
-    return merged, detector_stats
 
 
 def _dedup_findings(findings: list[Finding]) -> list[Finding]:
@@ -1272,6 +1304,9 @@ def _compute_fingerprint(
     affected_element: Optional[str],
 ) -> str:
     """Stable hash so the same logical bug across sessions shares a fingerprint."""
+    if issue_type == "performance":
+        return hashlib.sha256(b"performance|general").hexdigest()[:16]
+
     normalized_url = _normalize_url(url)
     parts = f"{issue_type}|{signal}|{normalized_url}|{affected_element or ''}"
     return hashlib.sha256(parts.encode()).hexdigest()[:16]

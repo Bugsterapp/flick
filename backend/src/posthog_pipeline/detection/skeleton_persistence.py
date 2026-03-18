@@ -9,7 +9,7 @@ _SKELETON_CLASS_PATTERN = re.compile(
     r"\b(skeleton|shimmer|placeholder-glow|placeholder-wave|loading-pulse)\b",
     re.IGNORECASE,
 )
-_PERSISTENCE_THRESHOLD_MS = 5000
+_PERSISTENCE_THRESHOLD_MS = 10000
 
 _DETECTOR = "skeleton_persistence"
 
