@@ -253,99 +253,33 @@ export const issues = {
 
 export const issueGroups = {
   list: async (projectId: string, params?: Record<string, string>) => {
-    const supabase = getSupabaseBrowserClient();
-    const limit = Number(params?.limit || 25);
-    const offset = Number(params?.offset || 0);
-
-    let query = supabase
-      .from("issue_groups")
-      .select("*", { count: "exact" })
-      .eq("project_id", projectId)
-      .order("last_seen", { ascending: false })
-      .range(offset, offset + limit - 1);
-
-    if (params?.severity) {
-      query = query.eq("severity", params.severity);
-    }
-    if (params?.type) {
-      query = query.eq("type", params.type);
-    }
-    if (params?.status) {
-      query = query.eq("status", params.status);
-    }
-    if (params?.source) {
-      query = query.eq("source", params.source);
-    }
-    if (params?.user) {
-      query = query.filter("affected_users", "cs", JSON.stringify([params.user]));
-    }
-    if (params?.feedback) {
-      if (params.feedback === "none") {
-        query = query.is("feedback", null);
-      } else {
-        query = query.eq("feedback", params.feedback);
-      }
-    }
-
-    const { data, error, count } = await query;
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return { data: data || [], count: count ?? 0 };
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", params.limit);
+    if (params?.offset) qs.set("offset", params.offset);
+    if (params?.severity) qs.set("severity", params.severity);
+    if (params?.type) qs.set("type", params.type);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.source) qs.set("source", params.source);
+    if (params?.feedback) qs.set("feedback", params.feedback);
+    if (params?.user) qs.set("affected_user", params.user);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<{ data: any[]; count: number }>(
+      `/api/projects/${projectId}/issue-groups/${suffix}`,
+    );
   },
 
-  get: async (projectId: string, groupId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("issue_groups")
-      .select("*")
-      .eq("project_id", projectId)
-      .eq("id", groupId)
-      .single();
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return data;
-  },
+  get: (projectId: string, groupId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`),
 
-  occurrences: async (projectId: string, groupId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("issues")
-      .select("*")
-      .eq("project_id", projectId)
-      .eq("group_id", groupId)
-      .order("created_at", { ascending: false })
-      .limit(50);
-    if (error) {
-      mapSupabaseError(error);
-    }
-    return data || [];
-  },
+  occurrences: (projectId: string, groupId: string) =>
+    requestBackend<any[]>(
+      `/api/projects/${projectId}/issue-groups/${groupId}/occurrences`,
+    ),
 
-  stats: async (projectId: string) => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase
-      .from("issue_groups")
-      .select("severity,status,source")
-      .eq("project_id", projectId);
-    if (error) {
-      mapSupabaseError(error);
-    }
-
-    const bySeverity: Record<string, number> = {};
-    const byStatus: Record<string, number> = {};
-    const bySource: Record<string, number> = {};
-    for (const group of data || []) {
-      bySeverity[group.severity] = (bySeverity[group.severity] || 0) + 1;
-      byStatus[group.status] = (byStatus[group.status] || 0) + 1;
-      if (group.source) {
-        bySource[group.source] = (bySource[group.source] || 0) + 1;
-      }
-    }
-
-    return { by_severity: bySeverity, by_status: byStatus, by_source: bySource };
-  },
+  stats: (projectId: string) =>
+    requestBackend<{ by_severity: Record<string, number>; by_status: Record<string, number>; by_source: Record<string, number> }>(
+      `/api/projects/${projectId}/issue-groups/stats`,
+    ),
 
   update: (projectId: string, groupId: string, data: any) =>
     requestBackend<any>(`/api/projects/${projectId}/issue-groups/${groupId}`, {
@@ -358,14 +292,10 @@ export const issueGroups = {
       method: "DELETE",
     }),
 
-  affectedUsers: async (projectId: string): Promise<string[]> => {
-    const supabase = getSupabaseBrowserClient();
-    const { data, error } = await supabase.rpc("get_affected_users", {
-      p_project_id: projectId,
-    });
-    if (error) mapSupabaseError(error);
-    return (data || []).map((r: any) => r.user_label);
-  },
+  affectedUsers: (projectId: string): Promise<string[]> =>
+    requestBackend<string[]>(
+      `/api/projects/${projectId}/issue-groups/affected-users`,
+    ),
 };
 
 export const analysis = {

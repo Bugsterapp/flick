@@ -1,10 +1,10 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { integrations as intApi } from "@/lib/api";
-import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X } from "lucide-react";
+import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // PostHog — API-key based connection (set at project creation)
@@ -163,18 +163,143 @@ export function LinearIntegrationOAuth({ projectId: _ }: { projectId: string }) 
 // Slack — OAuth
 // ---------------------------------------------------------------------------
 
+type Channel = { id: string; name: string; is_private: boolean };
+
+function ChannelDropdown({
+  channels,
+  value,
+  onChange,
+}: {
+  channels: Channel[];
+  value: string;
+  onChange: (ch: Channel) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useState("");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selected = channels.find((c) => c.id === value);
+  const filtered = filter
+    ? channels.filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
+    : channels;
+
+  useEffect(() => {
+    if (!open) return;
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        setFilter("");
+      }
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setFilter("");
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open && inputRef.current) inputRef.current.focus();
+  }, [open]);
+
+  return (
+    <div ref={containerRef} className="relative max-w-sm">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm font-medium hover:bg-vanilla-200 focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all"
+      >
+        <span className="flex items-center gap-1.5 truncate text-dark-900">
+          {selected ? (
+            <>
+              {selected.is_private ? (
+                <Lock className="h-3.5 w-3.5 text-dark-600/60 flex-shrink-0" />
+              ) : (
+                <span className="text-dark-600/60 flex-shrink-0">#</span>
+              )}
+              {selected.name}
+            </>
+          ) : (
+            <span className="text-dark-600/50">Select a channel</span>
+          )}
+        </span>
+        <ChevronDown className={`h-4 w-4 text-dark-600 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1.5 w-full bg-white border border-dark-900/10 rounded-xl shadow-lg overflow-hidden">
+          {channels.length > 5 && (
+            <div className="p-2 border-b border-dark-900/5">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-dark-600/40" />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Search channels..."
+                  className="w-full pl-8 pr-3 py-2 text-sm bg-vanilla-100 border border-dark-900/5 rounded-lg outline-none focus:ring-1 focus:ring-sky-500 placeholder:text-dark-600/40"
+                />
+              </div>
+            </div>
+          )}
+          <div className="max-h-56 overflow-y-auto py-1">
+            {filtered.length === 0 ? (
+              <div className="px-3 py-4 text-center text-sm text-dark-600/50">No channels found</div>
+            ) : (
+              filtered.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    onChange(ch);
+                    setOpen(false);
+                    setFilter("");
+                  }}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-vanilla-100 transition-colors ${
+                    ch.id === value ? "bg-sky-50 text-sky-700 font-medium" : "text-dark-900"
+                  }`}
+                >
+                  {ch.is_private ? (
+                    <Lock className="h-3.5 w-3.5 text-dark-600/50 flex-shrink-0" />
+                  ) : (
+                    <span className="text-dark-600/50 flex-shrink-0 w-3.5 text-center">#</span>
+                  )}
+                  <span className="truncate">{ch.name}</span>
+                  {ch.id === value && (
+                    <CheckCircle2 className="h-3.5 w-3.5 text-sky-500 ml-auto flex-shrink-0" />
+                  )}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
 
-  const { data: integrations } = useQuery({
+  const { data: integrations, isLoading, isError } = useQuery({
     queryKey: ["integrations", projectId],
     queryFn: () => intApi.list(projectId),
     enabled: !!projectId,
   });
 
+  const justConnected = searchParams.get("slack") === "connected";
   const existing = integrations?.find((i: any) => i.type === "slack");
   const config = existing?.config || {};
   const channels: { id: string; name: string; is_private: boolean }[] = config.channels || [];
@@ -252,29 +377,16 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
               Notification Channel
             </label>
             {channels.length > 0 ? (
-              <div className="relative">
-                <select
-                  value={config.channel_id || ""}
-                  onChange={(e) => {
-                    const ch = channels.find((c) => c.id === e.target.value);
-                    updateConfig.mutate({
-                      channel_id: e.target.value,
-                      channel_name: ch?.name || "",
-                    });
-                  }}
-                  className="w-full max-w-sm appearance-none px-3 pr-8 py-2.5 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm focus:ring-2 focus:ring-sky-500 focus:bg-white outline-none transition-all font-medium"
-                >
-                  <option value="">Select a channel</option>
-                  {channels.map((ch) => (
-                    <option key={ch.id} value={ch.id}>
-                      {ch.is_private ? "🔒 " : "#"}{ch.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 max-w-sm flex items-center px-3 text-dark-600">
-                  <svg className="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
-                </div>
-              </div>
+              <ChannelDropdown
+                channels={channels}
+                value={config.channel_id || ""}
+                onChange={(ch) => {
+                  updateConfig.mutate({
+                    channel_id: ch.id,
+                    channel_name: ch.name,
+                  });
+                }}
+              />
             ) : selectedChannel ? (
               <div className="px-4 py-2.5 bg-vanilla-100 rounded-xl border border-dark-900/5 max-w-sm">
                 <p className="text-sm font-medium text-dark-900">#{selectedChannel.name}</p>
@@ -318,6 +430,28 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
             {toast}
           </div>
         )}
+      </div>
+    );
+  }
+
+  if (justConnected && !isError && (isLoading || !integrations)) {
+    return (
+      <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-vanilla-100 flex items-center justify-center border border-dark-900/5">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/d/d5/Slack_icon_2019.svg" alt="Slack" className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">Slack</h3>
+              <p className="text-xs text-dark-600 mt-0.5">Team notifications</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-green-50 border border-green-200 rounded-lg text-xs font-medium text-green-700">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            Connecting...
+          </div>
+        </div>
       </div>
     );
   }

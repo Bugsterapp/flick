@@ -1,19 +1,18 @@
 """Internal endpoints called by Cloud Tasks and Cloud Scheduler.
 
-These are NOT exposed to end-users. They are authenticated via OIDC tokens
-from the task-invoker service account (enforced at the Cloud Run IAM level
-when the service is configured to require authentication for /internal/* paths).
-
-In local dev (Cloud Tasks not configured), these endpoints are unused.
+Protected by OIDC token verification: only the task-invoker service account
+can call these. In local dev (CLOUD_RUN_SERVICE_URL empty), verification is
+skipped so endpoints can be hit directly for testing.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -26,7 +25,58 @@ from app.models.session_processing_log import SessionProcessingLog
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/internal", tags=["internal"])
+_cached_google_request = None
+
+
+def _get_google_request():
+    global _cached_google_request
+    if _cached_google_request is None:
+        from google.auth.transport import requests as google_requests
+        _cached_google_request = google_requests.Request()
+    return _cached_google_request
+
+
+async def verify_internal_caller(request: Request):
+    """Verify OIDC token from Cloud Tasks / Cloud Scheduler.
+
+    Skipped in local dev when CLOUD_RUN_SERVICE_URL is not set.
+    """
+    if not settings.CLOUD_RUN_SERVICE_URL:
+        return
+
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing OIDC token")
+
+    token = auth_header.split(" ", 1)[1]
+
+    try:
+        from google.oauth2 import id_token as google_id_token
+        claims = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: google_id_token.verify_oauth2_token(
+                token,
+                _get_google_request(),
+                audience=settings.CLOUD_RUN_SERVICE_URL.rstrip("/"),
+            ),
+        )
+    except Exception as exc:
+        logger.warning("OIDC verification failed: %s", exc)
+        raise HTTPException(status_code=401, detail="Invalid OIDC token")
+
+    expected_sa = f"flick-task-invoker@{settings.GCP_PROJECT_ID}.iam.gserviceaccount.com"
+    if claims.get("email") != expected_sa:
+        logger.warning(
+            "Unexpected caller: %s (expected %s)", claims.get("email"), expected_sa,
+        )
+        raise HTTPException(status_code=403, detail="Unauthorized service account")
+
+
+router = APIRouter(
+    prefix="/internal",
+    tags=["internal"],
+    dependencies=[Depends(verify_internal_caller)],
+)
 
 
 # ---------------------------------------------------------------------------

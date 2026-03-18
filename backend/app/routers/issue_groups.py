@@ -7,7 +7,7 @@ import re
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select, func, desc, update, delete
+from sqlalchemy import select, func, desc, update, delete, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -118,14 +118,15 @@ class IssueGroupResponse(BaseModel):
     created_at: str
 
 
+class IssueGroupListResponse(BaseModel):
+    data: List[IssueGroupResponse]
+    count: int
+
+
 class IssueGroupStatsResponse(BaseModel):
-    total: int
-    critical: int
-    high: int
-    medium: int
-    low: int
-    open: int
-    resolved: int
+    by_severity: dict
+    by_status: dict
+    by_source: dict
 
 
 class IssueGroupUpdateRequest(BaseModel):
@@ -192,7 +193,7 @@ async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> 
     return await get_project_for_user_or_admin(db, project_id, user)
 
 
-@router.get("/", response_model=List[IssueGroupResponse])
+@router.get("/", response_model=IssueGroupListResponse)
 async def list_issue_groups(
     project_id: str,
     severity: Optional[str] = Query(None),
@@ -209,27 +210,33 @@ async def list_issue_groups(
     await _verify_project(project_id, user, db)
     pid = uuid.UUID(project_id)
 
-    query = select(IssueGroup).where(IssueGroup.project_id == pid)
+    base = select(IssueGroup).where(IssueGroup.project_id == pid)
     if severity:
-        query = query.where(IssueGroup.severity == severity)
+        base = base.where(IssueGroup.severity == severity)
     if type:
-        query = query.where(IssueGroup.type == type)
+        base = base.where(IssueGroup.type == type)
     if status:
-        query = query.where(IssueGroup.status == status)
+        base = base.where(IssueGroup.status == status)
     if source:
-        query = query.where(IssueGroup.source == source)
+        base = base.where(IssueGroup.source == source)
     if feedback == "none":
-        query = query.where(IssueGroup.feedback.is_(None))
+        base = base.where(IssueGroup.feedback.is_(None))
     elif feedback:
-        query = query.where(IssueGroup.feedback == feedback)
+        base = base.where(IssueGroup.feedback == feedback)
     if affected_user:
-        query = query.where(IssueGroup.affected_users.contains([affected_user]))
+        base = base.where(IssueGroup.affected_users.contains([affected_user]))
 
-    query = query.order_by(desc(IssueGroup.last_seen)).limit(limit).offset(offset)
+    count_query = select(func.count()).select_from(base.subquery())
+    total = await db.scalar(count_query) or 0
+
+    query = base.order_by(desc(IssueGroup.last_seen)).limit(limit).offset(offset)
     result = await db.execute(query)
     groups = result.scalars().all()
 
-    return [_group_to_response(g) for g in groups]
+    return IssueGroupListResponse(
+        data=[_group_to_response(g) for g in groups],
+        count=total,
+    )
 
 
 @router.get("/stats", response_model=IssueGroupStatsResponse)
@@ -241,19 +248,45 @@ async def get_issue_group_stats(
     await _verify_project(project_id, user, db)
     pid = uuid.UUID(project_id)
 
-    base = select(func.count()).select_from(IssueGroup).where(IssueGroup.project_id == pid)
-    total = await db.scalar(base) or 0
-    critical = await db.scalar(base.where(IssueGroup.severity == "critical")) or 0
-    high = await db.scalar(base.where(IssueGroup.severity == "high")) or 0
-    medium = await db.scalar(base.where(IssueGroup.severity == "medium")) or 0
-    low = await db.scalar(base.where(IssueGroup.severity == "low")) or 0
-    open_count = await db.scalar(base.where(IssueGroup.status == "open")) or 0
-    resolved = await db.scalar(base.where(IssueGroup.status == "resolved")) or 0
+    rows = await db.execute(
+        select(IssueGroup.severity, IssueGroup.status, IssueGroup.source)
+        .where(IssueGroup.project_id == pid)
+    )
+
+    by_severity: dict[str, int] = {}
+    by_status: dict[str, int] = {}
+    by_source: dict[str, int] = {}
+    for sev, st, src in rows:
+        by_severity[sev] = by_severity.get(sev, 0) + 1
+        by_status[st] = by_status.get(st, 0) + 1
+        if src:
+            by_source[src] = by_source.get(src, 0) + 1
 
     return IssueGroupStatsResponse(
-        total=total, critical=critical, high=high,
-        medium=medium, low=low, open=open_count, resolved=resolved,
+        by_severity=by_severity,
+        by_status=by_status,
+        by_source=by_source,
     )
+
+
+@router.get("/affected-users", response_model=List[str])
+async def get_affected_users(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        text(
+            "SELECT DISTINCT u FROM issue_groups, "
+            "jsonb_array_elements_text(affected_users) AS u "
+            "WHERE project_id = :pid ORDER BY u"
+        ),
+        {"pid": str(pid)},
+    )
+    return [row[0] for row in result]
 
 
 @router.get("/feedback-export")

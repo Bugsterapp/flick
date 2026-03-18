@@ -1,10 +1,13 @@
 import os
 import socket
+import time
+from collections import defaultdict
 
 import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 from app.config import settings as app_settings
 from app.logging_config import setup_logging, set_request_context, clear_request_context
@@ -60,7 +63,46 @@ class TraceContextMiddleware(BaseHTTPMiddleware):
             clear_request_context()
 
 
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """Per-IP rate limiting (in-memory, per Cloud Run instance)."""
+
+    def __init__(self, app, max_requests: int = 200, window_seconds: int = 60):
+        super().__init__(app)
+        self.max_requests = max_requests
+        self.window = window_seconds
+        self._hits: dict[str, list[float]] = defaultdict(list)
+        self._last_cleanup = 0.0
+
+    async def dispatch(self, request: Request, call_next):
+        ip = (
+            request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+            or (request.client.host if request.client else "unknown")
+        )
+        now = time.monotonic()
+
+        if now - self._last_cleanup > self.window * 2:
+            cutoff = now - self.window
+            stale = [k for k, v in self._hits.items() if not v or v[-1] < cutoff]
+            for k in stale:
+                del self._hits[k]
+            self._last_cleanup = now
+
+        window_start = now - self.window
+        self._hits[ip] = [t for t in self._hits[ip] if t > window_start]
+
+        if len(self._hits[ip]) >= self.max_requests:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Rate limit exceeded"},
+                headers={"Retry-After": str(self.window)},
+            )
+
+        self._hits[ip].append(now)
+        return await call_next(request)
+
+
 app.add_middleware(TraceContextMiddleware)
+app.add_middleware(RateLimitMiddleware, max_requests=200, window_seconds=60)
 
 
 def get_allowed_origins() -> list[str]:
