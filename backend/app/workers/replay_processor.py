@@ -1094,6 +1094,18 @@ async def _process_single_recording(
             detection_source=detection_source,
         )
 
+        if issue_dicts:
+            from src.posthog_pipeline.verification.issue_filter import filter_top_session_issues
+            update_run_progress(
+                run_id=run_id,
+                phase="phase6_issue_filtering",
+                message=f"Phase 6: filtering top issues {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            issue_dicts = await filter_top_session_issues(issue_dicts, llm_client)
+
         elapsed = int((time.monotonic() - t_start) * 1000)
         logger.info(f"Session {session_id}: found {len(issue_dicts)} issues in {elapsed}ms")
         return SessionResult(
