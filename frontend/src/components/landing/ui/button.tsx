@@ -86,13 +86,13 @@ export function Button({
     outline: 
       "bg-transparent text-dark-900 border-[1.07px] border-[#050505] hover:bg-dark-900/5",
     accent:
-      "bg-sky-500 text-[#050505] border-[1.07px] border-[#050505] hover:bg-sky-400",
+      "bg-sky-500 text-white border-[1.07px] border-dark-900/10 hover:bg-sky-400 shadow-sm",
   };
 
   const sizes = {
-    default: "px-[24px] py-[7.5px] text-[16px]",
-    small: "px-[16px] py-[6px] text-[14px]",
-    large: "px-[29px] py-[7.5px] text-[20px]",
+    default: "px-6 py-2.5 text-[14px]",
+    small: "px-4 py-1.5 text-[13px]",
+    large: "px-8 py-3 text-[15px]",
   };
 
   const classes = cn(base, variants[variant], sizes[size], className);
