@@ -11,7 +11,7 @@ from app.config import settings
 from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
-from app.auth import AuthUser, get_current_user
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 from app.services.analysis_progress import get_run_progress, get_run_progress_from_db, initialize_run_progress
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_discover_and_process, enqueue_process_session
 
@@ -44,13 +44,7 @@ class AnalysisRunResponse(BaseModel):
 
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
-    result = await db.execute(
-        select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
-    )
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return project
+    return await get_project_for_user_or_admin(db, project_id, user)
 
 
 @router.post("/start", response_model=AnalysisRunResponse)
