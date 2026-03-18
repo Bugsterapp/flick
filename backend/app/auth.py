@@ -82,3 +82,9 @@ async def get_current_user(
     user = AuthUser(id=uuid.UUID(user_id), email=payload.get("email"))
     sentry_sdk.set_user({"id": str(user.id), "email": user.email})
     return user
+
+
+async def require_admin(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    return user
