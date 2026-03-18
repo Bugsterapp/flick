@@ -19,6 +19,9 @@ _NETWORK_PLUGINS = frozenset({
     "rrweb/network@1",
 })
 
+_EPOCH_MS_MIN = 946_684_800_000   # 2000-01-01
+_EPOCH_MS_MAX = 4_102_444_800_000  # 2100-01-01
+
 
 def extract_network(events: list[ParsedBlobEvent]) -> list[NetworkRequest]:
     result: list[NetworkRequest] = []
@@ -77,9 +80,7 @@ def _parse_single_request(
     if not url:
         return None
 
-    timestamp = req.get("timestamp") or req.get("startTime") or fallback_timestamp
-    if isinstance(timestamp, float):
-        timestamp = int(timestamp)
+    timestamp = _resolve_request_timestamp(req, fallback_timestamp)
 
     status = req.get("status") or req.get("responseStatus")
     duration = req.get("duration") or req.get("time")
@@ -96,6 +97,58 @@ def _parse_single_request(
         response_size=_safe_int(transfer_size) or _safe_int(decoded_size),
         is_fetch=req.get("initiatorType", "fetch") in ("fetch", "xmlhttprequest"),
     )
+
+
+def _resolve_request_timestamp(req: dict[str, Any], fallback_timestamp: int) -> int:
+    """
+    Resolve request timestamp as epoch-ms.
+
+    Rules:
+    - Accept epoch-looking values directly.
+    - Treat startTime as relative unless a valid epoch base is present.
+    - Fall back to the rrweb event timestamp when uncertain.
+    """
+    direct_ts = _coerce_epoch_ms(req.get("timestamp"))
+    if direct_ts is not None:
+        return direct_ts
+
+    entry = req.get("entry") if isinstance(req.get("entry"), dict) else {}
+    direct_entry_ts = _coerce_epoch_ms(entry.get("timestamp"))
+    if direct_entry_ts is not None:
+        return direct_entry_ts
+
+    epoch_base = _resolve_epoch_base(req, entry)
+    start_time = _safe_float(req.get("startTime"))
+    if start_time is None:
+        start_time = _safe_float(entry.get("startTime"))
+    if epoch_base is not None and start_time is not None:
+        return int(epoch_base + start_time)
+
+    return fallback_timestamp
+
+
+def _resolve_epoch_base(req: dict[str, Any], entry: dict[str, Any]) -> int | None:
+    for candidate in (
+        req.get("timeOrigin"),
+        req.get("navigationStart"),
+        req.get("epochMs"),
+        entry.get("timeOrigin"),
+        entry.get("navigationStart"),
+    ):
+        epoch = _coerce_epoch_ms(candidate)
+        if epoch is not None:
+            return epoch
+    return None
+
+
+def _coerce_epoch_ms(val: Any) -> int | None:
+    num = _safe_float(val)
+    if num is None:
+        return None
+    as_int = int(num)
+    if _EPOCH_MS_MIN <= as_int <= _EPOCH_MS_MAX:
+        return as_int
+    return None
 
 
 def _safe_int(val: Any) -> int | None:
