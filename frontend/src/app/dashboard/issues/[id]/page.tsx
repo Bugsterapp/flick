@@ -88,7 +88,7 @@ export default function IssueGroupDetailPage() {
   const { data: occurrences = [] } = useQuery({
     queryKey: ["issue-group-occurrences", project?.id, id],
     queryFn: () => groupsApi.occurrences(project.id, id as string),
-    enabled: !!project?.id && !!id && !!group,
+    enabled: !!project?.id && !!id,
   });
 
   // Auto-select the first occurrence when data loads
@@ -102,6 +102,7 @@ export default function IssueGroupDetailPage() {
     queryKey: ["integrations", project?.id],
     queryFn: () => intApi.list(project.id),
     enabled: !!project?.id,
+    staleTime: 5 * 60_000,
   });
 
   const enableEmbed = useMutation({
