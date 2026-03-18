@@ -48,7 +48,7 @@ function SlackOAuthCallback() {
         sessionStorage.removeItem("slack_oauth_state");
         setStatus("success");
         setTimeout(() => {
-          router.push("/dashboard/settings?slack=connected");
+          router.push("/dashboard/integrations?slack=connected");
         }, 1500);
       } catch (err: any) {
         setStatus("error");
@@ -108,7 +108,7 @@ function SlackOAuthCallback() {
             <AlertCircle className="h-10 w-10 text-red-500 mx-auto" />
             <p className="text-sm font-medium text-red-600">{errorMessage}</p>
             <button
-              onClick={() => router.push("/dashboard/settings")}
+              onClick={() => router.push("/dashboard/integrations")}
               className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 border border-transparent shadow-sm transition-all"
             >
               Back to Settings

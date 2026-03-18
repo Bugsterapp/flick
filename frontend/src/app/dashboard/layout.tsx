@@ -8,7 +8,9 @@ import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } fro
 import {
   BarChart3,
   Brain,
+  Blocks,
   ClipboardCheck,
+  FileText,
   LayoutDashboard,
   ScrollText,
   Settings,
@@ -18,6 +20,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
+import { DashboardAuthContext } from "@/lib/dashboard-auth-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { motion } from "framer-motion";
 
@@ -156,23 +159,30 @@ export default function DashboardLayout({
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
-  const mainNav = [
-    { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-    ...(isAdmin && reviewEnabled
-      ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
-      : []),
-    ...(isAdmin
-      ? [
-          { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
-          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
-          { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
-        ]
-      : []),
-  ];
+  const mainNav = isAdmin
+    ? [
+        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+        ...(reviewEnabled
+          ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
+          : []),
+        { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
+        { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
+        { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+      ]
+    : [
+        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+        { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
+        { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
+      ];
   const adminPaths = ["/dashboard/review", "/dashboard/memory", "/dashboard/audit-logs", "/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
-  const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
+  const canRenderWithoutProject =
+    pathname.startsWith("/dashboard/settings") ||
+    pathname.startsWith("/dashboard/memory") ||
+    pathname.startsWith("/dashboard/new") ||
+    pathname.startsWith("/dashboard/context") ||
+    pathname.startsWith("/dashboard/integrations");
 
   useEffect(() => {
     if (ready && !isAdmin && isAdminRoute) {
@@ -248,12 +258,14 @@ export default function DashboardLayout({
         {/* Main Nav */}
         <nav className="flex-1 px-3 py-3 space-y-0.5">
           {mainNav.map((item) => {
-            const active = pathname === item.href
-              || (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues"))
-              || (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review"))
-              || (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs"))
-              || (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics"))
-              || (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory"));
+            const active =
+              pathname === item.href ||
+              (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues")) ||
+              (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
+              (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
+              (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
+              (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory")) ||
+              (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context"));
             return (
               <Link
                 key={item.href}
@@ -277,7 +289,7 @@ export default function DashboardLayout({
         </nav>
 
         {/* Bottom */}
-        <div className="px-3 pb-2">
+        <div className="px-3 pb-2 space-y-0.5">
           <Link
             href="/dashboard/settings"
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
@@ -286,7 +298,7 @@ export default function DashboardLayout({
                 : "text-dark-600 hover:text-dark-900 hover:bg-dark-900/5"
             }`}
           >
-            <Settings className={`w-4 h-4 ${pathname === "/dashboard/settings" ? 'text-dark-900' : 'text-dark-600/70'}`} strokeWidth={pathname === "/dashboard/settings" ? 2 : 1.5} />
+            <Settings className={`w-4 h-4 ${pathname === "/dashboard/settings" ? "text-dark-900" : "text-dark-600/70"}`} strokeWidth={pathname === "/dashboard/settings" ? 2 : 1.5} />
             Settings
           </Link>
         </div>
@@ -316,7 +328,9 @@ export default function DashboardLayout({
       <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
         {currentProject || canRenderWithoutProject ? (
           <ProjectContext.Provider value={currentProject}>
-            {children}
+            <DashboardAuthContext.Provider value={{ isAdmin }}>
+              {children}
+            </DashboardAuthContext.Provider>
           </ProjectContext.Provider>
         ) : loading ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
