@@ -6,3 +6,6 @@ llm_provider = "gemini"
 
 # Set after first `terraform apply` using the cloud_run_url output
 cloud_run_service_url = ""
+
+# Email for monitoring alert notifications
+notification_email = "ignacio@bugster.dev"

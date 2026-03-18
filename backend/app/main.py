@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings as app_settings
 from app.logging_config import setup_logging, set_request_context, clear_request_context
-from app.routers import auth, projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues, users
+from app.routers import projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues, users
 
 # ---------------------------------------------------------------------------
 # Logging — must be configured before anything else logs
@@ -123,7 +123,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(auth.router)
 app.include_router(projects.router)
 app.include_router(issues.router)
 app.include_router(issue_groups.router)
@@ -138,4 +137,20 @@ app.include_router(users.router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    from datetime import datetime, timezone
+    from sqlalchemy import text
+    from app.database import async_session
+
+    db_status = "ok"
+    try:
+        async with async_session() as db:
+            await db.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "degraded"
+
+    overall = "ok" if db_status == "ok" else "degraded"
+    return {
+        "status": overall,
+        "database": db_status,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }

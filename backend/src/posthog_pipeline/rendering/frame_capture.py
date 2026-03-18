@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -69,116 +69,6 @@ class _PreparedEvents:
 def _event_ts(event: dict, default: int = 0) -> int:
     ts = event.get("timestamp")
     return ts if isinstance(ts, int) else default
-
-
-def _build_global_capture_tasks(
-    tier_findings: list[tuple[int, Finding]],
-    first_ts: int,
-    last_ts: int,
-    radius_ms: int,
-    step_ms: int,
-) -> list[_CaptureTask]:
-    """Collect capture plans from all signals, deduplicate by timestamp."""
-    raw: list[tuple[int, int, str, float]] = []
-
-    for signal_idx, finding in tier_findings:
-        plan = _build_capture_plan(
-            finding, first_ts, last_ts,
-            radius_ms=radius_ms, step_ms=step_ms,
-        )
-        for label, target_ts in plan:
-            relative_sec = (target_ts - finding.timestamp) / 1000
-            raw.append((target_ts, signal_idx, label, relative_sec))
-
-    raw.sort(key=lambda x: x[0])
-
-    tasks: list[_CaptureTask] = []
-    for target_ts, signal_idx, label, relative_sec in raw:
-        if tasks and abs(target_ts - tasks[-1].target_ts) < _DEDUP_THRESHOLD_MS:
-            tasks[-1].assignments.append((signal_idx, label, relative_sec))
-        else:
-            tasks.append(_CaptureTask(
-                target_ts=target_ts,
-                assignments=[(signal_idx, label, relative_sec)],
-            ))
-
-    return tasks
-
-
-async def capture_frames(
-    blob_events: list[ParsedBlobEvent],
-    findings: list[Finding],
-    viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
-    capture_radius_ms: int = _CAPTURE_RADIUS_MS,
-    capture_step_ms: int = _CAPTURE_STEP_MS,
-) -> list[CapturedFrame]:
-    tier_findings = [(i, f) for i, f in enumerate(findings)]
-    if not tier_findings:
-        return []
-
-    prepared = _prepare_events_by_window(blob_events)
-    if prepared is None:
-        return []
-
-    try:
-        from playwright.async_api import async_playwright
-    except ImportError:
-        logger.error("playwright is not installed — pip install playwright && playwright install chromium")
-        return []
-
-    first_ts = prepared.first_ts
-    last_ts = prepared.last_ts
-
-    tasks = _build_global_capture_tasks(
-        tier_findings, first_ts, last_ts,
-        radius_ms=capture_radius_ms,
-        step_ms=capture_step_ms,
-    )
-
-    logger.info(
-        "Capture dedup: %d signals produced %d unique render tasks "
-        "(from %d total assignments)",
-        len(tier_findings), len(tasks),
-        sum(len(t.assignments) for t in tasks),
-    )
-
-    frames: list[CapturedFrame] = []
-
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch(
-            headless=True,
-            args=[
-                "--disable-web-security",
-                "--disable-features=IsolateOrigins,site-per-process",
-                "--disable-dev-shm-usage",
-                "--no-sandbox",
-                "--disable-gpu",
-            ],
-        )
-        try:
-            page = await browser.new_page(viewport={"width": viewport[0], "height": viewport[1]})
-
-            for task in tasks:
-                screenshot = await _render_at_timestamp(
-                    page, prepared.by_window, task.target_ts, first_ts,
-                )
-                if screenshot is None:
-                    continue
-
-                for signal_idx, label, relative_sec in task.assignments:
-                    frames.append(
-                        CapturedFrame(
-                            signal_index=signal_idx,
-                            offset_label=label,
-                            timestamp=task.target_ts,
-                            relative_sec=relative_sec,
-                            screenshot_bytes=screenshot,
-                        )
-                    )
-        finally:
-            await browser.close()
-
-    return frames
 
 
 _CLUSTER_PADDING_MS = 3000
@@ -394,30 +284,6 @@ def _build_capture_plan(
         deduped.append((label, ts))
 
     return deduped
-
-
-def _prepare_events(blob_events: list[ParsedBlobEvent]) -> list[dict]:
-    if not blob_events:
-        return []
-
-    by_window: dict[str, list[dict]] = defaultdict(list)
-    for ev in blob_events:
-        by_window[ev.window_id].append(ev.rrweb_event)
-
-    primary_wid = max(by_window, key=lambda w: len(by_window[w]))
-    events = by_window[primary_wid]
-
-    discarded = sum(len(v) for v in by_window.values()) - len(events)
-    type_counts = Counter(ev.get("type") for ev in events)
-    logger.info(
-        "Prepared events: %d windows, primary=%s (%d events, %d discarded). "
-        "By type: %s",
-        len(by_window), primary_wid, len(events), discarded,
-        dict(type_counts),
-    )
-
-    events.sort(key=lambda e: _event_ts(e))
-    return events
 
 
 def _prepare_events_by_window(blob_events: list[ParsedBlobEvent]) -> _PreparedEvents | None:

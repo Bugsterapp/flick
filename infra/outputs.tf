@@ -27,3 +27,13 @@ output "ci_cd_service_account" {
   description = "CI/CD service account email (for GitHub Actions)"
   value       = google_service_account.ci_cd.email
 }
+
+output "monitoring_dashboard_url" {
+  description = "Direct link to the GCP Monitoring dashboard"
+  value       = "https://console.cloud.google.com/monitoring/dashboards/builder/${google_monitoring_dashboard.flick.id}?project=${var.project_id}"
+}
+
+output "uptime_check_id" {
+  description = "Uptime check ID for the health endpoint"
+  value       = google_monitoring_uptime_check_config.health.uptime_check_id
+}

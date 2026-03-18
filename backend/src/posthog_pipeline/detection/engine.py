@@ -6,6 +6,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
+import sentry_sdk
+
 from src.posthog_pipeline.detection.asset_loading import detect_asset_issues
 from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
 from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
@@ -118,6 +120,7 @@ def _run_safe(findings: list[Finding], detector_fn, *args) -> DetectorStats:
             execution_time_ms=elapsed_ms,
         )
     except Exception as exc:
+        sentry_sdk.capture_exception(exc)
         elapsed_ms = int((time.monotonic() - t0) * 1000)
         logger.exception("Detector %s failed", name)
         return DetectorStats(

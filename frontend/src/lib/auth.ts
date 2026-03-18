@@ -34,4 +34,8 @@ export async function getAccessToken(): Promise<string | null> {
 export async function signOut(): Promise<void> {
   const supabase = getSupabaseBrowserClient();
   await supabase.auth.signOut();
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("cachedProjects");
+    localStorage.removeItem("currentProjectId");
+  }
 }

@@ -7,7 +7,6 @@ import { signOut } from "@/lib/auth";
 import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } from "@/lib/api";
 import {
   BarChart3,
-  Brain,
   Blocks,
   ClipboardCheck,
   FileText,
@@ -18,7 +17,7 @@ import {
   ChevronDown,
   Plus,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
 import { DashboardAuthContext } from "@/lib/dashboard-auth-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -55,6 +54,8 @@ export default function DashboardLayout({
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [ready, setReady] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const cached = readCachedProjects();
@@ -63,7 +64,6 @@ export default function DashboardLayout({
     setProjectList(cached);
     setCurrentProject(found);
     setLoading(!found);
-    if (found) setReady(true);
   }, []);
 
   useEffect(() => {
@@ -117,6 +117,7 @@ export default function DashboardLayout({
       }
 
       if (meResult.status === "fulfilled") {
+        setAuthChecked(true);
         const profile = meResult.value;
         if (profile.is_admin) {
           setIsAdmin(true);
@@ -145,8 +146,9 @@ export default function DashboardLayout({
   }
 
   async function handleLogout() {
+    queryClient.clear();
     await signOut();
-    router.push("/auth/login");
+    router.replace("/auth/login");
   }
 
   const reviewEnabled = currentProject?.review_required === true;
@@ -159,27 +161,25 @@ export default function DashboardLayout({
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
-  const mainNav = isAdmin
-    ? [
-        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-        ...(reviewEnabled
-          ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
-          : []),
-        { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
-        { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
-        { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
-      ]
-    : [
-        { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-        { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
-        { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
-      ];
-  const adminPaths = ["/dashboard/review", "/dashboard/memory", "/dashboard/audit-logs", "/dashboard/metrics"];
+  const mainNav = [
+    { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+    { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
+    { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
+    ...(isAdmin
+      ? [
+          ...(reviewEnabled
+            ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
+            : []),
+          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
+          { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+        ]
+      : []),
+  ];
+  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
     pathname.startsWith("/dashboard/settings") ||
-    pathname.startsWith("/dashboard/memory") ||
     pathname.startsWith("/dashboard/new") ||
     pathname.startsWith("/dashboard/context") ||
     pathname.startsWith("/dashboard/integrations");
@@ -264,8 +264,8 @@ export default function DashboardLayout({
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
               (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
-              (item.href === "/dashboard/memory" && pathname.startsWith("/dashboard/memory")) ||
-              (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context"));
+              (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
+              (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
             return (
               <Link
                 key={item.href}
@@ -326,7 +326,37 @@ export default function DashboardLayout({
 
       {/* Main content */}
       <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
-        {currentProject || canRenderWithoutProject ? (
+        {!authChecked ? (
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 1, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+              />
+            </div>
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
+          </div>
+        ) : (currentProject || canRenderWithoutProject) ? (
           <ProjectContext.Provider value={currentProject}>
             <DashboardAuthContext.Provider value={{ isAdmin }}>
               {children}

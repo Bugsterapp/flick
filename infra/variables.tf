@@ -31,3 +31,8 @@ variable "cloud_run_service_url" {
   type        = string
   default     = ""
 }
+
+variable "notification_email" {
+  description = "Email address for monitoring alert notifications"
+  type        = string
+}

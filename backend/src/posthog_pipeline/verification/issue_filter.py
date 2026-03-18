@@ -2,6 +2,8 @@ import json
 import logging
 from typing import Any
 
+import sentry_sdk
+
 from app.services.llm_client import traced, current_span
 
 logger = logging.getLogger(__name__)
@@ -120,6 +122,7 @@ Remember to return ONLY valid JSON with the format: {{"selected_indices": [idx1,
         return [issues[i] for i in valid_indices]
         
     except Exception as e:
+        sentry_sdk.capture_exception(e)
         logger.exception("Failed to filter top session issues via LLM, falling back to basic heuristic filter")
         return _fallback_filter(issues)
 

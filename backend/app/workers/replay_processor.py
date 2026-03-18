@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlparse, urlunparse
 
+import sentry_sdk
 from sqlalchemy import select
 
 from app.database import async_session
@@ -40,7 +41,6 @@ from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.extraction.models import SessionStreams
 from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
-from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 from src.posthog_pipeline.ingestion.session_discovery import (
     build_manual_ui_context,
     discover_sessions,
@@ -203,6 +203,7 @@ async def process_single_session(
             await db.commit()
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Failed to process session %s", session_id)
             try:
                 log = SessionProcessingLog(
@@ -216,13 +217,14 @@ async def process_single_session(
                 )
                 db.add(log)
                 await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
         # Always try to mark the run as complete if we were the last session
         try:
             await try_complete_run(run_id)
-        except Exception:
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Error checking run completion for %s", run_id)
 
 
@@ -337,6 +339,7 @@ async def discover_and_enqueue(
             )
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("discover_and_enqueue failed for run %s", run_id)
             fail_run_progress(run_id, error_message=repr(e))
             try:
@@ -346,8 +349,8 @@ async def discover_and_enqueue(
                     run.status = "failed"
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
 
 # ---------------------------------------------------------------------------
@@ -506,6 +509,7 @@ async def process_replays(
                     rec = batch[idx]
 
                     if isinstance(result, Exception):
+                        sentry_sdk.capture_exception(result)
                         logger.error(f"Error processing recording: {result}")
                         log = SessionProcessingLog(
                             project_id=project.id,
@@ -558,6 +562,7 @@ async def process_replays(
                     project.id, len(recordings), new_issues, db
                 )
             except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.error(f"Slack notification failed: {e}")
 
             logger.info(
@@ -568,6 +573,7 @@ async def process_replays(
             complete_run_progress(run_id, issues_found=total_issues_found)
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Analysis failed")
             fail_run_progress(run_id, error_message=repr(e))
             try:
@@ -577,8 +583,8 @@ async def process_replays(
                     run.status = "failed"
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
 
 async def _persist_session_result(
@@ -1039,7 +1045,8 @@ async def _process_single_recording(
                     )
                 else:
                     cluster_frames = {}
-            except Exception:
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
                 cluster_frames = {}
 
@@ -1089,7 +1096,8 @@ async def _process_single_recording(
                     )
                 else:
                     frames = []
-            except Exception:
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.exception("Session %s: nav frame capture failed", session_id)
                 frames = []
 
@@ -1151,6 +1159,7 @@ async def _process_single_recording(
         )
 
     except Exception as e:
+        sentry_sdk.capture_exception(e)
         elapsed = int((time.monotonic() - t_start) * 1000)
         logger.error(f"Error processing session {session_id}: {e}")
         return SessionResult(
@@ -1194,73 +1203,6 @@ def _session_start_epoch_ms(session_metadata: dict) -> Optional[int]:
         return int(st.timestamp() * 1000)
     except (ValueError, AttributeError, TypeError):
         return None
-
-
-def _findings_to_issue_dicts(
-    findings: list[Finding],
-    *,
-    project_id: uuid.UUID,
-    session_id: str,
-    embed_url: Optional[str],
-    embed_token: Optional[str],
-    blob_events_count: int,
-    session_metadata: dict,
-    source_prefix: str = "heuristic",
-    feedback_rules: list[FeedbackRuleDTO] | None = None,
-) -> list[dict]:
-    """Convert Finding objects into Issue-compatible dicts."""
-    session_start_ms = _session_start_epoch_ms(session_metadata)
-
-    results: list[dict] = []
-    for f in findings:
-        evidence = f.evidence.model_dump(mode="json")
-        affected = evidence.get("text_content") or evidence.get("url")
-        title = f.description[:500]
-        occurrence_count = getattr(f, "_occurrence_count", 1)
-
-        severity = f.severity
-        if feedback_rules:
-            severity = compute_severity_boost(f.signal, severity, feedback_rules)
-
-        tech = {
-            "signal": f.signal,
-            "category": f.category,
-            "confidence": f.confidence,
-            "confidence_tier": f.confidence_tier,
-            "verification_status": f.verification_status,
-            "verification_explanation": f.verification_explanation,
-            "evidence": evidence,
-            "blob_events_count": blob_events_count,
-            "occurrence_count": occurrence_count,
-            "source": source_prefix,
-        }
-
-        if session_start_ms is not None and f.timestamp > 0:
-            offset_ms = max(0, f.timestamp - session_start_ms)
-            tech["replay_timestamp_ms"] = offset_ms
-            total_secs = offset_ms // 1000
-            mins, secs = divmod(total_secs, 60)
-            tech["replay_timestamp"] = f"{mins}m {secs}s"
-
-        results.append({
-            "project_id": project_id,
-            "session_id": session_id,
-            "type": f.detector,
-            "severity": severity,
-            "title": title,
-            "description": f.description,
-            "affected_element": affected,
-            "user_journey": [],
-            "technical_details": tech,
-            "replay_url": embed_url,
-            "replay_embed_token": embed_token,
-            "session_metadata": session_metadata,
-            "fingerprint": _compute_fingerprint(
-                f.detector, f.signal, evidence.get("url"), affected,
-            ),
-            "source": f"{source_prefix}:{f.detector}",
-        })
-    return results
 
 
 def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:

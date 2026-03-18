@@ -12,7 +12,7 @@ from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
-from app.services.analysis_progress import get_run_progress, get_run_progress_from_db, initialize_run_progress
+from app.services.analysis_progress import get_run_progress, initialize_run_progress
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_discover_and_process, enqueue_process_session
 
 STALE_RUN_THRESHOLD = timedelta(minutes=10)
