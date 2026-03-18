@@ -5,6 +5,8 @@ import httpx
 import sentry_sdk
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 
@@ -15,6 +17,28 @@ security = HTTPBearer()
 class AuthUser:
     id: uuid.UUID
     email: str | None = None
+
+
+def is_admin(user: AuthUser) -> bool:
+    if not user.email or not settings.ADMIN_EMAILS:
+        return False
+    admin_list = [e.strip().lower() for e in settings.ADMIN_EMAILS.split(",") if e.strip()]
+    return user.email.lower() in admin_list
+
+
+async def get_project_for_user_or_admin(
+    db: AsyncSession, project_id: str, user: AuthUser,
+):
+    from app.models.project import Project
+
+    query = select(Project).where(Project.id == uuid.UUID(project_id))
+    if not is_admin(user):
+        query = query.where(Project.user_id == user.id)
+    result = await db.execute(query)
+    project = result.scalar_one_or_none()
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    return project
 
 
 async def get_current_user(
