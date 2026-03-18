@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass
-from hashlib import sha1
 from typing import Any
 
 import orjson
@@ -71,7 +70,6 @@ def process_snapshots_for_replay(events: list[ParsedBlobEvent]) -> SnapshotParit
             ),
         )
 
-    seen_hashes: set[str] = set()
     result: list[ParsedBlobEvent] = []
     matched_extensions: set[str] = set()
     need_to_patch_meta = False
@@ -80,14 +78,32 @@ def process_snapshots_for_replay(events: list[ParsedBlobEvent]) -> SnapshotParit
     by_source = _group_events_by_source(events)
     for source_events in by_source.values():
         saw_meta = False
+        previous_timestamp = None
+        previous_event = None
+        seen_hashes: set[int] = set()
+        
+        # Sort inside source to enable timestamp-based deduplication
+        source_events.sort(key=lambda parsed: _event_ts(parsed.rrweb_event))
+        
         for parsed in source_events:
             event = parsed.rrweb_event
-            delay_free_snapshot = {k: v for k, v in event.items() if k != "delay"}
-            event_hash = _snapshot_hash(delay_free_snapshot)
-            if event_hash in seen_hashes:
-                duplicate_events_dropped += 1
-                continue
-            seen_hashes.add(event_hash)
+            current_timestamp = _event_ts(event)
+
+            if current_timestamp == previous_timestamp:
+                if not seen_hashes and previous_event is not None:
+                    prev_delay_free = {k: v for k, v in previous_event.items() if k != "delay"}
+                    seen_hashes.add(_snapshot_hash(prev_delay_free))
+                
+                delay_free_snapshot = {k: v for k, v in event.items() if k != "delay"}
+                event_hash = _snapshot_hash(delay_free_snapshot)
+                if event_hash in seen_hashes:
+                    duplicate_events_dropped += 1
+                    continue
+                seen_hashes.add(event_hash)
+            else:
+                seen_hashes.clear()
+                previous_timestamp = current_timestamp
+                previous_event = event
 
             event_type = event.get("type")
             if saw_meta:
@@ -176,8 +192,22 @@ def _patch_meta_event_into_web_data(
 
         full_ts = _event_ts(snapshot.rrweb_event)
         viewport = _viewport_for_timestamp(meta_viewports, full_ts)
-        if viewport is None:
-            continue
+        
+        width = _DEFAULT_META_WIDTH
+        height = _DEFAULT_META_HEIGHT
+        href = _DEFAULT_META_HREF
+        
+        if viewport is not None:
+            width = viewport.width
+            height = viewport.height
+            href = viewport.href or _DEFAULT_META_HREF
+        else:
+            node = _full_snapshot_node(snapshot.rrweb_event)
+            if node:
+                if isinstance(node.get("width"), (int, float)):
+                    width = int(node["width"])
+                if isinstance(node.get("height"), (int, float)):
+                    height = int(node["height"])
 
         meta_event = ParsedBlobEvent(
             window_id=snapshot.window_id,
@@ -185,9 +215,9 @@ def _patch_meta_event_into_web_data(
                 "type": _RRWEB_TYPE_META,
                 "timestamp": full_ts,
                 "data": {
-                    "width": viewport.width,
-                    "height": viewport.height,
-                    "href": viewport.href or _DEFAULT_META_HREF,
+                    "width": width,
+                    "height": height,
+                    "href": href,
                 },
             },
             source_type=snapshot.source_type,
@@ -429,12 +459,12 @@ def _coerce_str(value: Any) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
-def _snapshot_hash(snapshot: dict[str, Any]) -> str:
+def _snapshot_hash(snapshot: dict[str, Any]) -> int:
     try:
         payload = orjson.dumps(snapshot, option=orjson.OPT_SORT_KEYS)
     except Exception:
         payload = str(snapshot).encode("utf-8", errors="ignore")
-    return sha1(payload).hexdigest()
+    return hash(payload)
 
 
 def _event_ts(event: dict[str, Any]) -> int:
