@@ -75,56 +75,6 @@ def get_run_progress(run_id: str) -> Optional[dict[str, Any]]:
         return {k: v for k, v in progress.items() if not k.startswith("_")}
 
 
-async def get_run_progress_from_db(run_id: str) -> Optional[dict[str, Any]]:
-    """Compute progress from DB for Cloud Run (distributed) environments."""
-    from app.database import async_session
-    from app.models.analysis_run import AnalysisRun
-    from app.models.session_processing_log import SessionProcessingLog
-
-    cached = get_run_progress(run_id)
-    if cached:
-        return cached
-
-    async with async_session() as db:
-        result = await db.execute(
-            select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id))
-        )
-        run = result.scalar_one_or_none()
-        if not run:
-            return None
-
-        processed_count = await db.scalar(
-            select(func.count())
-            .select_from(SessionProcessingLog)
-            .where(SessionProcessingLog.run_id == run.id)
-        ) or 0
-
-        if run.status == "completed":
-            phase = "completed"
-            message = f"Completed. Found {run.issues_found} issues."
-        elif run.status == "failed":
-            phase = "failed"
-            message = "Analysis failed"
-        elif processed_count > 0:
-            phase = "processing"
-            message = f"Processed {processed_count}/{run.sessions_total} sessions"
-        else:
-            phase = "queued"
-            message = "Run queued"
-
-        return {
-            "current_phase": phase,
-            "phase_message": message,
-            "current_session_id": None,
-            "current_session_index": processed_count,
-            "current_session_total": run.sessions_total,
-            "phase_updated_at": (
-                run.completed_at.isoformat() if run.completed_at
-                else run.started_at.isoformat()
-            ),
-        }
-
-
 async def try_complete_run(run_id: str) -> bool:
     """Check if all sessions for a run are processed and mark it complete.
 
