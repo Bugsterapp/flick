@@ -69,6 +69,10 @@ resource "google_cloud_run_v2_service" "backend" {
         name  = "CLOUD_RUN_SERVICE_URL"
         value = var.cloud_run_service_url
       }
+      env {
+        name  = "SAVE_DEBUG_FRAMES"
+        value = "false"
+      }
 
       # OAuth redirect URIs derived from frontend URL
       env {
