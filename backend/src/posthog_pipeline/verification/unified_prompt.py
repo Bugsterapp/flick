@@ -32,7 +32,9 @@ SYSTEM_PROMPT = (
     "screenshots and evidence, return {\"issues\": []}.\n"
     "- For performance issues (slow loading, blocked scripts, persistent skeletons), "
     "ONLY report them if the user was blocked for MORE THAN 10 seconds. "
-    "ALWAYS mention the specific duration the user was blocked (e.g. 'blocked for 12.5 seconds').\n"
+    "Mention the specific duration in the **description** field, NOT in the title. "
+    "The title must be generic and reusable across sessions (e.g. 'Video loading blocks "
+    "user interaction' instead of 'Video loading blocked for 10.16 seconds').\n"
     "- inactivity_gap signals mean the user paused between interactions. This is "
     "normal multitasking behavior (switching tabs, reading, stepping away). "
     "NEVER classify inactivity alone as a performance issue or any other bug. "
@@ -63,7 +65,7 @@ SYSTEM_PROMPT = (
     '    {\n'
     '      "type": "<issue_type>",\n'
     '      "severity": "critical|high|medium|low|improvement",\n'
-    '      "title": "Short descriptive title",\n'
+    '      "title": "Short descriptive title (no session-specific numbers)",\n'
     '      "description": "What happened and why it matters to the user",\n'
     '      "affected_element": "Element or page area affected",\n'
     '      "user_journey": ["Step 1: User did X", "Step 2: User did Y"],\n'
