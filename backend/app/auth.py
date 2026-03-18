@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import uuid
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from app.config import settings
 security = HTTPBearer()
 
 _TOKEN_CACHE: TTLCache = TTLCache(maxsize=1024, ttl=60)
+_TOKEN_CACHE_LOCK = asyncio.Lock()
 
 
 @dataclass
@@ -51,7 +53,8 @@ async def get_current_user(
     token = credentials.credentials
 
     cache_key = hashlib.sha256(token.encode()).hexdigest()
-    cached = _TOKEN_CACHE.get(cache_key)
+    async with _TOKEN_CACHE_LOCK:
+        cached = _TOKEN_CACHE.get(cache_key)
     if cached is not None:
         sentry_sdk.set_user({"id": str(cached.id), "email": cached.email})
         return cached
@@ -91,7 +94,8 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
     user = AuthUser(id=uuid.UUID(user_id), email=payload.get("email"))
-    _TOKEN_CACHE[cache_key] = user
+    async with _TOKEN_CACHE_LOCK:
+        _TOKEN_CACHE[cache_key] = user
     sentry_sdk.set_user({"id": str(user.id), "email": user.email})
     return user
 
