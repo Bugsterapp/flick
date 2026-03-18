@@ -7,6 +7,7 @@ from typing import Optional
 from urllib.parse import urlencode
 
 import httpx
+import sentry_sdk
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -202,15 +203,15 @@ async def delete_integration(
                         data={"token": access_token, "token_type_hint": "access_token"},
                         headers={"Content-Type": "application/x-www-form-urlencoded"},
                     )
-            except httpx.HTTPError:
-                pass
+            except httpx.HTTPError as e:
+                sentry_sdk.capture_exception(e)
     elif integration_type == "slack":
         bot_token = config.get("bot_token")
         if bot_token:
             try:
                 await SlackClient.revoke_token(bot_token)
-            except (httpx.HTTPError, SlackApiError):
-                pass
+            except (httpx.HTTPError, SlackApiError) as e:
+                sentry_sdk.capture_exception(e)
     elif integration_type == "posthog":
         pass
 
@@ -281,7 +282,8 @@ async def linear_oauth_callback(
     linear_client = LinearClient(access_token)
     try:
         teams = await linear_client.get_teams()
-    except (LinearClientError, httpx.HTTPError):
+    except (LinearClientError, httpx.HTTPError) as e:
+        sentry_sdk.capture_exception(e)
         teams = []
 
     config = {
@@ -473,7 +475,8 @@ async def slack_oauth_callback(
 
     try:
         channels = await SlackClient.list_channels(bot_token)
-    except (SlackApiError, httpx.HTTPError):
+    except (SlackApiError, httpx.HTTPError) as e:
+        sentry_sdk.capture_exception(e)
         channels = []
 
     default_channel_id = incoming_webhook.get("channel_id", "")
