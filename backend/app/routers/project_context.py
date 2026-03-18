@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.project_context import ProjectContext
 from app.models.feedback_rule import FeedbackRule
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, require_admin
 
 router = APIRouter(prefix="/api/projects/{project_id}/context", tags=["project-context"])
 
@@ -84,7 +84,7 @@ async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> 
 @router.get("/", response_model=ProductContextResponse)
 async def get_product_context(
     project_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -113,7 +113,7 @@ async def get_product_context(
 async def upsert_product_context(
     project_id: str,
     req: ProductContextRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -154,7 +154,7 @@ async def upsert_product_context(
 @router.get("/feedback-rules", response_model=List[FeedbackRuleResponse])
 async def list_feedback_rules(
     project_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -190,7 +190,7 @@ async def update_feedback_rule(
     project_id: str,
     rule_id: str,
     req: FeedbackRuleUpdateRequest,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
@@ -232,7 +232,7 @@ async def update_feedback_rule(
 async def delete_feedback_rule(
     project_id: str,
     rule_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
