@@ -17,6 +17,7 @@ from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.models.issue_group import IssueGroup
+from app.models.pending_issue import PendingIssue
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -586,11 +587,21 @@ async def _persist_session_result(
 ) -> None:
     """Write a SessionResult to the database (issues, logs, metrics)."""
     if session_result.status != "failed":
+        project = await db.get(Project, project_id)
         for issue_dict in session_result.issues:
-            issue = Issue(**issue_dict)
-            db.add(issue)
-            await db.flush()
-            await _upsert_issue_group(db, issue, issue_dict, recording)
+            if project and project.review_required:
+                pending_dict = {
+                    k: v for k, v in issue_dict.items()
+                    if k not in ("status", "linear_issue_id", "group_id")
+                }
+                pending_dict["recording_metadata"] = recording.model_dump(mode="json")
+                pending = PendingIssue(**pending_dict)
+                db.add(pending)
+            else:
+                issue = Issue(**issue_dict)
+                db.add(issue)
+                await db.flush()
+                await _upsert_issue_group(db, issue, issue_dict, recording)
 
     log = SessionProcessingLog(
         project_id=project_id,
@@ -766,9 +777,19 @@ def _llm_issues_to_issue_dicts(
     results: list[dict] = []
     for issue_data in llm_issues:
         issue_type = issue_data.get("type", "unknown")
-        title = (issue_data.get("title") or "Untitled Issue")[:500]
+        title = (issue_data.get("title") or "")[:500]
         affected = issue_data.get("affected_element")
         replay_ts_ms = issue_data.get("replay_timestamp_ms")
+
+        if issue_type == "unknown":
+            logger.warning("Rejecting issue with type 'unknown': %s", title or "(no title)")
+            continue
+        if not title or title == "Untitled Issue":
+            logger.warning("Rejecting issue without descriptive title (type=%s)", issue_type)
+            continue
+        if replay_ts_ms is None:
+            logger.warning("Rejecting issue without replay_timestamp_ms: %s", title)
+            continue
 
         tech = {
             "raw_analysis": issue_data.get("technical_details", ""),
@@ -899,6 +920,17 @@ async def _process_single_recording(
                 status="skipped",
                 duration_ms=elapsed,
                 detection_source="skipped",
+            )
+
+        session_duration = recording.recording_duration or 0
+        if session_duration < 30:
+            elapsed = int((time.monotonic() - t_start) * 1000)
+            logger.info("Session %s: skipping — too short (%.1fs < 30s)", session_id, session_duration)
+            return SessionResult(
+                session_id=session_id,
+                status="skipped",
+                duration_ms=elapsed,
+                detection_source="too_short",
             )
 
         embed_token = None
@@ -1272,6 +1304,9 @@ def _compute_fingerprint(
     affected_element: Optional[str],
 ) -> str:
     """Stable hash so the same logical bug across sessions shares a fingerprint."""
+    if issue_type == "performance":
+        return hashlib.sha256(b"performance|general").hexdigest()[:16]
+
     normalized_url = _normalize_url(url)
     parts = f"{issue_type}|{signal}|{normalized_url}|{affected_element or ''}"
     return hashlib.sha256(parts.encode()).hexdigest()[:16]
