@@ -3,7 +3,6 @@
 const SOURCE_LABELS: Record<string, string> = {
   "heuristic:content_overflow": "Content Overflow",
   "heuristic:data_transformation": "Data Transform",
-  "heuristic:scroll_position": "Scroll Position",
   "heuristic:redirect_routing": "Redirect / Routing",
   "heuristic:payload_bloat": "Payload Bloat",
   "heuristic:waterfall_delay": "Waterfall Delay",

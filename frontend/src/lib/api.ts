@@ -46,6 +46,10 @@ async function requestBackend<T>(path: string, options: RequestInit = {}): Promi
     throw err;
   }
 
+  if (res.status === 204) {
+    return undefined as unknown as T;
+  }
+
   return res.json();
 }
 

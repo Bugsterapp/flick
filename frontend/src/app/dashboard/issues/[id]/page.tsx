@@ -61,6 +61,27 @@ export default function IssueGroupDetailPage() {
     enabled: !!project?.id && !!id,
   });
 
+  // Fetch issue groups for navigation
+  const { data: groupsResult } = useQuery({
+    queryKey: ["issue-groups", project?.id],
+    queryFn: () => groupsApi.list(project.id),
+    enabled: !!project?.id,
+  });
+
+  const groupsList = groupsResult?.data ?? [];
+  const currentGroupIndex = groupsList.findIndex((g: any) => g.id === id);
+  const prevGroupId = currentGroupIndex > 0 ? groupsList[currentGroupIndex - 1].id : null;
+  const nextGroupId = currentGroupIndex !== -1 && currentGroupIndex < groupsList.length - 1 ? groupsList[currentGroupIndex + 1].id : null;
+
+  // Reset state on navigation
+  useEffect(() => {
+    setActiveTab("overview");
+    setSelectedOccurrence(null);
+    setIframeLoading(true);
+    setIframeError(false);
+    setIframeKey((k) => k + 1);
+  }, [id]);
+
   const { data: occurrences = [] } = useQuery({
     queryKey: ["issue-group-occurrences", project?.id, id],
     queryFn: () => groupsApi.occurrences(project.id, id as string),
@@ -285,12 +306,36 @@ export default function IssueGroupDetailPage() {
       {/* Top bar */}
       <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10 bg-white shrink-0">
         <div className="flex items-center gap-4">
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="p-1.5 border border-dark-900/10 rounded-md hover:bg-gray-100 transition-colors text-dark-600 hover:text-dark-900"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => router.push("/dashboard")}
+              className="p-1.5 border border-dark-900/10 rounded-md hover:bg-vanilla-100 transition-colors text-dark-600 hover:text-dark-900 shadow-sm bg-white"
+              title="Back to Dashboard"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <div className="flex items-center h-[34px] border border-dark-900/10 rounded-md bg-white shadow-sm overflow-hidden">
+              <button
+                onClick={() => prevGroupId && router.push(`/dashboard/issues/${prevGroupId}`)}
+                disabled={!prevGroupId}
+                className="px-2 h-full hover:bg-vanilla-100 disabled:opacity-30 transition-colors text-dark-600 hover:text-dark-900 flex items-center border-r border-dark-900/10"
+                title="Previous Issue"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="px-3 text-xs font-mono text-dark-600 whitespace-nowrap">
+                {currentGroupIndex !== -1 ? `Issue ${currentGroupIndex + 1} of ${groupsList.length}` : "Loading..."}
+              </span>
+              <button
+                onClick={() => nextGroupId && router.push(`/dashboard/issues/${nextGroupId}`)}
+                disabled={!nextGroupId}
+                className="px-2 h-full hover:bg-vanilla-100 disabled:opacity-30 transition-colors text-dark-600 hover:text-dark-900 flex items-center border-l border-dark-900/10"
+                title="Next Issue"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
           <div>
             <h1 className="font-semibold font-mono text-xl text-dark-900 tracking-tight">{group.title}</h1>
             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
