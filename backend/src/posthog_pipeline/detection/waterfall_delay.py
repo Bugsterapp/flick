@@ -9,7 +9,7 @@ from src.posthog_pipeline.extraction.models import NetworkRequest
 _SERIAL_CHAIN_MIN_LENGTH = 3
 _SERIAL_CHAIN_GAP_MS = 50
 _SERIAL_CHAIN_MIN_TOTAL_MS = 500
-_THIRD_PARTY_BLOCK_THRESHOLD_MS = 5_000
+_THIRD_PARTY_BLOCK_THRESHOLD_MS = 10_000
 
 _FRAMEWORK_CHUNK_RE = re.compile(
     r"/_next/static/|/chunks/|/webpack/|\.chunk\.(js|css)|\.module\.(js|css)",
