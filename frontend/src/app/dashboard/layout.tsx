@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { isAuthenticated, signOut } from "@/lib/auth";
+import { signOut } from "@/lib/auth";
 import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } from "@/lib/api";
 import {
   BarChart3,
@@ -99,23 +99,28 @@ export default function DashboardLayout({
   useEffect(() => {
     let active = true;
     (async () => {
-      const authenticated = await isAuthenticated();
+      const [meResult] = await Promise.allSettled([
+        meApi.get(),
+        loadProjects(false),
+      ]);
       if (!active) return;
-      if (!authenticated) {
-        router.replace("/auth/login");
-        return;
+
+      if (meResult.status === "rejected") {
+        const err = meResult.reason;
+        if (err && typeof err === "object" && "status" in err && err.status === 401) {
+          router.replace("/auth/login");
+          return;
+        }
       }
-      let admin = false;
-      try {
-        const profile = await meApi.get();
-        if (!active) return;
-        admin = profile.is_admin;
-        setIsAdmin(admin);
+
+      if (meResult.status === "fulfilled") {
+        const profile = meResult.value;
+        if (profile.is_admin) {
+          setIsAdmin(true);
+          loadProjects(true);
+        }
         if (profile.email) setUserEmail(profile.email);
-      } catch {
-        // /api/me failed — treat as non-admin
       }
-      loadProjects(admin);
     })();
     return () => { active = false; };
   }, [router, loadProjects]);
