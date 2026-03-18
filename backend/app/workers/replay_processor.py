@@ -743,7 +743,7 @@ async def _upsert_issue_group(
             fingerprint=fingerprint,
             type=issue_dict.get("type", "unknown"),
             severity=issue_dict.get("severity", "medium"),
-            title=issue_dict.get("title", "")[:500],
+            title=_normalize_group_title(issue_dict.get("title", ""))[:500],
             description=issue_dict.get("description"),
             affected_element=issue_dict.get("affected_element"),
             first_seen=now,
@@ -1295,6 +1295,29 @@ def _normalize_url(url: Optional[str]) -> str:
         return urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
     except Exception:
         return url or ""
+
+
+_SESSION_NUMERIC_RE = re.compile(
+    r"\bfor\s+[\d,.]+\s*(?:seconds?|s|milliseconds?|ms|minutes?|min)\b",
+    re.IGNORECASE,
+)
+_TRAILING_NUMERIC_RE = re.compile(
+    r"\b[\d,.]+\s*(?:seconds?|s|milliseconds?|ms|minutes?|min|bytes?|KB|MB|GB)\b",
+    re.IGNORECASE,
+)
+
+
+def _normalize_group_title(title: str) -> str:
+    """Strip session-specific numeric values from a title for group display.
+
+    Individual issue titles keep their specifics; this is only applied when
+    setting the canonical IssueGroup title so it stays meaningful across
+    multiple occurrences / sessions.
+    """
+    result = _SESSION_NUMERIC_RE.sub("", title)
+    result = _TRAILING_NUMERIC_RE.sub("", result)
+    result = re.sub(r"\s{2,}", " ", result).strip(" .,;:-")
+    return result or title
 
 
 def _compute_fingerprint(

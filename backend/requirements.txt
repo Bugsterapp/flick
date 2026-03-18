@@ -12,6 +12,7 @@ braintrust
 python-multipart==0.0.19
 python-snappy==0.7.3
 orjson==3.10.16
+cachetools
 sentry-sdk[fastapi]
 playwright
 google-cloud-tasks

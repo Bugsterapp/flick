@@ -15,6 +15,10 @@ if "supabase" in settings.DATABASE_URL:
 engine = create_async_engine(
     settings.DATABASE_URL,
     echo=False,
+    pool_size=10,
+    max_overflow=20,
+    pool_pre_ping=True,
+    pool_recycle=300,
     connect_args=_connect_args,
 )
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

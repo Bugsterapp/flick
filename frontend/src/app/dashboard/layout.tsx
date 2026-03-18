@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { isAuthenticated, signOut } from "@/lib/auth";
-import { projects as projectsApi, pendingIssues as pendingApi } from "@/lib/api";
+import { signOut } from "@/lib/auth";
+import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } from "@/lib/api";
 import {
   BarChart3,
   Brain,
@@ -50,6 +50,7 @@ export default function DashboardLayout({
   const [showProjectMenu, setShowProjectMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -63,17 +64,18 @@ export default function DashboardLayout({
   }, []);
 
   useEffect(() => {
+    if (userEmail) return;
     const supabase = getSupabaseBrowserClient();
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user?.email) {
         setUserEmail(user.email);
       }
     });
-  }, []);
+  }, [userEmail]);
 
-  const loadProjects = useCallback(async () => {
+  const loadProjects = useCallback(async (admin?: boolean) => {
     try {
-      const list = await projectsApi.list();
+      const list = admin ? await projectsApi.listAll() : await projectsApi.list();
       setProjectList(list);
       writeCachedProjects(list);
 
@@ -97,22 +99,41 @@ export default function DashboardLayout({
   useEffect(() => {
     let active = true;
     (async () => {
-      const authenticated = await isAuthenticated();
+      const [meResult] = await Promise.allSettled([
+        meApi.get(),
+        loadProjects(false),
+      ]);
       if (!active) return;
-      if (!authenticated) {
-        router.replace("/auth/login");
+
+      if (meResult.status === "rejected") {
+        const err = meResult.reason;
+        if (err && typeof err === "object" && "status" in err && err.status === 401) {
+          router.replace("/auth/login");
+        }
         return;
       }
-      loadProjects();
+
+      if (meResult.status === "fulfilled") {
+        const profile = meResult.value;
+        if (profile.is_admin) {
+          setIsAdmin(true);
+          loadProjects(true);
+        }
+        if (profile.email) setUserEmail(profile.email);
+      }
     })();
     return () => { active = false; };
   }, [router, loadProjects]);
 
   useEffect(() => {
-    const refreshProjects = () => loadProjects();
+    const refreshProjects = () => {
+      loadProjects(isAdmin).then(() => {
+        window.dispatchEvent(new Event("projects:loaded"));
+      });
+    };
     window.addEventListener("projects:changed", refreshProjects);
     return () => window.removeEventListener("projects:changed", refreshProjects);
-  }, [loadProjects]);
+  }, [loadProjects, isAdmin]);
 
   function selectProject(project: any) {
     setCurrentProject(project);
@@ -130,21 +151,34 @@ export default function DashboardLayout({
   const { data: pendingStats } = useQuery({
     queryKey: ["pending-issues-stats", currentProject?.id],
     queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled,
+    enabled: !!currentProject?.id && reviewEnabled && isAdmin,
     refetchInterval: 30_000,
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
   const mainNav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
-    ...(reviewEnabled
+    ...(isAdmin && reviewEnabled
       ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
       : []),
-    { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
-    { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
-    { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+    ...(isAdmin
+      ? [
+          { href: "/dashboard/memory", label: "Memory", icon: Brain, badge: 0 },
+          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
+          { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+        ]
+      : []),
   ];
+  const adminPaths = ["/dashboard/review", "/dashboard/memory", "/dashboard/audit-logs", "/dashboard/metrics"];
+  const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
+
   const canRenderWithoutProject = pathname.startsWith("/dashboard/settings") || pathname.startsWith("/dashboard/memory") || pathname.startsWith("/dashboard/new");
+
+  useEffect(() => {
+    if (ready && !isAdmin && isAdminRoute) {
+      router.replace("/dashboard");
+    }
+  }, [ready, isAdmin, isAdminRoute, router]);
 
   useEffect(() => {
     if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {

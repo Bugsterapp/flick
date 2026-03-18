@@ -25,9 +25,17 @@ export default function NewProjectPage() {
         posthog_api_key: apiKey,
         posthog_project_id: projectId,
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       window.dispatchEvent(new Event("projects:changed"));
+      await new Promise<void>((resolve) => {
+        const onLoaded = () => {
+          window.removeEventListener("projects:loaded", onLoaded);
+          resolve();
+        };
+        window.addEventListener("projects:loaded", onLoaded);
+        setTimeout(onLoaded, 5000);
+      });
       router.push("/dashboard");
     },
     onError: (err: any) => setError(err.message || "Failed to create project"),

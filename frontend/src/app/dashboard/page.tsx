@@ -118,7 +118,7 @@ export default function DashboardPage() {
     queryKey: ["affected-users", project?.id],
     queryFn: () => groupsApi.affectedUsers(project.id),
     enabled: !!project?.id,
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
   const filteredUsers = useMemo(() => {
@@ -142,6 +142,7 @@ export default function DashboardPage() {
     queryKey: ["integrations", project?.id],
     queryFn: () => intApi.list(project.id),
     enabled: !!project?.id,
+    staleTime: 5 * 60_000,
   });
   const { data: analysisConfig } = useQuery({
     queryKey: ["analysis-config", project?.id],

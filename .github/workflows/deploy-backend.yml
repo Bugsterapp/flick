@@ -57,6 +57,7 @@ jobs:
             --project=${{ env.PROJECT_ID }} \
             --region=${{ env.REGION }} \
             --image=${{ env.REPO }}:${{ github.sha }} \
+            --allow-unauthenticated \
             --quiet
 
       - name: Verify deployment

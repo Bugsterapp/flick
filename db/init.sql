@@ -155,6 +155,7 @@ CREATE INDEX idx_issues_created_at ON issues(created_at DESC);
 CREATE INDEX idx_issues_fingerprint ON issues(fingerprint);
 CREATE INDEX idx_issues_source ON issues(source);
 CREATE INDEX idx_issues_session_id ON issues(session_id);
+CREATE INDEX idx_issues_project_created ON issues(project_id, created_at DESC);
 CREATE INDEX idx_pending_issues_project_id ON pending_issues(project_id);
 CREATE INDEX idx_pending_issues_review_status ON pending_issues(project_id, review_status);
 CREATE INDEX idx_pending_issues_created_at ON pending_issues(created_at DESC);

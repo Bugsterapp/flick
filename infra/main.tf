@@ -62,9 +62,9 @@ resource "google_service_account" "ci_cd" {
   display_name = "Flick CI/CD (GitHub Actions)"
 }
 
-resource "google_project_iam_member" "ci_cd_run_developer" {
+resource "google_project_iam_member" "ci_cd_run_admin" {
   project = var.project_id
-  role    = "roles/run.developer"
+  role    = "roles/run.admin"
   member  = "serviceAccount:${google_service_account.ci_cd.email}"
 }
 

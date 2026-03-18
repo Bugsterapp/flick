@@ -53,6 +53,10 @@ async function requestBackend<T>(path: string, options: RequestInit = {}): Promi
   return res.json();
 }
 
+export const me = {
+  get: () => requestBackend<{ id: string; email: string | null; is_admin: boolean }>("/api/me"),
+};
+
 export const projects = {
   list: async () => {
     const supabase = getSupabaseBrowserClient();
@@ -65,6 +69,8 @@ export const projects = {
     }
     return data || [];
   },
+
+  listAll: () => requestBackend<any[]>("/api/projects/"),
 
   get: async (id: string) => {
     const supabase = getSupabaseBrowserClient();

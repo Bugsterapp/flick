@@ -53,6 +53,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --image="$IMAGE" \
+  --allow-unauthenticated \
   --quiet
 
 # Step 3: Verify

@@ -1,8 +1,11 @@
+import asyncio
+import hashlib
 import uuid
 from dataclasses import dataclass
 
 import httpx
 import sentry_sdk
+from cachetools import TTLCache
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
@@ -11,6 +14,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 
 security = HTTPBearer()
+
+_TOKEN_CACHE: TTLCache = TTLCache(maxsize=1024, ttl=60)
+_TOKEN_CACHE_LOCK = asyncio.Lock()
 
 
 @dataclass
@@ -45,6 +51,14 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> AuthUser:
     token = credentials.credentials
+
+    cache_key = hashlib.sha256(token.encode()).hexdigest()
+    async with _TOKEN_CACHE_LOCK:
+        cached = _TOKEN_CACHE.get(cache_key)
+    if cached is not None:
+        sentry_sdk.set_user({"id": str(cached.id), "email": cached.email})
+        return cached
+
     if not settings.SUPABASE_URL or not settings.SUPABASE_PUBLISHABLE_KEY:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -80,5 +94,13 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
 
     user = AuthUser(id=uuid.UUID(user_id), email=payload.get("email"))
+    async with _TOKEN_CACHE_LOCK:
+        _TOKEN_CACHE[cache_key] = user
     sentry_sdk.set_user({"id": str(user.id), "email": user.email})
+    return user
+
+
+async def require_admin(user: AuthUser = Depends(get_current_user)) -> AuthUser:
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     return user
