@@ -45,10 +45,10 @@ async def discover_sessions(
     collected: list[SessionRecordingMetadata] = []
     offset = 0
     page_limit = min(100, max(25, session_limit))
-    max_pages = 10
+    max_pages = 50
 
     logger.info(
-        "discover_sessions: mode=%s, limit=%d, date_from=%s, date_to=%s, "
+        "discover_sessions: mode=%s, target=%d, date_from=%s, date_to=%s, "
         "selected_ids=%s, min_age_hours=%d",
         context.trigger_mode, session_limit, context.date_from, context.date_to,
         list(selected_ids) if selected_ids else None,
@@ -59,8 +59,9 @@ async def discover_sessions(
     skipped_ongoing = 0
     skipped_too_new = 0
     skipped_not_selected = 0
+    page_num = 0
 
-    for page_num in range(max_pages):
+    while page_num < max_pages and len(collected) < session_limit:
         page = await client.list_recordings(
             limit=page_limit,
             offset=offset,
@@ -72,8 +73,8 @@ async def discover_sessions(
             break
 
         logger.debug(
-            "discover_sessions: page %d returned %d recordings (offset=%d)",
-            page_num, len(page.results), offset,
+            "discover_sessions: page %d returned %d recordings (offset=%d, collected=%d/%d)",
+            page_num, len(page.results), offset, len(collected), session_limit,
         )
 
         for recording in page.results:
@@ -101,24 +102,28 @@ async def discover_sessions(
                 skipped_not_selected += 1
                 continue
             collected.append(recording)
+            if len(collected) >= session_limit:
+                break
 
         offset += page_limit
+        page_num += 1
         if len(page.results) < page_limit:
             break
 
     logger.info(
         "discover_sessions: scanned %d recordings across %d pages — "
-        "collected=%d, skipped_ongoing=%d, skipped_too_new=%d, skipped_not_selected=%d",
-        total_seen, min(page_num + 1 if 'page_num' in dir() else 1, max_pages),
+        "target=%d, collected=%d, skipped_ongoing=%d, skipped_too_new=%d, "
+        "skipped_not_selected=%d",
+        total_seen, page_num, session_limit,
         len(collected), skipped_ongoing, skipped_too_new, skipped_not_selected,
     )
 
     if selected_ids and not collected:
         logger.warning(
             "discover_sessions: NONE of the selected sessions (%s) were found "
-            "in %d scanned recordings. They may be outside the date range (%s) "
-            "or beyond the pagination limit (%d pages x %d per page).",
-            list(selected_ids), total_seen, context.date_from,
+            "in %d scanned recordings across %d pages. They may be outside the "
+            "date range (%s) or beyond the pagination safety cap (%d pages x %d per page).",
+            list(selected_ids), total_seen, page_num, context.date_from,
             max_pages, page_limit,
         )
 
