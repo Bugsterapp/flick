@@ -2,7 +2,7 @@ BEGIN;
 
 -- Per-project toggle for issue review backoffice
 ALTER TABLE projects
-    ADD COLUMN review_required BOOLEAN NOT NULL DEFAULT FALSE;
+    ADD COLUMN review_required BOOLEAN NOT NULL DEFAULT TRUE;
 
 -- Staging table for issues pending review
 CREATE TABLE pending_issues (
