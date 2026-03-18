@@ -146,7 +146,7 @@ export default function DashboardLayout({
   const { data: pendingStats } = useQuery({
     queryKey: ["pending-issues-stats", currentProject?.id],
     queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled,
+    enabled: !!currentProject?.id && reviewEnabled && isAdmin,
     refetchInterval: 30_000,
   });
   const pendingCount = pendingStats?.pending ?? 0;
