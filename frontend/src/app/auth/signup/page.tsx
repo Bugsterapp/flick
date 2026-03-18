@@ -62,7 +62,7 @@ export default function SignupPage() {
 
       <div className="mb-6 bg-sky-500/10 border border-sky-500/20 rounded-[14px] px-4 py-3 text-center">
         <p className="font-mono text-xs font-bold text-sky-500 uppercase tracking-wider">Private Beta</p>
-        <p className="font-sans text-sm text-dark-600 mt-1">We&apos;re currently in private beta. Request access below.</p>
+        <p className="font-sans text-sm text-dark-600 mt-1">We&apos;re currently in private beta.</p>
       </div>
 
       <div className="mb-8">
