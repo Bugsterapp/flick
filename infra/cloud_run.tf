@@ -116,11 +116,13 @@ resource "google_cloud_run_v2_service" "backend" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# IAM: public access is set manually in the GCP Console (Security tab)
-# because the org policy blocks allUsers via Terraform.
-# Go to: Cloud Run > flick-backend > Security > Allow unauthenticated invocations
-# ---------------------------------------------------------------------------
+# IAM: allow unauthenticated public access to the API
+resource "google_cloud_run_v2_service_iam_member" "public_access" {
+  name     = google_cloud_run_v2_service.backend.name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
 
 # IAM: allow task invoker SA to call Cloud Run
 resource "google_cloud_run_v2_service_iam_member" "task_invoker" {
