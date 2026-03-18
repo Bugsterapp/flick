@@ -6,6 +6,7 @@ skipped so endpoints can be hit directly for testing.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -51,10 +52,13 @@ async def verify_internal_caller(request: Request):
 
     try:
         from google.oauth2 import id_token as google_id_token
-        claims = google_id_token.verify_oauth2_token(
-            token,
-            _get_google_request(),
-            audience=settings.CLOUD_RUN_SERVICE_URL.rstrip("/"),
+        claims = await asyncio.get_event_loop().run_in_executor(
+            None,
+            lambda: google_id_token.verify_oauth2_token(
+                token,
+                _get_google_request(),
+                audience=settings.CLOUD_RUN_SERVICE_URL.rstrip("/"),
+            ),
         )
     except Exception as exc:
         logger.warning("OIDC verification failed: %s", exc)
