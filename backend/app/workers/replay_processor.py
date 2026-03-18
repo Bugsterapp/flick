@@ -40,7 +40,6 @@ from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.extraction.models import SessionStreams
 from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
-from src.posthog_pipeline.models.rrweb import ParsedBlobEvent
 from src.posthog_pipeline.ingestion.session_discovery import (
     build_manual_ui_context,
     discover_sessions,
