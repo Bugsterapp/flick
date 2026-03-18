@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Layers } from "lucide-react";
+import { Layers, Users } from "lucide-react";
 
 const SEVERITY_COLORS: Record<string, string> = {
   critical: "bg-red-500",
@@ -20,9 +20,8 @@ const SEVERITY_LABELS: Record<string, string> = {
 };
 
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  new: { label: "New", color: "text-dark-600 bg-gray-100" },
-  open: { label: "In Progress", color: "text-sky-700 bg-sky-100" },
-  closed: { label: "Closed", color: "text-green-700 bg-green-100" },
+  open: { label: "Open", color: "text-sky-700 bg-sky-100" },
+  resolved: { label: "Resolved", color: "text-green-700 bg-green-100" },
 };
 
 function timeAgo(dateStr: string): string {
@@ -40,10 +39,9 @@ function timeAgo(dateStr: string): string {
   return `${diffMonths}mo ago`;
 }
 
-export function classifyIssue(group: { status?: string; feedback?: string }): "new" | "open" | "closed" {
-  if (group.status === "resolved" || group.feedback === "false_positive" || group.feedback === "not_relevant") return "closed";
-  if (group.status === "accepted") return "open";
-  return "new";
+export function classifyIssue(group: { status?: string; feedback?: string }): "open" | "resolved" {
+  if (group.status === "resolved" || group.feedback === "false_positive" || group.feedback === "not_relevant") return "resolved";
+  return "open";
 }
 
 export function IssueGroupCardCompact({ group }: { group: any }) {
@@ -81,15 +79,20 @@ export function IssueGroupCardCompact({ group }: { group: any }) {
 export function IssueTableRow({ group }: { group: any }) {
   const status = classifyIssue(group);
   const cfg = STATUS_CONFIG[status];
+  const userCount = group.affected_users?.length ?? 0;
   return (
     <Link
       href={`/dashboard/issues/${group.id}`}
-      className="group grid grid-cols-[auto_1fr_80px_auto_100px] gap-4 items-center px-4 py-3 hover:bg-[#FAFAFA] transition-colors"
+      className="group grid grid-cols-[auto_1fr_80px_60px_auto_100px] gap-4 items-center px-4 py-3 hover:bg-[#FAFAFA] transition-colors"
     >
       <div title={SEVERITY_LABELS[group.severity] || group.severity} className={`w-2 h-2 rounded-full shrink-0 ${SEVERITY_COLORS[group.severity] || "bg-gray-400"}`} />
       <h3 className="text-sm font-medium text-dark-900 truncate">{group.title}</h3>
       <span className="text-[11px] font-mono text-dark-600/50 text-center">
         {group.session_count} sess.
+      </span>
+      <span className="text-[11px] font-mono text-dark-600/50 text-center inline-flex items-center justify-center gap-1">
+        <Users className="h-3 w-3" />
+        {userCount}
       </span>
       <span className={`text-[10px] font-mono font-medium px-2 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap ${cfg.color}`}>
         {cfg.label}
