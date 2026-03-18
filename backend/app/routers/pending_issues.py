@@ -3,6 +3,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+import sentry_sdk
+
 logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -12,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, require_admin
 from app.database import get_db
+from app.models.integration_credential import IntegrationCredential
 from app.models.issue import Issue
 from app.models.pending_issue import PendingIssue
 from app.models.project import Project
+from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 
 router = APIRouter(
@@ -129,6 +133,37 @@ async def _approve_single(
     return issue
 
 
+async def _notify_slack_for_approved_issues(
+    db: AsyncSession, project_id: uuid.UUID, issues: list[Issue]
+) -> None:
+    """Post each newly-approved issue to Slack (best-effort)."""
+    if not issues:
+        return
+
+    creds_result = await db.execute(
+        select(IntegrationCredential)
+        .where(IntegrationCredential.project_id == project_id)
+        .where(IntegrationCredential.type == "slack")
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if not credentials:
+        return
+
+    config = credentials.config or {}
+    bot_token = config.get("bot_token", "")
+    channel_id = config.get("channel_id", "")
+    if not bot_token or not channel_id:
+        return
+
+    client = SlackClient(bot_token, channel_id)
+    for issue in issues:
+        try:
+            await client.send_issue(issue)
+        except Exception as exc:
+            sentry_sdk.capture_exception(exc)
+            logger.error("Slack notification failed for issue %s: %s", issue.id, exc)
+
+
 @router.get("/stats", response_model=StatsResponse)
 async def get_stats(
     project_id: str,
@@ -190,10 +225,15 @@ async def approve_all(
     )
     pending_list = list(result.scalars().all())
 
+    approved_issues: list[Issue] = []
     for pending in pending_list:
-        await _approve_single(db, pending, user.id)
+        issue = await _approve_single(db, pending, user.id)
+        approved_issues.append(issue)
 
     await db.commit()
+
+    await _notify_slack_for_approved_issues(db, pid, approved_issues)
+
     return {
         "ok": True,
         "approved_count": len(pending_list),
@@ -247,8 +287,11 @@ async def approve_issue(
             detail=f"Issue already {pending.review_status}",
         )
 
-    await _approve_single(db, pending, user.id)
+    issue = await _approve_single(db, pending, user.id)
     await db.commit()
+
+    await _notify_slack_for_approved_issues(db, uuid.UUID(project_id), [issue])
+
     return {"ok": True, "review_status": "approved"}
 
 
