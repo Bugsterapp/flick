@@ -5,7 +5,6 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tansta
 import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, analysis as analysisApi, integrations as intApi } from "@/lib/api";
 import { IssueGroupCard } from "@/components/IssueGroupCard";
-import { formatSourceLabel } from "@/components/SourceBadge";
 import { FilterChip } from "@/components/FilterChip";
 import {
   AlertTriangle,
@@ -538,7 +537,7 @@ export default function DashboardPage() {
           {sourceFilter && (
             <FilterChip
               label="Source"
-              value={formatSourceLabel(sourceFilter)}
+              value={sourceFilter === "llm_analyzer" ? "LLM Analyzer" : sourceFilter === "heuristic:content_overflow" ? "Content Overflow" : sourceFilter === "heuristic:data_transformation" ? "Data Transform" : sourceFilter === "heuristic:redirect_routing" ? "Redirect / Routing" : sourceFilter === "heuristic:payload_bloat" ? "Payload Bloat" : sourceFilter === "heuristic:waterfall_delay" ? "Waterfall Delay" : sourceFilter === "heuristic:asset_loading" ? "Asset Loading" : sourceFilter}
               onRemove={() => { setSourceFilter(""); setPage(0); }}
             />
           )}
@@ -664,7 +663,7 @@ export default function DashboardPage() {
                         .sort()
                         .map((s) => (
                           <option key={s} value={s}>
-                            {formatSourceLabel(s)} ({stats.by_source[s]})
+                            {s === "llm_analyzer" ? "LLM Analyzer" : s === "heuristic:content_overflow" ? "Content Overflow" : s === "heuristic:data_transformation" ? "Data Transform" : s === "heuristic:redirect_routing" ? "Redirect / Routing" : s === "heuristic:payload_bloat" ? "Payload Bloat" : s === "heuristic:waterfall_delay" ? "Waterfall Delay" : s === "heuristic:asset_loading" ? "Asset Loading" : s} ({stats.by_source[s]})
                           </option>
                         ))}
                   </select>
