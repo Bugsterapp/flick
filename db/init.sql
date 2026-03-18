@@ -20,6 +20,7 @@ $func$;
 DROP TABLE IF EXISTS integration_credentials CASCADE;
 DROP TABLE IF EXISTS project_credentials CASCADE;
 DROP TABLE IF EXISTS analysis_runs CASCADE;
+DROP TABLE IF EXISTS pending_issues CASCADE;
 DROP TABLE IF EXISTS issues CASCADE;
 DROP TABLE IF EXISTS issue_groups CASCADE;
 DROP TABLE IF EXISTS integrations CASCADE;
@@ -32,6 +33,7 @@ CREATE TABLE projects (
     name VARCHAR(255) NOT NULL,
     posthog_host VARCHAR(255) NOT NULL DEFAULT 'https://us.posthog.com',
     posthog_project_id VARCHAR(255) NOT NULL,
+    review_required BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
@@ -86,6 +88,30 @@ CREATE TABLE issues (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE pending_issues (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    session_id VARCHAR(255) NOT NULL,
+    type VARCHAR(50) NOT NULL,
+    severity VARCHAR(20) NOT NULL,
+    title VARCHAR(500) NOT NULL,
+    description TEXT,
+    affected_element TEXT,
+    user_journey JSONB NOT NULL DEFAULT '[]'::jsonb,
+    technical_details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    replay_url TEXT,
+    replay_embed_token TEXT,
+    session_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    fingerprint VARCHAR(64),
+    source VARCHAR(100),
+    recording_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    review_status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    reviewed_at TIMESTAMP WITH TIME ZONE,
+    reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    rejection_reason TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE analysis_runs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -129,12 +155,16 @@ CREATE INDEX idx_issues_created_at ON issues(created_at DESC);
 CREATE INDEX idx_issues_fingerprint ON issues(fingerprint);
 CREATE INDEX idx_issues_source ON issues(source);
 CREATE INDEX idx_issues_session_id ON issues(session_id);
+CREATE INDEX idx_pending_issues_project_id ON pending_issues(project_id);
+CREATE INDEX idx_pending_issues_review_status ON pending_issues(project_id, review_status);
+CREATE INDEX idx_pending_issues_created_at ON pending_issues(created_at DESC);
 CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX idx_integrations_project_id ON integrations(project_id);
 
 ALTER TABLE projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issue_groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE issues ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pending_issues ENABLE ROW LEVEL SECURITY;
 ALTER TABLE analysis_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
@@ -189,6 +219,29 @@ WITH CHECK (
         SELECT 1
         FROM projects
         WHERE projects.id = issues.project_id
+          AND projects.user_id = auth.uid()
+    )
+);
+
+DROP POLICY IF EXISTS pending_issues_owner_policy ON pending_issues;
+CREATE POLICY pending_issues_owner_policy
+ON pending_issues
+FOR ALL
+USING (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = pending_issues.project_id
+          AND projects.user_id = auth.uid()
+    )
+)
+WITH CHECK (
+    current_user = 'uxmonitor'
+    OR EXISTS (
+        SELECT 1
+        FROM projects
+        WHERE projects.id = pending_issues.project_id
           AND projects.user_id = auth.uid()
     )
 );
