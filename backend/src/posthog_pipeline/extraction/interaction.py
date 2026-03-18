@@ -50,8 +50,6 @@ def extract_interactions(events: list[ParsedBlobEvent]) -> list[InteractionEvent
                     interaction_type="scroll",
                     window_id=ev.window_id,
                     node_id=data.get("id"),
-                    scroll_x=data.get("x"),
-                    scroll_y=data.get("y"),
                 )
             )
 
