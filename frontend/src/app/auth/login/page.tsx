@@ -8,6 +8,8 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/landing/ui/button";
 
+import { motion } from "framer-motion";
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -38,9 +40,34 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-[400px]">
       {loading && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-200">
-          <div className="flex flex-col items-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-dark-900/30" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-100">
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 1, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+              />
+            </div>
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Signing in</span>
           </div>
         </div>

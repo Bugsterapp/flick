@@ -8,6 +8,8 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/landing/ui/button";
 
+import { motion } from "framer-motion";
+
 export default function SignupPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -52,10 +54,35 @@ export default function SignupPage() {
   return (
     <div className="w-full">
       {loading && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm transition-all">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="w-8 h-8 text-sky-500 animate-spin" />
-            <span className="font-mono text-xs font-bold text-dark-900 tracking-widest uppercase">Creating Account...</span>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-100">
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 1, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+              />
+            </div>
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Creating Account...</span>
           </div>
         </div>
       )}

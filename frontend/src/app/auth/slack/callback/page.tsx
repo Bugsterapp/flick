@@ -63,11 +63,34 @@ function SlackOAuthCallback() {
     <div className="min-h-screen flex items-center justify-center bg-vanilla-200 px-4">
       <div className="w-full max-w-sm text-center">
         {status === "loading" && (
-          <div className="space-y-4">
-            <Loader2 className="h-10 w-10 animate-spin text-sky-500 mx-auto" />
-            <p className="text-sm font-medium text-dark-900">
-              Connecting to Slack...
-            </p>
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-[30deg] mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.1, 0.7, 0.8, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 0, 0] }}
+                transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.3, 0.4, 0.8, 1], ease: "linear" }}
+              />
+            </div>
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Connecting to Slack...</span>
           </div>
         )}
 
@@ -97,12 +120,42 @@ function SlackOAuthCallback() {
   );
 }
 
+import { motion } from "framer-motion";
+
 export default function SlackOAuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-vanilla-200 px-4">
-          <Loader2 className="h-10 w-10 animate-spin text-sky-500" />
+        <div className="min-h-screen flex items-center justify-center bg-vanilla-100 px-4">
+          <div className="flex flex-col items-center justify-center h-full gap-4">
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-[30deg] mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.1, 0.7, 0.8, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 0, 0] }}
+                transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.3, 0.4, 0.8, 1], ease: "linear" }}
+              />
+            </div>
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Connecting to Slack...</span>
+          </div>
         </div>
       }
     >

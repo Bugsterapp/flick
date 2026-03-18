@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ProjectContext } from "@/lib/project-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { motion } from "framer-motion";
 
 const CACHE_KEY_PROJECTS = "cachedProjects";
 const CACHE_KEY_SELECTED = "currentProjectId";
@@ -258,7 +259,32 @@ export default function DashboardLayout({
           </ProjectContext.Provider>
         ) : loading ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <img src="/flick-new-icon.svg" alt="Flick" className="h-10 w-10 animate-pulse" />
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 1, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+              />
+            </div>
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
           </div>
         ) : projectList.length === 0 ? (
@@ -281,7 +307,32 @@ export default function DashboardLayout({
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <img src="/flick-new-icon.svg" alt="Flick" className="h-10 w-10 animate-pulse" />
+            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 50% 0 0)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: -2,
+                  x: 2
+                }}
+                animate={{ opacity: [0, 1, 1, 0, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+              />
+              <motion.img 
+                src="/chamaleon-footprint.svg" 
+                className="absolute w-16 h-auto object-contain"
+                style={{ 
+                  clipPath: "inset(0 0 0 50%)",
+                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                  y: 10,
+                  x: -10
+                }}
+                animate={{ opacity: [0, 0, 1, 1, 0] }}
+                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+              />
+            </div>
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
           </div>
         )}
