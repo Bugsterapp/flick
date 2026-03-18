@@ -12,7 +12,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.project_context import ProjectContext
 from app.models.feedback_rule import FeedbackRule
-from app.auth import AuthUser, get_current_user
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 
 router = APIRouter(prefix="/api/projects/{project_id}/context", tags=["project-context"])
 
@@ -76,13 +76,7 @@ class FeedbackRuleUpdateRequest(BaseModel):
 
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
-    result = await db.execute(
-        select(Project).where(Project.id == uuid.UUID(project_id), Project.user_id == user.id)
-    )
-    project = result.scalar_one_or_none()
-    if not project:
-        raise HTTPException(status_code=404, detail="Project not found")
-    return project
+    return await get_project_for_user_or_admin(db, project_id, user)
 
 
 # ── Product Context ──────────────────────────────────────────────────
