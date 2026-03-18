@@ -150,6 +150,9 @@ async def capture_frames(
             args=[
                 "--disable-web-security",
                 "--disable-features=IsolateOrigins,site-per-process",
+                "--disable-dev-shm-usage",
+                "--no-sandbox",
+                "--disable-gpu",
             ],
         )
         try:
@@ -295,6 +298,9 @@ async def capture_cluster_frames(
             args=[
                 "--disable-web-security",
                 "--disable-features=IsolateOrigins,site-per-process",
+                "--disable-dev-shm-usage",
+                "--no-sandbox",
+                "--disable-gpu",
             ],
         )
         try:
@@ -652,6 +658,9 @@ async def capture_navigation_frames(
             args=[
                 "--disable-web-security",
                 "--disable-features=IsolateOrigins,site-per-process",
+                "--disable-dev-shm-usage",
+                "--no-sandbox",
+                "--disable-gpu",
             ],
         )
         try:
