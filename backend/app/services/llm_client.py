@@ -14,10 +14,32 @@ logger = logging.getLogger(__name__)
 _braintrust_enabled = bool(settings.BRAINTRUST_API_KEY)
 
 if _braintrust_enabled:
-    from braintrust import init_logger, wrap_anthropic
+    from braintrust import init_logger, wrap_anthropic, traced, current_span
     from braintrust.wrappers.google_genai import wrap_client, wrap_models
 
     init_logger(project="flick", api_key=settings.BRAINTRUST_API_KEY)
+else:
+    from functools import wraps
+
+    def traced(fn):
+        @wraps(fn)
+        async def async_wrapper(*args, **kwargs):
+            return await fn(*args, **kwargs)
+
+        @wraps(fn)
+        def sync_wrapper(*args, **kwargs):
+            return fn(*args, **kwargs)
+
+        import inspect
+        if inspect.iscoroutinefunction(fn):
+            return async_wrapper
+        return sync_wrapper
+
+    class _NoopSpan:
+        def log(self, **kwargs): pass
+
+    def current_span():
+        return _NoopSpan()
 
 GEMINI_FLASH = "gemini-3-flash-preview"
 GEMINI_PRO = "gemini-3-pro-preview"
