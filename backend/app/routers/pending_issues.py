@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, require_admin
 from app.database import get_db
 from app.models.issue import Issue
 from app.models.pending_issue import PendingIssue
@@ -132,7 +132,7 @@ async def _approve_single(
 @router.get("/stats", response_model=StatsResponse)
 async def get_stats(
     project_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _get_project_for_user(db, project_id, user)
@@ -155,7 +155,7 @@ async def get_stats(
 async def list_pending_issues(
     project_id: str,
     review_status: Optional[str] = Query("pending"),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _get_project_for_user(db, project_id, user)
@@ -173,7 +173,7 @@ async def list_pending_issues(
 @router.post("/approve-all")
 async def approve_all(
     project_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
     batch_size: int = 100,
 ):
@@ -205,7 +205,7 @@ async def approve_all(
 async def get_pending_issue(
     project_id: str,
     pending_issue_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _get_project_for_user(db, project_id, user)
@@ -227,7 +227,7 @@ async def get_pending_issue(
 async def approve_issue(
     project_id: str,
     pending_issue_id: str,
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _get_project_for_user(db, project_id, user)
@@ -257,7 +257,7 @@ async def reject_issue(
     project_id: str,
     pending_issue_id: str,
     body: RejectRequest = RejectRequest(),
-    user: AuthUser = Depends(get_current_user),
+    user: AuthUser = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
     await _get_project_for_user(db, project_id, user)
