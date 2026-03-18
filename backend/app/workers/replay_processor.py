@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlparse, urlunparse
 
+import sentry_sdk
 from sqlalchemy import select
 
 from app.database import async_session
@@ -202,6 +203,7 @@ async def process_single_session(
             await db.commit()
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Failed to process session %s", session_id)
             try:
                 log = SessionProcessingLog(
@@ -215,13 +217,14 @@ async def process_single_session(
                 )
                 db.add(log)
                 await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
         # Always try to mark the run as complete if we were the last session
         try:
             await try_complete_run(run_id)
-        except Exception:
+        except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Error checking run completion for %s", run_id)
 
 
@@ -336,6 +339,7 @@ async def discover_and_enqueue(
             )
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("discover_and_enqueue failed for run %s", run_id)
             fail_run_progress(run_id, error_message=repr(e))
             try:
@@ -345,8 +349,8 @@ async def discover_and_enqueue(
                     run.status = "failed"
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
 
 # ---------------------------------------------------------------------------
@@ -505,6 +509,7 @@ async def process_replays(
                     rec = batch[idx]
 
                     if isinstance(result, Exception):
+                        sentry_sdk.capture_exception(result)
                         logger.error(f"Error processing recording: {result}")
                         log = SessionProcessingLog(
                             project_id=project.id,
@@ -557,6 +562,7 @@ async def process_replays(
                     project.id, len(recordings), new_issues, db
                 )
             except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.error(f"Slack notification failed: {e}")
 
             logger.info(
@@ -567,6 +573,7 @@ async def process_replays(
             complete_run_progress(run_id, issues_found=total_issues_found)
 
         except Exception as e:
+            sentry_sdk.capture_exception(e)
             logger.exception("Analysis failed")
             fail_run_progress(run_id, error_message=repr(e))
             try:
@@ -576,8 +583,8 @@ async def process_replays(
                     run.status = "failed"
                     run.completed_at = datetime.now(timezone.utc)
                     await db.commit()
-            except Exception:
-                pass
+            except Exception as db_err:
+                sentry_sdk.capture_exception(db_err)
 
 
 async def _persist_session_result(
@@ -1038,7 +1045,8 @@ async def _process_single_recording(
                     )
                 else:
                     cluster_frames = {}
-            except Exception:
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
                 cluster_frames = {}
 
@@ -1088,7 +1096,8 @@ async def _process_single_recording(
                     )
                 else:
                     frames = []
-            except Exception:
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
                 logger.exception("Session %s: nav frame capture failed", session_id)
                 frames = []
 
@@ -1150,6 +1159,7 @@ async def _process_single_recording(
         )
 
     except Exception as e:
+        sentry_sdk.capture_exception(e)
         elapsed = int((time.monotonic() - t_start) * 1000)
         logger.error(f"Error processing session {session_id}: {e}")
         return SessionResult(
