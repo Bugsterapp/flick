@@ -52,6 +52,13 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Deploy to Cloud Run
+        # Public access is required: the frontend SPA calls the API directly
+        # from the browser, which cannot carry GCP IAM tokens.
+        # Security layers:
+        #   1. Supabase JWT auth on all user-facing endpoints
+        #   2. OIDC token verification on /internal/* endpoints
+        #   3. Per-IP rate limiting middleware
+        #   4. Strict CORS (only CORS_ALLOW_ORIGINS)
         run: |
           gcloud run deploy ${{ env.SERVICE_NAME }} \
             --project=${{ env.PROJECT_ID }} \
