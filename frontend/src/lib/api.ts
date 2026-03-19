@@ -106,6 +106,27 @@ export const projects = {
     }),
 };
 
+export const projectMembers = {
+  list: (projectId: string) =>
+    requestBackend<Array<{ email: string; user_id: string | null; is_pending: boolean; created_at: string }>>(
+      `/api/projects/${projectId}/members`,
+    ),
+
+  add: (projectId: string, email: string) =>
+    requestBackend<{ email: string; user_id: string | null; is_pending: boolean; created_at: string }>(
+      `/api/projects/${projectId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      },
+    ),
+
+  remove: (projectId: string, email: string) =>
+    requestBackend<void>(`/api/projects/${projectId}/members/${encodeURIComponent(email)}`, {
+      method: "DELETE",
+    }),
+};
+
 export const issues = {
   list: async (projectId: string, params?: Record<string, string>) => {
     const supabase = getSupabaseBrowserClient();
