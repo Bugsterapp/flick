@@ -123,7 +123,7 @@ function ProductPreview() {
           ref={bodyRef}
           className="flex gap-4 p-2 h-[280px] md:h-[380px] relative"
         >
-          {/* Flick monitoring overlay */}
+          {/* Bugster monitoring overlay */}
           <motion.div
             className="absolute top-3 right-3 z-20 flex items-center gap-1.5 px-2.5 py-1 rounded-full shadow-md border backdrop-blur-sm overflow-visible"
             animate={
@@ -172,7 +172,7 @@ function ProductPreview() {
               transition={{ duration: 0.3 }}
             />
             <span className="text-[9px] font-mono font-semibold text-dark-900/50 leading-none">
-              Flick:
+              Bugster:
             </span>
             <AnimatePresence mode="wait">
               {isDetected ? (

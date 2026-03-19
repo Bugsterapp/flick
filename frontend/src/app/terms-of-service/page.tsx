@@ -3,8 +3,8 @@ import { Footer } from "@/components/landing/footer";
 import { NoiseOverlay } from "@/components/landing/ui/noise-overlay";
 
 export const metadata = {
-  title: "Terms of Service | Flick",
-  description: "Terms of Service for Flick (Bugster)",
+  title: "Terms of Service | Bugster",
+  description: "Terms of Service for Bugster (Bugster)",
 };
 
 export default function TermsOfServicePage() {

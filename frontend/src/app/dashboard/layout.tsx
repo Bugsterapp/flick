@@ -205,7 +205,7 @@ export default function DashboardLayout({
         {/* Logo */}
         <div className="px-5 h-16 flex items-center">
           <Link href="/" className="flex items-center gap-2 group">
-            <img src="/flick-new-logo.svg" alt="Flick" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
+            <img src="/flick-new-logo.svg" alt="Bugster" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
           </Link>
         </div>
 
@@ -396,7 +396,7 @@ export default function DashboardLayout({
           </div>
         ) : projectList.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full gap-4">
-            <img src="/flick-new-icon.svg" alt="Flick" className="h-10 w-10 animate-pulse" />
+            <img src="/flick-new-icon.svg" alt="Bugster" className="h-10 w-10 animate-pulse" />
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Redirecting to setup...</span>
           </div>
         ) : (

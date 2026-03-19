@@ -245,7 +245,7 @@ function DashboardContent() {
         <div>
           <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Issues</h1>
           <p className="text-sm text-dark-600 mt-0.5">
-            Triage and manage UX issues detected by Flick
+            Triage and manage UX issues detected by Bugster
           </p>
         </div>
 
@@ -477,7 +477,7 @@ function DashboardContent() {
               <div className="w-16 h-16 bg-sky-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
                 <Play className="h-8 w-8 text-sky-500 fill-current translate-x-0.5" />
               </div>
-              <h3 className="text-xl font-semibold font-sans text-dark-900 mb-2 tracking-tight">Welcome to Flick!</h3>
+              <h3 className="text-xl font-semibold font-sans text-dark-900 mb-2 tracking-tight">Welcome to Bugster!</h3>
               <p className="text-sm text-dark-600 leading-relaxed">
                 Connect your PostHog account in Settings to start analyzing sessions. Your detected bugs will appear here.
               </p>

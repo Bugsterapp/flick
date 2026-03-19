@@ -10,7 +10,7 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Flick by Bugster — Every bug your users hit. Found automatically.",
+  title: "Bugster by Bugster — Every bug your users hit. Found automatically.",
   description: "AI-powered UX issue detection from PostHog session replays",
 };
 

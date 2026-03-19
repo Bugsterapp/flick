@@ -19,7 +19,7 @@ export function Header() {
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 lg:px-10">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 group w-24 md:w-auto">
-          <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-8 md:h-12 w-auto transition-transform group-hover:scale-105" />
+          <img src="/flick-new-logo.svg" alt="Bugster Logo" className="h-8 md:h-12 w-auto transition-transform group-hover:scale-105" />
         </a>
 
         {/* Center Nav */}
