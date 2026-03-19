@@ -50,18 +50,18 @@ resource "google_artifact_registry_repository" "backend" {
 
 resource "google_service_account" "cloud_run" {
   account_id   = "flick-backend-runner"
-  display_name = "Flick Backend Cloud Run"
+  display_name = "Bugster Backend Cloud Run"
 }
 
 resource "google_service_account" "task_invoker" {
   account_id   = "flick-task-invoker"
-  display_name = "Flick Task Invoker"
+  display_name = "Bugster Task Invoker"
 }
 
 # CI/CD service account (used by GitHub Actions via Workload Identity Federation)
 resource "google_service_account" "ci_cd" {
   account_id   = "flick-ci-cd"
-  display_name = "Flick CI/CD (GitHub Actions)"
+  display_name = "Bugster CI/CD (GitHub Actions)"
 }
 
 resource "google_project_iam_member" "ci_cd_run_developer" {

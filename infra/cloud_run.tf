@@ -10,7 +10,8 @@ resource "google_cloud_run_v2_service" "backend" {
       max_instance_count = 10
     }
 
-    timeout = "3600s"
+    max_instance_request_concurrency = 40
+    timeout                          = "3600s"
 
     containers {
       image = "${var.region}-docker.pkg.dev/${var.project_id}/flick-backend/api:latest"
