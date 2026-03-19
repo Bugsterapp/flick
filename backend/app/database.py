@@ -20,8 +20,9 @@ engine = create_async_engine(
     pool_pre_ping=True,
     connect_args={
         **_connect_args,
-        "prepared_statement_cache_size": 0,
+        "statement_cache_size": 0,
     },
+    prepared_statement_cache_size=0,
 )
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
