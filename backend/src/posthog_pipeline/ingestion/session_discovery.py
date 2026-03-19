@@ -28,6 +28,7 @@ class SessionDiscoveryContext:
     selected_session_ids: Optional[list[str]] = None
     min_completed_age_hours: int = 2
     filters: Optional[SessionDiscoveryFilters] = None
+    exclude_session_ids: Optional[set[str]] = None
 
 
 async def discover_sessions(
@@ -42,13 +43,14 @@ async def discover_sessions(
     REST API.
     """
     session_limit = max(1, context.session_limit)
+    exclude_ids = context.exclude_session_ids or set()
 
     if context.filters and not context.filters.is_empty():
         logger.info(
             "discover_sessions: running HogQL pre-filter (filters=%s)",
             context.filters.model_dump(exclude_none=True),
         )
-        hogql_limit = min(session_limit * 3, 1000)
+        hogql_limit = min(session_limit * 5, 2000)
         filtered_ids = await client.query_filtered_session_ids(
             filters=context.filters,
             date_from=context.date_from or "-7d",
@@ -58,11 +60,23 @@ async def discover_sessions(
         if not filtered_ids:
             logger.warning("discover_sessions: HogQL pre-filter returned 0 sessions")
             return []
-        logger.info(
-            "discover_sessions: HogQL pre-filter found %d candidate sessions; "
-            "constraining REST pagination to prefiltered IDs",
-            len(filtered_ids),
-        )
+        if exclude_ids:
+            before = len(filtered_ids)
+            filtered_ids = [sid for sid in filtered_ids if sid not in exclude_ids]
+            logger.info(
+                "discover_sessions: HogQL pre-filter found %d candidates, "
+                "%d remain after excluding already-processed",
+                before, len(filtered_ids),
+            )
+            if not filtered_ids:
+                logger.warning("discover_sessions: all HogQL candidates already processed")
+                return []
+        else:
+            logger.info(
+                "discover_sessions: HogQL pre-filter found %d candidate sessions; "
+                "constraining REST pagination to prefiltered IDs",
+                len(filtered_ids),
+            )
 
     selected_ids = set(context.selected_session_ids or [])
     if context.filters and not context.filters.is_empty() and filtered_ids:
@@ -74,16 +88,18 @@ async def discover_sessions(
 
     logger.info(
         "discover_sessions: mode=%s, target=%d, date_from=%s, date_to=%s, "
-        "selected_ids=%s, min_age_hours=%d",
+        "selected_ids=%s, min_age_hours=%d, exclude_ids_count=%d",
         context.trigger_mode, session_limit, context.date_from, context.date_to,
         list(selected_ids) if selected_ids else None,
         context.min_completed_age_hours,
+        len(exclude_ids),
     )
 
     total_seen = 0
     skipped_ongoing = 0
     skipped_too_new = 0
     skipped_not_selected = 0
+    skipped_already_processed = 0
     page_num = 0
 
     while page_num < max_pages and len(collected) < session_limit:
@@ -126,6 +142,9 @@ async def discover_sessions(
             if selected_ids and recording.id not in selected_ids:
                 skipped_not_selected += 1
                 continue
+            if recording.id in exclude_ids:
+                skipped_already_processed += 1
+                continue
             collected.append(recording)
             if len(collected) >= session_limit:
                 break
@@ -138,9 +157,10 @@ async def discover_sessions(
     logger.info(
         "discover_sessions: scanned %d recordings across %d pages — "
         "target=%d, collected=%d, skipped_ongoing=%d, skipped_too_new=%d, "
-        "skipped_not_selected=%d",
+        "skipped_not_selected=%d, skipped_already_processed=%d",
         total_seen, page_num, session_limit,
         len(collected), skipped_ongoing, skipped_too_new, skipped_not_selected,
+        skipped_already_processed,
     )
 
     if selected_ids and not collected:
@@ -160,12 +180,14 @@ def build_manual_ui_context(
     session_limit: int,
     date_from: str = "-7d",
     filters: Optional[SessionDiscoveryFilters] = None,
+    exclude_session_ids: Optional[set[str]] = None,
 ) -> SessionDiscoveryContext:
     return SessionDiscoveryContext(
         trigger_mode=DiscoveryTriggerMode.MANUAL_UI,
         session_limit=session_limit,
         date_from=date_from,
         filters=filters,
+        exclude_session_ids=exclude_session_ids,
     )
 
 

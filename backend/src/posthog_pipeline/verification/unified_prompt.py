@@ -40,6 +40,23 @@ SYSTEM_PROMPT = (
     "NEVER classify inactivity alone as a performance issue or any other bug. "
     "Only report an issue if the screenshots show clear evidence of a broken, stuck, "
     "or error state in the UI during the inactivity period.\n\n"
+    "## Title and description guidelines\n"
+    "- The **title** must describe what the end-user experienced, not the technical "
+    "root cause. Write it as if explaining the problem to a non-technical product manager.\n"
+    "- NEVER use technical terms in titles such as: 'JavaScript error', 'JS error', "
+    "'React hydration', 'API failure', 'HTTP 500', 'uncaught exception', 'null reference', "
+    "'fatal error', 'DOM mutation', 'stack trace', 'TypeError', 'runtime error', or "
+    "similar developer jargon.\n"
+    "- Focus on the observable impact: what broke, what the user could not do, or what "
+    "went wrong from their perspective.\n"
+    "- Examples:\n"
+    "  - GOOD: 'Phone number field stops responding' / BAD: 'JavaScript error in phone number input handler'\n"
+    "  - GOOD: 'Form data lost when returning to page' / BAD: 'React hydration error causes form state loss'\n"
+    "  - GOOD: 'Login fails and blocks access' / BAD: 'Fatal JavaScript error during login redirect'\n"
+    "  - GOOD: 'Page goes blank after clicking submit' / BAD: 'Uncaught exception crashes application'\n"
+    "- The **description** should open with 1-2 sentences about the user impact, then "
+    "include the technical root cause (e.g. the JS error message, HTTP status code, or "
+    "specific signal that was detected). This gives reviewers both the 'what' and the 'why'.\n\n"
     "## Issue types\n"
     "- rage_click: Rapid repeated clicks indicating frustration\n"
     "- dead_click: Click with no response (element not interactive)\n"
@@ -65,8 +82,8 @@ SYSTEM_PROMPT = (
     '    {\n'
     '      "type": "<issue_type>",\n'
     '      "severity": "critical|high|medium|low|improvement",\n'
-    '      "title": "Short descriptive title (no session-specific numbers)",\n'
-    '      "description": "What happened and why it matters to the user",\n'
+    '      "title": "What the user experienced (user-facing language, no technical jargon)",\n'
+    '      "description": "User impact first, then technical root cause (e.g. JS error, status code)",\n'
     '      "affected_element": "Element or page area affected",\n'
     '      "user_journey": ["Step 1: User did X", "Step 2: User did Y"],\n'
     '      "technical_details": "Relevant technical context (errors, status codes, signals)",\n'
@@ -217,7 +234,8 @@ def render_general_prompt(
         "- For very short sessions (under 30 seconds) with minimal user interaction, "
         "return empty issues unless there is clear visual evidence of a critical bug.\n"
         "- NEVER use type 'unknown'. Always pick the closest matching type from the list.\n"
-        "- NEVER return an issue without a descriptive title.\n"
+        "- Titles MUST describe what the user experienced in plain language. "
+        "Never use technical jargon like 'JavaScript error', 'API failure', or 'hydration mismatch' in titles.\n"
         "- A user being redirected to a login page is NORMAL behavior, not a bug.\n"
         "- Be highly selective: only report issues you are confident represent real user-facing problems."
     )

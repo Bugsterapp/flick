@@ -62,9 +62,14 @@ class SlackClient:
         data = resp.json()
         if not data.get("ok"):
             error = data.get("error", "unknown_error")
+            hint = (
+                "Please invite the bot to the channel with /invite @BotName in Slack. "
+                "Private channels require a manual invite; auto-join only works for public channels "
+                "with the channels:join scope."
+            )
             raise SlackApiError(
                 "conversations.join",
-                f"not_in_channel — the bot must be invited to this channel. (join failed: {error})",
+                f"not_in_channel — {hint} (Slack error: {error})",
             )
 
     async def send_issue(self, issue) -> None:

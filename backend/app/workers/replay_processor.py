@@ -283,6 +283,23 @@ async def discover_and_enqueue(
                 else None
             )
 
+            already_processed: set[str] = set()
+            if not force_reprocess:
+                existing_result = await db.execute(
+                    select(SessionProcessingLog.session_id)
+                    .where(
+                        SessionProcessingLog.project_id == project.id,
+                        SessionProcessingLog.status == "success",
+                    )
+                )
+                already_processed = set(existing_result.scalars().all())
+                if already_processed:
+                    logger.info(
+                        "Found %d already-processed sessions for project %s, "
+                        "will exclude from discovery",
+                        len(already_processed), project_id,
+                    )
+
             if session_ids:
                 logger.info("Discovering %d explicitly selected sessions...", len(session_ids))
                 discovery_context = SessionDiscoveryContext(
@@ -291,61 +308,20 @@ async def discover_and_enqueue(
                     selected_session_ids=session_ids,
                     date_from="-30d",
                     min_completed_age_hours=0,
+                    exclude_session_ids=already_processed or None,
                 )
             else:
-                logger.info("Discovering up to %d completed recordings...", session_count)
+                logger.info("Discovering up to %d unprocessed recordings...", session_count)
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
                     date_from="-7d",
                     filters=parsed_filters,
+                    exclude_session_ids=already_processed or None,
                 )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
-            # Dedup: skip sessions already processed successfully
-            skipped_duplicates: list[SessionRecordingMetadata] = []
-            if not force_reprocess and recordings:
-                recording_ids = [r.id for r in recordings]
-                existing_result = await db.execute(
-                    select(SessionProcessingLog.session_id)
-                    .where(
-                        SessionProcessingLog.project_id == project.id,
-                        SessionProcessingLog.session_id.in_(recording_ids),
-                        SessionProcessingLog.status == "success",
-                    )
-                )
-                already_processed = set(existing_result.scalars().all())
-                if already_processed:
-                    logger.info(
-                        "Skipping %d already-processed sessions (force_reprocess=False)",
-                        len(already_processed),
-                    )
-                    new_recordings = []
-                    for rec in recordings:
-                        if rec.id in already_processed:
-                            skipped_duplicates.append(rec)
-                        else:
-                            new_recordings.append(rec)
-                    recordings = new_recordings
-
-            run.sessions_total = len(recordings) + len(skipped_duplicates)
+            run.sessions_total = len(recordings)
             await db.commit()
-
-            for rec in skipped_duplicates:
-                log = SessionProcessingLog(
-                    project_id=project.id,
-                    run_id=run.id,
-                    session_id=rec.id,
-                    status="skipped_duplicate",
-                    issues_found=0,
-                    session_start_time=_parse_ts(rec.start_time),
-                    session_end_time=_parse_ts(rec.end_time),
-                    session_duration=rec.recording_duration,
-                    session_url=rec.start_url,
-                    detection_source="skipped",
-                )
-                db.add(log)
-            if skipped_duplicates:
-                await db.commit()
 
             if not recordings:
                 logger.info("No eligible sessions found for run %s", run_id)
@@ -365,8 +341,8 @@ async def discover_and_enqueue(
                 enqueued += 1
 
             logger.info(
-                "Run %s: discovered %d sessions, skipped %d duplicates, enqueued %d tasks",
-                run_id, len(recordings), len(skipped_duplicates), enqueued,
+                "Run %s: discovered %d unprocessed sessions, enqueued %d tasks",
+                run_id, len(recordings), enqueued,
             )
 
         except Exception as e:
@@ -419,6 +395,23 @@ async def process_replays(
                 else None
             )
 
+            already_processed: set[str] = set()
+            if not force_reprocess:
+                existing_result = await db.execute(
+                    select(SessionProcessingLog.session_id)
+                    .where(
+                        SessionProcessingLog.project_id == project.id,
+                        SessionProcessingLog.status == "success",
+                    )
+                )
+                already_processed = set(existing_result.scalars().all())
+                if already_processed:
+                    logger.info(
+                        "Found %d already-processed sessions for project %s, "
+                        "will exclude from discovery",
+                        len(already_processed), project_id,
+                    )
+
             if session_ids:
                 logger.info(f"Discovering {len(session_ids)} explicitly selected sessions...")
                 discovery_context = SessionDiscoveryContext(
@@ -427,13 +420,15 @@ async def process_replays(
                     selected_session_ids=session_ids,
                     date_from="-30d",
                     min_completed_age_hours=0,
+                    exclude_session_ids=already_processed or None,
                 )
             else:
-                logger.info(f"Discovering up to {session_count} completed recordings...")
+                logger.info(f"Discovering up to {session_count} unprocessed recordings...")
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
                     date_from="-7d",
                     filters=parsed_filters,
+                    exclude_session_ids=already_processed or None,
                 )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
@@ -451,53 +446,8 @@ async def process_replays(
                     rec.start_time, rec.end_time, rec.start_url,
                 )
 
-            # Dedup: skip sessions already processed successfully
-            skipped_duplicates: list[SessionRecordingMetadata] = []
-            if not force_reprocess and recordings:
-                recording_ids = [r.id for r in recordings]
-                existing_result = await db.execute(
-                    select(SessionProcessingLog.session_id)
-                    .where(
-                        SessionProcessingLog.project_id == project.id,
-                        SessionProcessingLog.session_id.in_(recording_ids),
-                        SessionProcessingLog.status == "success",
-                    )
-                )
-                already_processed = set(existing_result.scalars().all())
-                if already_processed:
-                    logger.info(
-                        "Dedup: %d of %d sessions already processed: %s",
-                        len(already_processed), len(recordings),
-                        list(already_processed)[:5],
-                    )
-                    new_recordings = []
-                    for rec in recordings:
-                        if rec.id in already_processed:
-                            skipped_duplicates.append(rec)
-                        else:
-                            new_recordings.append(rec)
-                    recordings = new_recordings
-
-            run.sessions_total = len(recordings) + len(skipped_duplicates)
+            run.sessions_total = len(recordings)
             await db.commit()
-
-            # Log skipped duplicates
-            for rec in skipped_duplicates:
-                log = SessionProcessingLog(
-                    project_id=project.id,
-                    run_id=run.id,
-                    session_id=rec.id,
-                    status="skipped_duplicate",
-                    issues_found=0,
-                    session_start_time=_parse_ts(rec.start_time),
-                    session_end_time=_parse_ts(rec.end_time),
-                    session_duration=rec.recording_duration,
-                    session_url=rec.start_url,
-                    detection_source="skipped",
-                )
-                db.add(log)
-            if skipped_duplicates:
-                await db.commit()
 
             total_issues_found = 0
             if not recordings:
@@ -560,7 +510,7 @@ async def process_replays(
                         await _persist_session_result(db, result, rec, project.id, run)
                         total_issues_found += len(result.issues)
 
-                run.sessions_processed = min(i + batch_size, len(recordings)) + len(skipped_duplicates)
+                run.sessions_processed = min(i + batch_size, len(recordings))
                 run.issues_found = total_issues_found
                 await db.commit()
 
@@ -571,7 +521,7 @@ async def process_replays(
             run.status = "completed"
             run.completed_at = datetime.now(timezone.utc)
             run.issues_found = total_issues_found
-            run.sessions_processed = len(recordings) + len(skipped_duplicates)
+            run.sessions_processed = len(recordings)
             await db.commit()
 
             # Send Slack notifications if configured
@@ -598,7 +548,7 @@ async def process_replays(
 
             logger.info(
                 f"Analysis complete: {len(recordings)} sessions processed, "
-                f"{len(skipped_duplicates)} skipped (duplicate), "
+                f"{len(already_processed)} excluded (already processed), "
                 f"{total_issues_found} issues found"
             )
             complete_run_progress(run_id, issues_found=total_issues_found)
@@ -794,6 +744,11 @@ async def _upsert_issue_group(
     issue.group_id = group.id
 
 
+_CONTEXT_WINDOW_BEFORE_MS = 30_000  # 30s before bug moment
+_CONTEXT_WINDOW_AFTER_MS = 5_000    # 5s after bug moment
+_MAX_CONTEXT_ENTRIES = 100
+
+
 def _llm_issues_to_issue_dicts(
     llm_issues: list[dict],
     *,
@@ -806,6 +761,9 @@ def _llm_issues_to_issue_dicts(
     detection_source: str = "unified",
     braintrust_trace_id: Optional[str] = None,
     braintrust_trace_url: Optional[str] = None,
+    all_console_entries: Optional[list[dict]] = None,
+    all_network_requests: Optional[list[dict]] = None,
+    session_start_ms: Optional[int] = None,
 ) -> list[dict]:
     """Convert LLM-produced issue dicts into Issue-compatible dicts."""
     results: list[dict] = []
@@ -837,6 +795,23 @@ def _llm_issues_to_issue_dicts(
             total_secs = int(replay_ts_ms) // 1000
             mins, secs = divmod(total_secs, 60)
             tech["replay_timestamp"] = f"{mins}m {secs}s"
+
+            # replay_ts_ms is relative to session start; rrweb timestamps are absolute epoch ms
+            bug_epoch_ms = (session_start_ms or 0) + int(replay_ts_ms)
+            window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
+            window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
+
+            if all_console_entries:
+                tech["console_logs"] = [
+                    e for e in all_console_entries
+                    if window_start <= e["timestamp"] <= window_end
+                ][:_MAX_CONTEXT_ENTRIES]
+
+            if all_network_requests:
+                tech["network_requests"] = [
+                    e for e in all_network_requests
+                    if window_start <= e["timestamp"] <= window_end
+                ][:_MAX_CONTEXT_ENTRIES]
 
         results.append({
             "project_id": project_id,
@@ -997,6 +972,9 @@ async def _process_single_recording(
             ingestion_result.blob_events,
             query_events=events,
         )
+
+        all_console_entries = [e.model_dump() for e in streams.console]
+        all_network_requests = [e.model_dump() for e in streams.network]
 
         # Phase 3: Run all heuristic detectors (signal generators)
         update_run_progress(
@@ -1185,6 +1163,9 @@ async def _process_single_recording(
             detection_source=detection_source,
             braintrust_trace_id=braintrust_trace_id,
             braintrust_trace_url=braintrust_trace_url,
+            all_console_entries=all_console_entries,
+            all_network_requests=all_network_requests,
+            session_start_ms=session_start_ms,
         )
 
         if issue_dicts:
