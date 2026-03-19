@@ -108,6 +108,7 @@ def enqueue_discover_and_process(
     force_reprocess: bool = False,
     session_ids: list[str] | None = None,
     detection_mode: str = "unified",
+    filters: dict | None = None,
 ) -> str | None:
     return enqueue_task(
         "/internal/discover-and-enqueue",
@@ -118,6 +119,7 @@ def enqueue_discover_and_process(
             "force_reprocess": force_reprocess,
             "session_ids": session_ids,
             "detection_mode": detection_mode,
+            "filters": filters,
         },
     )
 
