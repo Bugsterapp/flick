@@ -51,6 +51,21 @@ class SnapshotSourcesResponse(BaseModel):
     sources: list[BlobSource] = Field(default_factory=list)
 
 
+class SessionDiscoveryFilters(BaseModel):
+    person_distinct_id: Optional[str] = None
+    visited_url: Optional[str] = None
+    min_duration_seconds: Optional[int] = None
+    has_console_errors: Optional[bool] = None
+
+    def is_empty(self) -> bool:
+        return not any([
+            self.person_distinct_id,
+            self.visited_url,
+            self.min_duration_seconds,
+            self.has_console_errors,
+        ])
+
+
 class SessionQueryEvent(BaseModel):
     timestamp: str
     event: str
