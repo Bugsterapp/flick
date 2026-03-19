@@ -205,7 +205,7 @@ export default function DashboardLayout({
         {/* Logo */}
         <div className="px-5 h-16 flex items-center">
           <Link href="/" className="flex items-center gap-2 group">
-            <img src="/flick-new-logo.svg" alt="Flick" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
+            <img src="/Bugster-Logo.svg" alt="Bugster" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
           </Link>
         </div>
 

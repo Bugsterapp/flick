@@ -12,7 +12,7 @@ export function Footer() {
           {/* Logo Area */}
           <div className="flex flex-col items-start w-[365px] relative">
             <div className="flex items-center gap-2 group mb-6">
-              <img src="/flick-new-logo.svg" alt="Flick Logo" className="h-10 md:h-12 w-auto transition-transform group-hover:scale-105" />
+              <img src="/Bugster-Logo.svg" alt="Bugster" className="h-7 md:h-10 w-auto transition-transform group-hover:scale-105" />
             </div>
           </div>
 
