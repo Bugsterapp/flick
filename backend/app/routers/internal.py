@@ -97,6 +97,7 @@ class DiscoverAndEnqueueRequest(BaseModel):
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
+    filters: Optional[dict] = None
 
 
 class ArchiveDeleteRequest(BaseModel):
@@ -143,6 +144,7 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         force_reprocess=req.force_reprocess,
         session_ids=req.session_ids,
         detection_mode=req.detection_mode,
+        filters=req.filters,
     )
     return {"status": "ok"}
 
