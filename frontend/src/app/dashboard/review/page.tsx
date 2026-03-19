@@ -243,7 +243,7 @@ export default function ReviewPage() {
             <div className="text-xs font-medium text-dark-600">Issue</div>
             <div className="text-xs font-medium text-dark-600">Tags</div>
             <div className="text-xs font-medium text-dark-600 text-right">Detected</div>
-            <div className="text-xs font-medium text-dark-600 text-right w-[160px]">Actions</div>
+            <div className="text-xs font-medium text-dark-600 text-right min-w-[220px]">Actions</div>
           </div>
 
           <div className="divide-y divide-dark-900/10 min-w-[900px]">
@@ -281,7 +281,7 @@ export default function ReviewPage() {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center gap-1.5 justify-end w-[160px]">
+                <div className="flex items-center gap-1.5 justify-end min-w-[220px] shrink-0">
                   {tab === "pending" ? (
                     <>
                       <button
