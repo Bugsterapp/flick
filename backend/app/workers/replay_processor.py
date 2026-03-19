@@ -13,7 +13,7 @@ from urllib.parse import urlparse, urlunparse
 import sentry_sdk
 from sqlalchemy import select
 
-from app.database import async_session
+from app.database import async_session, db_retry
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
@@ -220,13 +220,14 @@ async def process_single_session(
             memory=memory,
         )
 
-        async with async_session() as db:
+        async def _do_persist(db):
             run = await db.get(AnalysisRun, run_uuid)
             if not run:
                 logger.error("Analysis run %s disappeared before persistence", run_id)
                 return
             await _persist_session_result(db, session_result, recording_meta, project.id, run)
-            await db.commit()
+
+        await db_retry(_do_persist)
 
     except Exception as e:
         sentry_sdk.capture_exception(e)
