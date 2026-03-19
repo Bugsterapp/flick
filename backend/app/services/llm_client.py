@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import logging
 from typing import Protocol
@@ -80,7 +81,8 @@ class GeminiClient:
         self.default_model = GEMINI_FLASH
 
     async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str:
-        response = self.client.models.generate_content(
+        response = await asyncio.to_thread(
+            self.client.models.generate_content,
             model=model or self.default_model,
             contents=prompt,
             config=types.GenerateContentConfig(
@@ -105,7 +107,8 @@ class GeminiClient:
         for img in images:
             parts.append(types.Part.from_bytes(data=img, mime_type="image/png"))
         parts.append(types.Part.from_text(text=prompt))
-        response = self.client.models.generate_content(
+        response = await asyncio.to_thread(
+            self.client.models.generate_content,
             model=model or self.default_model,
             contents=parts,
             config=types.GenerateContentConfig(temperature=0),

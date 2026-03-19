@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -48,15 +49,14 @@ async def analyze_clusters(
     """Analyze signal clusters with the LLM and return structured issues.
 
     Each cluster gets its own scoped timeline, console errors, network
-    failures, and screenshots.  Returns a flat, deduplicated list of
-    issue dicts across all clusters.
+    failures, and screenshots.  All actionable clusters are analyzed
+    concurrently via ``asyncio.gather`` so the total wall-clock time
+    is bounded by the slowest cluster, not the sum.
     """
     system = _build_system_prompt(product_context)
-
     debug_dir = _prepare_debug_dir(session_id)
 
-    all_issues: list[dict] = []
-
+    tasks: list[asyncio.Task] = []
     for cluster_idx, cluster in enumerate(clusters):
         signal_types = {f.signal for f in cluster.findings}
         if signal_types.issubset(_CONTEXT_ONLY_SIGNALS):
@@ -66,66 +66,105 @@ async def analyze_clusters(
             )
             continue
 
-        scoped_events = _scope_events_to_cluster(
-            raw_events or [], cluster, session_start_ms,
-        )
-        events_timeline = _format_events_timeline(scoped_events, session_start_ms)
-        console_errors = _extract_console_errors(scoped_events)
-        network_failures = _extract_network_failures(scoped_events)
-
-        frames = cluster_frames.get(cluster_idx, [])
-        frame_timeline = _build_frame_timeline(frames)
-        images = _dedup_images(frames)
-
-        current_span().log(
-            metadata={
-                "cluster_index": cluster_idx,
-                "cluster_signal_count": len(cluster.findings),
-                "cluster_signals": cluster.signal_names,
-                "has_images": bool(images),
-            },
-            tags=["signal-guided"]
-        )
-
-        prompt = render_cluster_prompt(
-            cluster=cluster,
-            events_timeline=events_timeline,
-            console_errors=console_errors,
-            network_failures=network_failures,
-            frame_timeline=frame_timeline,
-            session_duration=session_duration,
-            session_start_ms=session_start_ms,
-        )
-
-        if feedback_rules:
-            fb_context = _build_feedback_context(cluster, feedback_rules)
-            if fb_context:
-                prompt = fb_context + "\n\n" + prompt
-
-        if debug_dir:
-            _save_debug_artifacts(debug_dir, cluster_idx, images, prompt, system)
-
-        try:
-            if images:
-                response = await llm_client.generate_with_images(
-                    prompt=prompt, images=images, system=system,
-                )
-            else:
-                response = await llm_client.generate(prompt)
-
-            issues = _parse_issues(response)
-            issues = _filter_issues_by_window(issues, cluster, session_start_ms)
-            all_issues.extend(issues)
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            logger.exception(
-                "Unified analysis failed for cluster %d [%s]",
-                cluster_idx, ", ".join(cluster.signal_names),
+        tasks.append(
+            _analyze_single_cluster(
+                cluster_idx=cluster_idx,
+                cluster=cluster,
+                cluster_frames=cluster_frames,
+                raw_events=raw_events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+                llm_client=llm_client,
+                system=system,
+                feedback_rules=feedback_rules,
+                debug_dir=debug_dir,
             )
+        )
+
+    if not tasks:
+        return []
+
+    results = await asyncio.gather(*tasks)
+
+    all_issues: list[dict] = []
+    for issues in results:
+        all_issues.extend(issues)
 
     all_issues = _dedup_issues(all_issues)
     all_issues = _consolidate_issues(all_issues)
     return all_issues
+
+
+async def _analyze_single_cluster(
+    *,
+    cluster_idx: int,
+    cluster: SignalCluster,
+    cluster_frames: dict[int, list[CapturedFrame]],
+    raw_events: list[dict] | None,
+    session_duration: float,
+    session_start_ms: int | None,
+    llm_client: Any,
+    system: str,
+    feedback_rules: list[FeedbackRuleDTO] | None,
+    debug_dir: Path | None,
+) -> list[dict]:
+    """Analyze a single cluster against the LLM. Safe to run concurrently."""
+    scoped_events = _scope_events_to_cluster(
+        raw_events or [], cluster, session_start_ms,
+    )
+    events_timeline = _format_events_timeline(scoped_events, session_start_ms)
+    console_errors = _extract_console_errors(scoped_events)
+    network_failures = _extract_network_failures(scoped_events)
+
+    frames = cluster_frames.get(cluster_idx, [])
+    frame_timeline = _build_frame_timeline(frames)
+    images = _dedup_images(frames)
+
+    current_span().log(
+        metadata={
+            "cluster_index": cluster_idx,
+            "cluster_signal_count": len(cluster.findings),
+            "cluster_signals": cluster.signal_names,
+            "has_images": bool(images),
+        },
+        tags=["signal-guided"]
+    )
+
+    prompt = render_cluster_prompt(
+        cluster=cluster,
+        events_timeline=events_timeline,
+        console_errors=console_errors,
+        network_failures=network_failures,
+        frame_timeline=frame_timeline,
+        session_duration=session_duration,
+        session_start_ms=session_start_ms,
+    )
+
+    if feedback_rules:
+        fb_context = _build_feedback_context(cluster, feedback_rules)
+        if fb_context:
+            prompt = fb_context + "\n\n" + prompt
+
+    if debug_dir:
+        _save_debug_artifacts(debug_dir, cluster_idx, images, prompt, system)
+
+    try:
+        if images:
+            response = await llm_client.generate_with_images(
+                prompt=prompt, images=images, system=system,
+            )
+        else:
+            response = await llm_client.generate(prompt)
+
+        issues = _parse_issues(response)
+        return _filter_issues_by_window(issues, cluster, session_start_ms)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception(
+            "Unified analysis failed for cluster %d [%s]",
+            cluster_idx, ", ".join(cluster.signal_names),
+        )
+        return []
 
 
 @traced
