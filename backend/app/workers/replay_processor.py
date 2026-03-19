@@ -80,6 +80,27 @@ class ProjectMemory:
     feedback_rules: list[FeedbackRuleDTO] = field(default_factory=list)
 
 
+async def _log_session_failure(
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session_id: str,
+    error_message: str,
+) -> None:
+    async with async_session() as db:
+        db.add(
+            SessionProcessingLog(
+                project_id=project_id,
+                run_id=run_id,
+                session_id=session_id,
+                status="failed",
+                issues_found=0,
+                error_message=error_message,
+                detection_source=None,
+            )
+        )
+        await db.commit()
+
+
 async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
     """Load product context and active feedback rules from the DB."""
     memory = ProjectMemory()
@@ -158,75 +179,74 @@ async def process_single_session(
     """Process one session end-to-end. Called by the /internal/process-session endpoint."""
     from app.services.analysis_progress import try_complete_run
 
-    async with async_session() as db:
-        try:
+    project_uuid = uuid.UUID(project_id)
+    run_uuid = uuid.UUID(run_id)
+
+    try:
+        async with async_session() as db:
             project, posthog, retrieval_client = await _load_project_clients(project_id, db)
             analyzer = SessionAnalyzer()
             memory = await _load_project_memory(project.id, db)
 
-            result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
+            result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == run_uuid))
             run = result_obj.scalar_one_or_none()
             if not run:
                 logger.error("Analysis run %s not found", run_id)
                 return
+            sessions_total = run.sessions_total
 
-            recording_meta = await retrieval_client.get_recording(session_id)
-            if not recording_meta:
-                logger.error("Recording %s not found in PostHog", session_id)
-                log = SessionProcessingLog(
-                    project_id=project.id,
-                    run_id=run.id,
-                    session_id=session_id,
-                    status="failed",
-                    issues_found=0,
-                    error_message="Recording not found in PostHog",
-                    detection_source=None,
-                )
-                db.add(log)
-                await db.commit()
-                await try_complete_run(run_id)
-                return
-
-            session_result = await _process_single_recording(
-                run_id=run_id,
-                posthog_sharing_client=posthog,
-                retrieval_client=retrieval_client,
-                analyzer=analyzer,
-                recording=recording_meta,
-                session_index=0,
-                session_total=run.sessions_total,
+        recording_meta = await retrieval_client.get_recording(session_id)
+        if not recording_meta:
+            logger.error("Recording %s not found in PostHog", session_id)
+            await _log_session_failure(
                 project_id=project.id,
-                detection_mode=detection_mode,
-                memory=memory,
+                run_id=run_uuid,
+                session_id=session_id,
+                error_message="Recording not found in PostHog",
             )
+            await try_complete_run(run_id)
+            return
 
+        session_result = await _process_single_recording(
+            run_id=run_id,
+            posthog_sharing_client=posthog,
+            retrieval_client=retrieval_client,
+            analyzer=analyzer,
+            recording=recording_meta,
+            session_index=0,
+            session_total=sessions_total,
+            project_id=project.id,
+            detection_mode=detection_mode,
+            memory=memory,
+        )
+
+        async with async_session() as db:
+            run = await db.get(AnalysisRun, run_uuid)
+            if not run:
+                logger.error("Analysis run %s disappeared before persistence", run_id)
+                return
             await _persist_session_result(db, session_result, recording_meta, project.id, run)
             await db.commit()
 
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            logger.exception("Failed to process session %s", session_id)
-            try:
-                log = SessionProcessingLog(
-                    project_id=uuid.UUID(project_id),
-                    run_id=uuid.UUID(run_id),
-                    session_id=session_id,
-                    status="failed",
-                    issues_found=0,
-                    error_message=str(e),
-                    detection_source=None,
-                )
-                db.add(log)
-                await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
-
-        # Always try to mark the run as complete if we were the last session
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Failed to process session %s", session_id)
         try:
-            await try_complete_run(run_id)
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            logger.exception("Error checking run completion for %s", run_id)
+            await _log_session_failure(
+                project_id=project_uuid,
+                run_id=run_uuid,
+                session_id=session_id,
+                error_message=str(e),
+            )
+        except Exception as db_err:
+            sentry_sdk.capture_exception(db_err)
+
+    # Always try to mark the run as complete if we were the last session
+    try:
+        await try_complete_run(run_id)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Error checking run completion for %s", run_id)
 
 
 # ---------------------------------------------------------------------------
