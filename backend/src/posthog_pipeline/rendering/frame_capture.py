@@ -22,7 +22,7 @@ _LONG_SPAN_THRESHOLD_MS = 5000
 _DEDUP_THRESHOLD_MS = 500
 
 _DEFAULT_VIEWPORT = (1280, 720)
-_PAUSE_SETTLE_MS = 500
+_REUSE_SETTLE_MS = 300
 _MAX_EVENTS_INLINE_BYTES = 5 * 1024 * 1024
 
 _MINIMAL_HTML = """\
@@ -71,9 +71,8 @@ def _event_ts(event: dict, default: int = 0) -> int:
     return ts if isinstance(ts, int) else default
 
 
-_CLUSTER_PADDING_MS = 3000
-_CLUSTER_STEP_MS = 2000
-_MAX_CLUSTER_FRAMES = 8
+_CLUSTER_FRAME_OFFSETS_MS = (-4000, -2000, 0, 2000, 4000)
+_MAX_CLUSTER_FRAMES = 5
 
 
 async def capture_cluster_frames(
@@ -81,11 +80,11 @@ async def capture_cluster_frames(
     clusters: list[SignalCluster],
     viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
 ) -> dict[int, list[CapturedFrame]]:
-    """Capture screenshots for each cluster's time window.
+    """Capture screenshots for each cluster's center of gravity.
 
     Returns a dict mapping cluster index to its list of captured frames.
-    Each cluster gets screenshots spanning [min_ts - 3s, max_ts + 3s]
-    at 2-second intervals.
+    Each cluster gets exactly 5 frames at fixed offsets from the cluster's
+    center of gravity: -4s, -2s, 0, +2s, +4s (clamped to recording bounds).
     """
     if not clusters:
         return {}
@@ -93,14 +92,6 @@ async def capture_cluster_frames(
     prepared = _prepare_events_by_window(blob_events)
     if prepared is None:
         return {}
-
-    try:
-        from playwright.async_api import async_playwright
-    except ImportError:
-        logger.error("playwright is not installed")
-        return {}
-
-    result: dict[int, list[CapturedFrame]] = {}
 
     first_ts = prepared.first_ts
     last_ts = prepared.last_ts
@@ -118,45 +109,27 @@ async def capture_cluster_frames(
     all_tasks: list[tuple[int, int, str, float]] = []
 
     for cluster_idx, cluster in enumerate(clusters):
-        window_start = max(first_ts, cluster.min_ts - _CLUSTER_PADDING_MS)
-        window_end = min(last_ts, cluster.max_ts + _CLUSTER_PADDING_MS)
+        cog = cluster.center_of_gravity
 
-        if window_start > window_end:
+        if cog < first_ts or cog > last_ts:
             logger.warning(
-                "Cluster %d: signal_ts=%d is outside rrweb range "
-                "[%d, %d] (offset=%dms), skipping",
-                cluster_idx, cluster.min_ts, first_ts, last_ts,
-                cluster.min_ts - first_ts,
+                "Cluster %d: center_of_gravity=%d is outside rrweb range "
+                "[%d, %d], skipping",
+                cluster_idx, cog, first_ts, last_ts,
             )
             continue
 
         logger.info(
-            "Cluster %d: signal_ts=%d, offset_from_first=%dms (%.1fs), "
-            "window=[%d, %d]",
-            cluster_idx, cluster.min_ts,
-            cluster.min_ts - first_ts,
-            (cluster.min_ts - first_ts) / 1000,
-            window_start, window_end,
+            "Cluster %d: cog=%d, offset_from_first=%dms (%.1fs), findings=%d",
+            cluster_idx, cog,
+            cog - first_ts,
+            (cog - first_ts) / 1000,
+            len(cluster.findings),
         )
 
-        capture_timestamps: list[int] = []
-        ts = window_start
-        while ts <= window_end:
-            capture_timestamps.append(ts)
-            ts += _CLUSTER_STEP_MS
-
-        if not capture_timestamps or capture_timestamps[-1] < window_end:
-            capture_timestamps.append(window_end)
-
-        if len(capture_timestamps) > _MAX_CLUSTER_FRAMES:
-            step = len(capture_timestamps) / _MAX_CLUSTER_FRAMES
-            capture_timestamps = [
-                capture_timestamps[int(i * step)]
-                for i in range(_MAX_CLUSTER_FRAMES)
-            ]
-
-        for cap_ts in capture_timestamps:
-            relative_sec = (cap_ts - cluster.min_ts) / 1000
+        for offset_ms in _CLUSTER_FRAME_OFFSETS_MS:
+            cap_ts = max(first_ts, min(last_ts, cog + offset_ms))
+            relative_sec = offset_ms / 1000
             label = f"C{cluster_idx}_{relative_sec:+.0f}s"
             all_tasks.append((cap_ts, cluster_idx, label, relative_sec))
 
@@ -182,57 +155,10 @@ async def capture_cluster_frames(
         len(clusters), len(deduped_tasks),
     )
 
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch(
-            headless=True,
-            args=[
-                "--disable-web-security",
-                "--disable-features=IsolateOrigins,site-per-process",
-                "--disable-dev-shm-usage",
-                "--no-sandbox",
-                "--disable-gpu",
-            ],
-        )
-        try:
-            page = await browser.new_page(
-                viewport={"width": viewport[0], "height": viewport[1]},
-            )
-
-            page.on("pageerror", lambda err: logger.warning(
-                "Browser JS error: %s", err,
-            ))
-
-            for task in deduped_tasks:
-                offset = max(0, task.target_ts - first_ts)
-
-                logger.info(
-                    "Rendering task: target_ts=%d, offset=%dms (%.1fs), labels=%s",
-                    task.target_ts, offset, offset / 1000,
-                    [a[1] for a in task.assignments],
-                )
-
-                screenshot = await _render_at_timestamp(
-                    page, prepared.by_window, task.target_ts, first_ts,
-                )
-                if screenshot is None:
-                    continue
-
-                for cluster_idx, label, relative_sec in task.assignments:
-                    frame = CapturedFrame(
-                        signal_index=cluster_idx,
-                        offset_label=label,
-                        timestamp=task.target_ts,
-                        relative_sec=relative_sec,
-                        screenshot_bytes=screenshot,
-                    )
-                    result.setdefault(cluster_idx, []).append(frame)
-        finally:
-            await browser.close()
-
-    for frames in result.values():
-        frames.sort(key=lambda f: f.timestamp)
-
-    return result
+    screenshots = await _dispatch_render(
+        prepared.by_window, deduped_tasks, first_ts, viewport,
+    )
+    return _tasks_to_frames(deduped_tasks, screenshots)
 
 
 def _build_capture_plan(
@@ -362,106 +288,6 @@ def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> s
     return None
 
 
-async def _render_at_timestamp(
-    page: Any,
-    events_by_window: dict[str, list[dict]],
-    target_ts: int,
-    first_ts: int,
-) -> bytes | None:
-    """Create a fresh Replayer with events trimmed to *target_ts*, play to
-    the end at max speed, and return a PNG screenshot of the result."""
-
-    await page.set_content(_MINIMAL_HTML)
-    await page.add_script_tag(path=str(_RRWEB_JS))
-
-    window_id = _choose_active_window(events_by_window, target_ts)
-    if not window_id:
-        logger.warning("No active window found for ts=%d", target_ts)
-        return None
-
-    source_events = events_by_window.get(window_id) or []
-    trimmed_events = [ev for ev in source_events if _event_ts(ev) <= target_ts]
-    if len(trimmed_events) < 2:
-        logger.warning(
-            "Invalid rrweb chain for ts=%d in window=%s (events=%d)",
-            target_ts, window_id, len(trimmed_events),
-        )
-        return None
-
-    trimmed_json = json.dumps(trimmed_events, separators=(",", ":"))
-    if len(trimmed_json) > 50 * 1024 * 1024:
-        logger.warning(
-            "Trimmed event payload too large for ts=%d in window=%s (%d bytes)",
-            target_ts, window_id, len(trimmed_json),
-        )
-        return None
-
-    offset = max(0, target_ts - first_ts)
-
-    try:
-        ok = await page.evaluate("""(args) => {
-            const { eventsJson, targetTs } = args;
-            const events = JSON.parse(eventsJson);
-            if (events.length < 2) return 'too_few_events';
-
-            const firstTs = events[0].timestamp;
-            const relativeTime = Math.max(0, targetTs - firstTs);
-
-            const replayer = new rrweb.Replayer(events, {
-                root: document.getElementById('player'),
-                triggerFocus: false,
-                insertStyleRules: [
-                    ".ph-no-capture { mask-image: paint(mask-empty); }"
-                ],
-                UNSAFE_replayCanvas: true,
-                mouseTail: false
-            });
-            
-            replayer.pause(relativeTime);
-            return 'ok';
-        }""", {"eventsJson": trimmed_json, "targetTs": target_ts})
-    except Exception:
-        logger.exception("Failed to create Replayer for ts=%d window=%s", target_ts, window_id)
-        return None
-
-    if ok != "ok":
-        logger.warning(
-            "Render setup returned %s for ts=%d window=%s (offset=%d)",
-            ok, target_ts, window_id, offset,
-        )
-        return None
-
-    await page.wait_for_timeout(_PAUSE_SETTLE_MS)
-
-    try:
-        dimensions = await page.evaluate("""() => {
-            const el = document.querySelector('.replayer-wrapper');
-            if (el) {
-                const rect = el.getBoundingClientRect();
-                return {
-                    width: Math.max(Math.ceil(rect.width), el.offsetWidth, 100),
-                    height: Math.max(Math.ceil(rect.height), el.offsetHeight, 100)
-                };
-            }
-            return null;
-        }""")
-        if dimensions:
-            await page.set_viewport_size({"width": dimensions["width"], "height": dimensions["height"]})
-            # Let the browser layout settle after resize
-            await page.wait_for_timeout(200)
-    except Exception as e:
-        logger.warning("Failed to dynamically resize viewport: %s", e)
-
-    try:
-        # We can just screenshot the page itself now since it's perfectly sized
-        # but taking screenshot of iframe element is also fine if we want to ignore external padding.
-        # However taking screenshot of the page avoids clipping if the iframe is placed weirdly.
-        return await page.screenshot(type="png", full_page=True)
-    except Exception:
-        logger.exception("Failed to screenshot at ts=%d (offset=%d)", target_ts, offset)
-        return None
-
-
 def _analyse_events(events: list[dict]) -> dict:
     """Return diagnostic info about event composition."""
     type_counts: dict[int, int] = {}
@@ -480,6 +306,212 @@ def _analyse_events(events: list[dict]) -> dict:
         "type3_sources": type3_sources,
         "string_data": string_data,
     }
+
+
+def _tasks_to_frames(
+    tasks: list[_CaptureTask],
+    screenshots: list[bytes | None],
+) -> dict[int, list[CapturedFrame]]:
+    """Convert a list of render-task screenshots into the per-signal frame dict."""
+    result: dict[int, list[CapturedFrame]] = {}
+    for task, screenshot in zip(tasks, screenshots):
+        if screenshot is None:
+            continue
+        for signal_idx, label, relative_sec in task.assignments:
+            frame = CapturedFrame(
+                signal_index=signal_idx,
+                offset_label=label,
+                timestamp=task.target_ts,
+                relative_sec=relative_sec,
+                screenshot_bytes=screenshot,
+            )
+            result.setdefault(signal_idx, []).append(frame)
+    for frames in result.values():
+        frames.sort(key=lambda f: f.timestamp)
+    return result
+
+
+async def _render_batch(
+    page: Any,
+    events_by_window: dict[str, list[dict]],
+    tasks: list[_CaptureTask],
+    first_ts: int,
+) -> list[bytes | None]:
+    """Render multiple timestamps reusing the page setup across frames.
+
+    Loads HTML and rrweb.js **once**, parses the window's events JSON into
+    ``window.__allEvents`` **once** per window, then for each frame creates
+    a fresh Replayer with events **trimmed** to the target timestamp.
+
+    This avoids the per-frame cost of reloading HTML (set_content),
+    reloading 587KB of rrweb.js (add_script_tag), and re-serialising /
+    re-parsing the full event JSON — while keeping the same trimmed-event
+    correctness guarantees as the legacy path.
+    """
+    results: list[bytes | None] = [None] * len(tasks)
+    current_window_id: str | None = None
+
+    for idx, task in enumerate(tasks):
+        window_id = _choose_active_window(events_by_window, task.target_ts)
+        if not window_id:
+            logger.warning("Batch: no active window for ts=%d", task.target_ts)
+            continue
+
+        if window_id != current_window_id:
+            current_window_id = window_id
+            source_events = events_by_window.get(window_id) or []
+            if len(source_events) < 2:
+                logger.warning(
+                    "Batch: window %s has < 2 events, skipping", window_id,
+                )
+                current_window_id = None
+                continue
+
+            events_json = json.dumps(source_events, separators=(",", ":"))
+            if len(events_json) > 50 * 1024 * 1024:
+                logger.warning(
+                    "Batch: events too large for window %s (%d bytes)",
+                    window_id, len(events_json),
+                )
+                current_window_id = None
+                continue
+
+            await page.set_content(_MINIMAL_HTML)
+            await page.add_script_tag(path=str(_RRWEB_JS))
+
+            try:
+                ok = await page.evaluate("""(eventsJson) => {
+                    window.__allEvents = JSON.parse(eventsJson);
+                    if (window.__allEvents.length < 2) return 'too_few_events';
+                    return 'ok';
+                }""", events_json)
+            except Exception:
+                logger.exception(
+                    "Batch: failed to parse events for window=%s", window_id,
+                )
+                current_window_id = None
+                continue
+
+            if ok != "ok":
+                logger.warning(
+                    "Batch: event parse returned %s for window=%s", ok, window_id,
+                )
+                current_window_id = None
+                continue
+
+            logger.info(
+                "Batch: page setup for window=%s (%d events, %d bytes JSON)",
+                window_id, len(source_events), len(events_json),
+            )
+
+        try:
+            ok = await page.evaluate("""(targetTs) => {
+                // Trim events to <= targetTs (same as legacy)
+                const trimmed = window.__allEvents.filter(e => e.timestamp <= targetTs);
+                if (trimmed.length < 2) return 'too_few_events';
+
+                // Destroy previous Replayer if any
+                if (window.__replayer) {
+                    try { window.__replayer.destroy(); } catch(e) {}
+                }
+
+                // Clear the player container
+                const player = document.getElementById('player');
+                player.innerHTML = '';
+
+                // Create fresh Replayer with trimmed events
+                const firstTs = trimmed[0].timestamp;
+                const relativeTime = Math.max(0, targetTs - firstTs);
+                window.__replayer = new rrweb.Replayer(trimmed, {
+                    root: player,
+                    triggerFocus: false,
+                    insertStyleRules: [
+                        ".ph-no-capture { mask-image: paint(mask-empty); }"
+                    ],
+                    UNSAFE_replayCanvas: true,
+                    mouseTail: false,
+                });
+                window.__replayer.pause(relativeTime);
+                return 'ok';
+            }""", task.target_ts)
+        except Exception:
+            logger.exception("Batch: failed to render at ts=%d", task.target_ts)
+            continue
+
+        if ok != "ok":
+            continue
+
+        await page.wait_for_timeout(_REUSE_SETTLE_MS)
+
+        try:
+            dimensions = await page.evaluate("""() => {
+                const el = document.querySelector('.replayer-wrapper');
+                if (el) {
+                    const rect = el.getBoundingClientRect();
+                    return {
+                        width: Math.max(Math.ceil(rect.width), el.offsetWidth, 100),
+                        height: Math.max(Math.ceil(rect.height), el.offsetHeight, 100)
+                    };
+                }
+                return null;
+            }""")
+            if dimensions:
+                await page.set_viewport_size({
+                    "width": dimensions["width"],
+                    "height": dimensions["height"],
+                })
+                await page.wait_for_timeout(100)
+        except Exception as exc:
+            logger.warning("Batch: viewport resize failed: %s", exc)
+
+        try:
+            results[idx] = await page.screenshot(type="png", full_page=True)
+        except Exception:
+            logger.exception("Batch: screenshot failed at ts=%d", task.target_ts)
+
+    return results
+
+
+_BROWSER_ARGS = [
+    "--disable-web-security",
+    "--disable-features=IsolateOrigins,site-per-process",
+    "--disable-dev-shm-usage",
+    "--no-sandbox",
+    "--disable-gpu",
+]
+
+
+async def _dispatch_render(
+    events_by_window: dict[str, list[dict]],
+    tasks: list[_CaptureTask],
+    first_ts: int,
+    viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
+) -> list[bytes | None]:
+    """Launch a headless browser and render all tasks via ``_render_batch``."""
+    if not tasks:
+        return []
+
+    try:
+        from playwright.async_api import async_playwright
+    except ImportError:
+        logger.error("playwright is not installed")
+        return [None] * len(tasks)
+
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch(headless=True, args=_BROWSER_ARGS)
+        try:
+            page = await browser.new_page(
+                viewport={"width": viewport[0], "height": viewport[1]},
+            )
+            page.on(
+                "pageerror",
+                lambda err: logger.warning("Browser JS error: %s", err),
+            )
+            return await _render_batch(
+                page, events_by_window, tasks, first_ts,
+            )
+        finally:
+            await browser.close()
 
 
 _MAX_NAV_FRAMES = 8
@@ -503,12 +535,6 @@ async def capture_navigation_frames(
     if prepared is None:
         return []
 
-    try:
-        from playwright.async_api import async_playwright
-    except ImportError:
-        logger.error("playwright is not installed")
-        return []
-
     first_ts = prepared.first_ts
 
     nav_timestamps = sorted(set(n.timestamp for n in navigation_events))
@@ -516,40 +542,19 @@ async def capture_navigation_frames(
         step = len(nav_timestamps) / _MAX_NAV_FRAMES
         nav_timestamps = [nav_timestamps[int(i * step)] for i in range(_MAX_NAV_FRAMES)]
 
-    frames: list[CapturedFrame] = []
-
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch(
-            headless=True,
-            args=[
-                "--disable-web-security",
-                "--disable-features=IsolateOrigins,site-per-process",
-                "--disable-dev-shm-usage",
-                "--no-sandbox",
-                "--disable-gpu",
-            ],
+    nav_tasks = [
+        _CaptureTask(
+            target_ts=nav_ts,
+            assignments=[(idx, f"Nav{idx + 1}", (nav_ts - first_ts) / 1000)],
         )
-        try:
-            page = await browser.new_page(
-                viewport={"width": viewport[0], "height": viewport[1]},
-            )
+        for idx, nav_ts in enumerate(nav_timestamps)
+    ]
 
-            for idx, nav_ts in enumerate(nav_timestamps):
-                screenshot = await _render_at_timestamp(
-                    page, prepared.by_window, nav_ts, first_ts,
-                )
-                if screenshot is None:
-                    continue
+    screenshots = await _dispatch_render(
+        prepared.by_window, nav_tasks, first_ts, viewport,
+    )
 
-                relative_sec = (nav_ts - first_ts) / 1000
-                frames.append(CapturedFrame(
-                    signal_index=idx,
-                    offset_label=f"Nav{idx + 1}",
-                    timestamp=nav_ts,
-                    relative_sec=relative_sec,
-                    screenshot_bytes=screenshot,
-                ))
-        finally:
-            await browser.close()
-
+    frames_dict = _tasks_to_frames(nav_tasks, screenshots)
+    frames = [f for flist in frames_dict.values() for f in flist]
+    frames.sort(key=lambda f: f.timestamp)
     return frames
