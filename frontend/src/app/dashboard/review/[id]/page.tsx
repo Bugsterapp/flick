@@ -8,7 +8,7 @@ import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
 import { TechnicalDetails } from "@/components/TechnicalDetails";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatReplayTimestamp } from "@/lib/utils";
 import {
   ArrowLeft,
   ExternalLink,
@@ -20,8 +20,9 @@ import {
   Map,
   Code,
   X,
+  Play,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 
 type Tab = "overview" | "journey" | "technical";
 
@@ -34,12 +35,41 @@ export default function PendingIssueDetailPage() {
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const [iframeLoading, setIframeLoading] = useState(true);
+  const [iframeError, setIframeError] = useState(false);
+  const [iframeKey, setIframeKey] = useState(0);
+  const embedFixAttempted = useRef<string | null>(null);
 
   const { data: issue, isLoading } = useQuery({
     queryKey: ["pending-issue", project?.id, id],
     queryFn: () => pendingApi.get(project.id, id as string),
     enabled: !!project?.id && !!id,
   });
+
+  const enableEmbed = useMutation({
+    mutationFn: (issueId: string) => pendingApi.enableReplayEmbed(project.id, issueId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pending-issue", project?.id, id] });
+    },
+  });
+
+  useEffect(() => {
+    if (
+      issue &&
+      issue.replay_url &&
+      !issue.replay_embed_token &&
+      embedFixAttempted.current !== issue.id
+    ) {
+      embedFixAttempted.current = issue.id;
+      enableEmbed.mutate(issue.id);
+    }
+  }, [issue]);
+
+  useEffect(() => {
+    setIframeLoading(true);
+    setIframeError(false);
+    setIframeKey((k) => k + 1);
+  }, [issue?.id]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -95,6 +125,7 @@ export default function PendingIssueDetailPage() {
   }
 
   const isPending = issue.review_status === "pending";
+  const replayTimestampMs: number | undefined = issue.technical_details?.replay_timestamp_ms;
 
   return (
     <div className="h-screen flex flex-col">
@@ -205,28 +236,93 @@ export default function PendingIssueDetailPage() {
       {/* Main content */}
       <div className="flex-1 flex overflow-hidden bg-[#FAFAFA]">
         {/* Left: Replay */}
-        <div className="flex-1 flex flex-col p-6 items-center justify-center overflow-auto">
-          <div className="w-full max-w-5xl aspect-[16/10] bg-[#1A1A1A] rounded-lg border border-dark-900/10 shadow-sm overflow-hidden flex flex-col relative">
-            {issue.replay_url ? (
-              <div className="m-auto text-dark-600/50 text-center flex flex-col items-center">
-                <Monitor className="h-12 w-12 mb-3 opacity-50" />
-                <p className="text-sm font-medium text-dark-600/30">Replay preview unavailable in review</p>
-                <a
-                  href={issue.replay_url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors"
-                >
-                  View in PostHog
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+        <div className="flex-1 flex flex-col p-6 overflow-auto">
+          <div className="w-full max-w-5xl mx-auto bg-white border border-dark-900/10 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            <div className="w-full bg-[#1A1A1A] aspect-video relative flex flex-col">
+              {issue.replay_embed_token && issue.replay_url && !iframeError ? (
+                <>
+                  {iframeLoading && (
+                    <div className="absolute inset-0 flex items-center justify-center z-10">
+                      <Loader2 className="h-8 w-8 animate-spin text-dark-600/50" />
+                    </div>
+                  )}
+                  <iframe
+                    key={iframeKey}
+                    src={
+                      issue.replay_url && replayTimestampMs != null
+                        ? `${issue.replay_url}?t=${Math.floor(replayTimestampMs / 1000)}`
+                        : issue.replay_url
+                    }
+                    className="w-full h-full"
+                    allow="fullscreen"
+                    style={{ border: "none" }}
+                    onLoad={() => setIframeLoading(false)}
+                    onError={() => { setIframeLoading(false); setIframeError(true); }}
+                  />
+                </>
+              ) : issue.replay_url && enableEmbed.isPending ? (
+                <div className="m-auto text-center flex flex-col items-center">
+                  <Loader2 className="h-8 w-8 animate-spin mb-3 text-dark-600/30" />
+                  <p className="text-sm text-dark-600/30">Loading replay...</p>
+                </div>
+              ) : issue.replay_url ? (
+                <div className="m-auto text-center flex flex-col items-center">
+                  <Monitor className="h-12 w-12 mb-3 text-dark-600/20" />
+                  <p className="text-sm font-medium text-dark-600/30">
+                    {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
+                  </p>
+                  <a
+                    href={issue.replay_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
+                  >
+                    Watch in PostHog
+                    <ExternalLink className="h-4 w-4" />
+                  </a>
+                </div>
+              ) : (
+                <div className="m-auto text-center flex flex-col items-center">
+                  <Monitor className="h-12 w-12 mb-3 text-dark-600/20" />
+                  <p className="text-sm font-medium text-dark-600/30">No replay available</p>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-between px-5 py-3 border-t border-dark-900/10 bg-white">
+              <div className="flex items-center gap-4">
+                {replayTimestampMs != null ? (
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => { setIframeKey((k) => k + 1); setIframeLoading(true); }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-dark-900/90 transition-colors"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      Jump to bug
+                    </button>
+                    <div className="flex items-center gap-1.5 text-xs font-medium text-dark-600/70">
+                      <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+                      {formatReplayTimestamp(replayTimestampMs)}
+                    </div>
+                  </div>
+                ) : (
+                  <div />
+                )}
               </div>
-            ) : (
-              <div className="m-auto text-dark-600/50 text-center flex flex-col items-center">
-                <Monitor className="h-12 w-12 mb-3 opacity-50" />
-                <p className="text-sm font-medium text-dark-600/30">Session replay not available</p>
+              <div className="flex items-center gap-3 shrink-0 ml-auto">
+                {issue.replay_url && (
+                  <a
+                    href={issue.replay_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-500 hover:text-sky-600 transition-colors"
+                    title="Open PostHog Replay"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">PostHog</span>
+                  </a>
+                )}
               </div>
-            )}
+            </div>
           </div>
         </div>
 
