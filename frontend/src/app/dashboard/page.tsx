@@ -72,7 +72,7 @@ export default function DashboardPage() {
 
 function DashboardContent() {
   const project = useProject();
-  const { canManageProject } = useDashboardAuth();
+  const { isAuthenticated } = useDashboardAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -130,7 +130,7 @@ function DashboardContent() {
   const { data: runs = [] } = useQuery({
     queryKey: ["analysis-runs", project?.id],
     queryFn: () => analysisApi.runs(project.id),
-    enabled: !!project?.id && canManageProject,
+    enabled: !!project?.id && isAuthenticated,
     refetchInterval: (query) => {
       const data = query.state.data as any[] | undefined;
       return data?.some((r: any) => r.status === "running") ? 3000 : false;
@@ -256,7 +256,7 @@ function DashboardContent() {
         </div>
 
         <div className="flex items-center gap-3">
-          {canManageProject && (
+          {isAuthenticated && (
             isRunning ? (
               <div className="flex items-center gap-3 border border-dark-900/10 rounded-lg px-3 py-1.5 bg-vanilla-100">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500 shrink-0" />
