@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 def normalize_project_member_email(email: str) -> str:
     normalized = email.strip().lower()
     if not normalized:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is required")
+        raise ValueError("Email is required")
     return normalized
 
 
