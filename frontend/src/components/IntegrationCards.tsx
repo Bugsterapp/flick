@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { integrations as intApi } from "@/lib/api";
-import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search } from "lucide-react";
+import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search, RefreshCw } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // PostHog — API-key based connection (set at project creation)
@@ -169,20 +169,34 @@ function ChannelDropdown({
   channels,
   value,
   onChange,
+  onRefresh,
+  isRefreshing,
 }: {
   channels: Channel[];
   value: string;
   onChange: (ch: Channel) => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [optimisticId, setOptimisticId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const selected = channels.find((c) => c.id === value);
+  const activeId = optimisticId ?? value;
+  const selected = channels.find((c) => c.id === activeId);
   const filtered = filter
     ? channels.filter((c) => c.name.toLowerCase().includes(filter.toLowerCase()))
     : channels;
+
+  useEffect(() => {
+    if (optimisticId && optimisticId === value) {
+      setOptimisticId(null);
+      setSaving(false);
+    }
+  }, [value, optimisticId]);
 
   useEffect(() => {
     if (!open) return;
@@ -231,7 +245,11 @@ function ChannelDropdown({
             <span className="text-dark-600/50">Select a channel</span>
           )}
         </span>
-        <ChevronDown className={`h-4 w-4 text-dark-600 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        {saving ? (
+          <Loader2 className="h-3.5 w-3.5 text-dark-600/40 flex-shrink-0 animate-spin" />
+        ) : (
+          <ChevronDown className={`h-4 w-4 text-dark-600 flex-shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
+        )}
       </button>
 
       {open && (
@@ -260,12 +278,14 @@ function ChannelDropdown({
                   key={ch.id}
                   type="button"
                   onClick={() => {
+                    setOptimisticId(ch.id);
+                    setSaving(true);
                     onChange(ch);
                     setOpen(false);
                     setFilter("");
                   }}
                   className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-vanilla-100 transition-colors ${
-                    ch.id === value ? "bg-sky-50 text-sky-700 font-medium" : "text-dark-900"
+                    ch.id === activeId ? "bg-sky-50 text-sky-700 font-medium" : "text-dark-900"
                   }`}
                 >
                   {ch.is_private ? (
@@ -274,13 +294,26 @@ function ChannelDropdown({
                     <span className="text-dark-600/50 flex-shrink-0 w-3.5 text-center">#</span>
                   )}
                   <span className="truncate">{ch.name}</span>
-                  {ch.id === value && (
+                  {ch.id === activeId && (
                     <CheckCircle2 className="h-3.5 w-3.5 text-sky-500 ml-auto flex-shrink-0" />
                   )}
                 </button>
               ))
             )}
           </div>
+          {onRefresh && (
+            <div className="border-t border-dark-900/5 px-3 py-2">
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 text-[11px] font-medium text-dark-600/60 hover:text-dark-900 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3 w-3 ${isRefreshing ? "animate-spin" : ""}`} />
+                {isRefreshing ? "Refreshing..." : "Refresh channels"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -324,6 +357,13 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
     mutationFn: () => intApi.delete(projectId, "slack"),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["integrations"] });
+    },
+  });
+
+  const refreshChannels = useMutation({
+    mutationFn: () => intApi.refreshSlackChannels(projectId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", projectId] });
     },
   });
 
@@ -386,6 +426,8 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
                     channel_name: ch.name,
                   });
                 }}
+                onRefresh={() => refreshChannels.mutate()}
+                isRefreshing={refreshChannels.isPending}
               />
             ) : selectedChannel ? (
               <div className="px-4 py-2.5 bg-vanilla-100 rounded-xl border border-dark-900/5 max-w-sm">
@@ -398,6 +440,9 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
             ) : (
               <p className="text-sm text-dark-600/50">No channels available</p>
             )}
+            <p className="text-[11px] text-dark-600/50 mt-2">
+              For private channels, type <code className="px-1 py-0.5 bg-vanilla-100 rounded text-dark-600 font-mono text-[10px]">/invite @Flick</code> in the channel first, then hit Refresh.
+            </p>
           </div>
 
           <div className="flex items-center justify-between">

@@ -393,6 +393,12 @@ export const integrations = {
       { method: "POST", body: JSON.stringify({ code }) },
     ),
 
+  refreshSlackChannels: (projectId: string) =>
+    requestBackend<{ ok: boolean; channels: any[] }>(
+      `/api/projects/${projectId}/integrations/slack/refresh-channels`,
+      { method: "POST" },
+    ),
+
   getPostHogOAuthUrl: (projectId: string) =>
     requestBackend<{ authorize_url: string; state: string; code_verifier: string }>(
       `/api/projects/${projectId}/integrations/posthog/oauth/authorize`,

@@ -229,7 +229,7 @@ function DashboardContent() {
 
   const SORT_OPTIONS: { key: SortBy; label: string }[] = [
     { key: "last_seen", label: "Last Seen" },
-    { key: "users", label: "Users" },
+    { key: "users", label: "Affected Users" },
   ];
 
   return (
@@ -472,31 +472,25 @@ function DashboardContent() {
               </div>
             </div>
         ) : allGroups.length === 0 && !hasActiveFilters ? (
-          <div className="h-full flex items-center justify-center min-h-[300px]">
-            <div className="text-center max-w-md mx-auto bg-white p-10 rounded-2xl border border-dark-900/10 shadow-sm">
-              <div className="w-16 h-16 bg-sky-50 rounded-2xl flex items-center justify-center mx-auto mb-6">
-                <Play className="h-8 w-8 text-sky-500 fill-current translate-x-0.5" />
-              </div>
-              <h3 className="text-xl font-semibold font-sans text-dark-900 mb-2 tracking-tight">Welcome to Flick!</h3>
+          <div className="h-full flex items-center justify-center min-h-[300px] pb-20">
+            <div className="text-center max-w-sm mx-auto">
               <p className="text-sm text-dark-600 leading-relaxed">
-                Connect your PostHog account in Settings to start analyzing sessions. Your detected bugs will appear here.
+                Issues will appear here once an analysis has been run.
               </p>
             </div>
           </div>
         ) : allGroups.length === 0 && hasActiveFilters ? (
-          <div className="h-full flex items-center justify-center min-h-[300px]">
-            <div className="text-center max-w-sm mx-auto p-8">
-              <Search className="h-10 w-10 text-dark-600/20 mx-auto mb-4" />
-              <h3 className="text-base font-semibold font-sans text-dark-900 mb-1">No matching issues</h3>
-              <p className="text-sm text-dark-600 mb-4">
-                Try adjusting your search or filters.
+          <div className="h-full flex items-center justify-center min-h-[300px] pb-20">
+            <div className="text-center max-w-sm mx-auto space-y-3">
+              <p className="text-sm text-dark-600 leading-relaxed">
+                No matching issues. Try adjusting your search or filters.
               </p>
               <button
                 onClick={() => {
                   setSearchQuery("");
                   updateURL({ view: "open", user: null, sort: null, q: null });
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-dark-900/90 transition-colors"
+                className="text-xs font-medium text-dark-600/60 hover:text-dark-900 transition-colors"
               >
                 Clear filters
               </button>

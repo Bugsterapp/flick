@@ -16,11 +16,8 @@ import {
   Clock,
   AlertCircle,
 } from "lucide-react";
-import {
-  PostHogIntegrationOAuth,
-  LinearIntegrationOAuth,
-  SlackIntegrationOAuth,
-} from "@/components/IntegrationCards";
+import Link from "next/link";
+import { Blocks } from "lucide-react";
 
 type DeleteStep = "idle" | "name-confirm" | "final-warning" | "deleting";
 
@@ -140,10 +137,19 @@ export default function SettingsPage() {
 
       <section>
         <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Integrations</h2>
-        <div className="space-y-4">
-          <PostHogIntegrationOAuth project={project} />
-          <LinearIntegrationOAuth projectId={project.id} />
-          <SlackIntegrationOAuth projectId={project.id} />
+        <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-dark-600">
+              Manage PostHog, Linear, and Slack connections.
+            </p>
+            <Link
+              href="/dashboard/integrations"
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-dark-900 border border-dark-900/10 rounded-xl hover:bg-vanilla-100 transition-colors active:scale-[0.97]"
+            >
+              <Blocks className="h-4 w-4 text-dark-600/70" />
+              Integrations
+            </Link>
+          </div>
         </div>
       </section>
 

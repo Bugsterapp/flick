@@ -106,7 +106,7 @@ export default function NewProjectPage() {
                 <button
                   onClick={handleNext}
                   disabled={!name.trim()}
-                  className="px-6 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded-xl hover:bg-sky-600 active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100 flex items-center gap-2 transition-all duration-200 ease-out shadow-sm"
+                  className="px-6 py-2.5 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-black active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100 flex items-center gap-2 transition-all duration-200 ease-out shadow-sm"
                 >
                   Continue
                   <ArrowRight className="w-4 h-4" />

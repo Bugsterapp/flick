@@ -60,9 +60,9 @@ function SlackOAuthCallback() {
   }, [searchParams, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-vanilla-200 px-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-100">
       <div className="w-full max-w-sm text-center">
-        {status === "loading" && (
+        {(status === "loading" || status === "success") && (
           <div className="flex flex-col items-center justify-center h-full gap-4">
             <div className="relative w-16 h-16 flex items-center justify-center -rotate-[30deg] mb-2">
               <motion.img 
@@ -90,16 +90,9 @@ function SlackOAuthCallback() {
                 transition={{ duration: 1.5, repeat: Infinity, times: [0, 0.3, 0.4, 0.8, 1], ease: "linear" }}
               />
             </div>
-            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Connecting to Slack...</span>
-          </div>
-        )}
-
-        {status === "success" && (
-          <div className="space-y-4">
-            <CheckCircle2 className="h-10 w-10 text-green-600 mx-auto" />
-            <p className="text-sm font-medium text-dark-900">
-              Slack connected successfully! Redirecting...
-            </p>
+            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">
+              {status === "loading" ? "Connecting to Slack..." : "Redirecting..."}
+            </span>
           </div>
         )}
 
@@ -109,7 +102,7 @@ function SlackOAuthCallback() {
             <p className="text-sm font-medium text-red-600">{errorMessage}</p>
             <button
               onClick={() => router.push("/dashboard/integrations")}
-              className="px-5 py-2.5 bg-sky-500 text-white text-sm font-semibold rounded hover:bg-blue-700 border border-transparent shadow-sm transition-all"
+              className="px-5 py-2.5 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-black transition-colors"
             >
               Back to Settings
             </button>
@@ -126,7 +119,7 @@ export default function SlackOAuthCallbackPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen flex items-center justify-center bg-vanilla-100 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-100">
           <div className="flex flex-col items-center justify-center h-full gap-4">
             <div className="relative w-16 h-16 flex items-center justify-center -rotate-[30deg] mb-2">
               <motion.img 
