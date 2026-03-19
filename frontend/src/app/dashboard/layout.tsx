@@ -56,7 +56,7 @@ export default function DashboardLayout({
   const [ready, setReady] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const queryClient = useQueryClient();
-  const canManageProject = authChecked;
+  const isAuthenticated = authChecked;
 
   useEffect(() => {
     const cached = readCachedProjects();
@@ -149,7 +149,7 @@ export default function DashboardLayout({
   const { data: pendingStats } = useQuery({
     queryKey: ["pending-issues-stats", currentProject?.id],
     queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled && canManageProject,
+    enabled: !!currentProject?.id && reviewEnabled && isAuthenticated,
     refetchInterval: 30_000,
   });
   const pendingCount = pendingStats?.pending ?? 0;
@@ -158,7 +158,7 @@ export default function DashboardLayout({
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
-    ...(canManageProject
+    ...(isAuthenticated
       ? [
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
@@ -178,10 +178,10 @@ export default function DashboardLayout({
     pathname.startsWith("/dashboard/integrations");
 
   useEffect(() => {
-    if (ready && !canManageProject && isAdminRoute) {
+    if (ready && !isAuthenticated && isAdminRoute) {
       router.replace("/dashboard");
     }
-  }, [ready, canManageProject, isAdminRoute, router]);
+  }, [ready, isAuthenticated, isAdminRoute, router]);
 
   useEffect(() => {
     if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {
@@ -325,7 +325,7 @@ export default function DashboardLayout({
         )}
         {(currentProject || canRenderWithoutProject) && authChecked ? (
           <ProjectContext.Provider value={currentProject}>
-            <DashboardAuthContext.Provider value={{ isAdmin, canManageProject }}>
+            <DashboardAuthContext.Provider value={{ isAdmin, isAuthenticated }}>
               {children}
             </DashboardAuthContext.Provider>
           </ProjectContext.Provider>
