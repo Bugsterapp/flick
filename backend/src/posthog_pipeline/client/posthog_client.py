@@ -265,12 +265,19 @@ class PipelinePostHogClient:
 
     async def query_filtered_session_ids(
         self,
-        filters: SessionDiscoveryFilters,
+        filters: SessionDiscoveryFilters | None = None,
         date_from: str = "-7d",
         date_to: str | None = None,
         limit: int = 500,
+        min_completed_age_hours: int = 0,
+        exclude_session_ids: set[str] | None = None,
     ) -> list[str]:
-        """Use HogQL to find session IDs matching the given filters server-side."""
+        """Use HogQL to find completed, old-enough session IDs server-side.
+
+        Pushes age/completion, content filters, and exclusion of already-processed
+        sessions into a single ClickHouse query so the caller never needs to
+        paginate the REST list endpoint.
+        """
         conditions: list[str] = []
 
         date_from_clause = _date_from_to_hogql(date_from)
@@ -281,25 +288,43 @@ class PipelinePostHogClient:
             if date_to_clause:
                 conditions.append(f"start_time <= {date_to_clause}")
 
-        if filters.person_distinct_id:
-            escaped = _escape_hogql(filters.person_distinct_id)
-            conditions.append(f"distinct_id = '{escaped}'")
-        if filters.visited_url:
-            escaped = _escape_hogql_like(filters.visited_url)
-            conditions.append(f"first_url LIKE '%{escaped}%'")
-        if filters.min_duration_seconds and filters.min_duration_seconds > 0:
+        if filters:
+            if filters.person_distinct_id:
+                escaped = _escape_hogql(filters.person_distinct_id)
+                conditions.append(f"distinct_id = '{escaped}'")
+            if filters.visited_url:
+                escaped = _escape_hogql_like(filters.visited_url)
+                conditions.append(f"first_url LIKE '%{escaped}%'")
+            if filters.min_duration_seconds and filters.min_duration_seconds > 0:
+                conditions.append(
+                    f"active_milliseconds / 1000 >= {int(filters.min_duration_seconds)}"
+                )
+            if filters.has_console_errors:
+                conditions.append("console_error_count > 0")
+
+        if exclude_session_ids:
+            _MAX_INLINE_EXCLUDES = 500
+            exclude_list = list(exclude_session_ids)
+            if len(exclude_list) <= _MAX_INLINE_EXCLUDES:
+                quoted = ", ".join(f"'{_escape_hogql(sid)}'" for sid in exclude_list)
+                conditions.append(f"session_id NOT IN ({quoted})")
+            else:
+                for chunk_start in range(0, len(exclude_list), _MAX_INLINE_EXCLUDES):
+                    chunk = exclude_list[chunk_start : chunk_start + _MAX_INLINE_EXCLUDES]
+                    quoted = ", ".join(f"'{_escape_hogql(sid)}'" for sid in chunk)
+                    conditions.append(f"session_id NOT IN ({quoted})")
+
+        if min_completed_age_hours > 0:
             conditions.append(
-                f"active_milliseconds / 1000 >= {int(filters.min_duration_seconds)}"
+                f"end_time <= now() - INTERVAL {int(min_completed_age_hours)} HOUR"
             )
-        if filters.has_console_errors:
-            conditions.append("console_error_count > 0")
 
         where = " AND ".join(conditions) if conditions else "1=1"
         query = (
             f"SELECT DISTINCT session_id "
             f"FROM session_replay_events "
             f"WHERE {where} "
-            f"ORDER BY start_time DESC "
+            f"ORDER BY end_time DESC "
             f"LIMIT {int(limit)}"
         )
 
