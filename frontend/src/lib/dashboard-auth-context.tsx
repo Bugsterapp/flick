@@ -4,12 +4,12 @@ import { createContext, useContext } from "react";
 
 type DashboardAuthContextValue = {
   isAdmin: boolean;
-  canManageProject: boolean;
+  isAuthenticated: boolean;
 };
 
 export const DashboardAuthContext = createContext<DashboardAuthContextValue>({
   isAdmin: false,
-  canManageProject: false,
+  isAuthenticated: false,
 });
 
 export function useDashboardAuth() {
