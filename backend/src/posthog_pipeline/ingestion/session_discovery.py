@@ -86,7 +86,7 @@ async def _hogql_first_discovery(
 
     candidate_ids = await client.query_filtered_session_ids(
         filters=filters,
-        date_from=context.date_from or "-7d",
+        date_from=context.date_from or "-45d",
         date_to=context.date_to,
         limit=hogql_limit,
         min_completed_age_hours=context.min_completed_age_hours,
@@ -234,7 +234,7 @@ async def _rest_pagination_discovery(
 
 def build_manual_ui_context(
     session_limit: int,
-    date_from: str = "-7d",
+    date_from: str = "-45d",
     filters: Optional[SessionDiscoveryFilters] = None,
     exclude_session_ids: Optional[set[str]] = None,
 ) -> SessionDiscoveryContext:

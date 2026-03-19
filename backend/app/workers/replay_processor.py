@@ -314,7 +314,7 @@ async def discover_and_enqueue(
                 logger.info("Discovering up to %d unprocessed recordings...", session_count)
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
-                    date_from="-7d",
+                    date_from="-45d",
                     filters=parsed_filters,
                     exclude_session_ids=already_processed or None,
                 )
@@ -426,7 +426,7 @@ async def process_replays(
                 logger.info(f"Discovering up to {session_count} unprocessed recordings...")
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
-                    date_from="-7d",
+                    date_from="-45d",
                     filters=parsed_filters,
                     exclude_session_ids=already_processed or None,
                 )
