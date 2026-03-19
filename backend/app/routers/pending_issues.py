@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
+import httpx
 import sentry_sdk
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,8 @@ from app.models.integration_credential import IntegrationCredential
 from app.models.issue import Issue
 from app.models.pending_issue import PendingIssue
 from app.models.project import Project
+from app.models.project_credential import ProjectCredential
+from app.services.posthog_client import PostHogClient
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 
@@ -39,8 +42,10 @@ class PendingIssueResponse(BaseModel):
     user_journey: Optional[list | dict] = None
     technical_details: Optional[dict] = None
     replay_url: Optional[str] = None
+    replay_embed_token: Optional[str] = None
     fingerprint: Optional[str] = None
     source: Optional[str] = None
+    braintrust_trace_id: Optional[str] = None
     review_status: str
     reviewed_at: Optional[str] = None
     rejection_reason: Optional[str] = None
@@ -79,8 +84,10 @@ def _to_response(pi: PendingIssue) -> PendingIssueResponse:
         user_journey=pi.user_journey,
         technical_details=pi.technical_details,
         replay_url=pi.replay_url,
+        replay_embed_token=pi.replay_embed_token,
         fingerprint=pi.fingerprint,
         source=pi.source,
+        braintrust_trace_id=pi.braintrust_trace_id,
         review_status=pi.review_status,
         reviewed_at=pi.reviewed_at.isoformat() if pi.reviewed_at else None,
         rejection_reason=pi.rejection_reason,
@@ -109,6 +116,7 @@ async def _approve_single(
         "session_metadata": pending.session_metadata,
         "fingerprint": pending.fingerprint,
         "source": pending.source,
+        "braintrust_trace_id": pending.braintrust_trace_id,
     }
 
     issue = Issue(**issue_dict)
@@ -328,3 +336,64 @@ async def reject_issue(
 
     await db.commit()
     return {"ok": True, "review_status": "rejected"}
+
+
+@router.post("/{pending_issue_id}/enable-replay-embed", response_model=PendingIssueResponse)
+async def enable_replay_embed(
+    project_id: str,
+    pending_issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        select(PendingIssue).where(
+            PendingIssue.id == uuid.UUID(pending_issue_id),
+            PendingIssue.project_id == pid,
+        )
+    )
+    pending = result.scalar_one_or_none()
+    if not pending:
+        raise HTTPException(status_code=404, detail="Pending issue not found")
+
+    if pending.replay_embed_token:
+        return _to_response(pending)
+
+    creds_result = await db.execute(
+        select(ProjectCredential).where(ProjectCredential.project_id == project.id)
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(status_code=400, detail="Project credentials not configured")
+
+    posthog = PostHogClient(
+        api_key=credentials.posthog_api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+
+    try:
+        embed_token = await posthog.enable_sharing(pending.session_id)
+    except httpx.HTTPStatusError as e:
+        logger.warning("Failed to enable sharing for session %s: %s", pending.session_id, e)
+        if e.response.status_code == 403:
+            raise HTTPException(
+                status_code=403,
+                detail="PostHog API key missing 'sharing_configuration:write' scope.",
+            )
+        raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
+    except Exception as e:
+        logger.warning("Failed to enable sharing for session %s: %s", pending.session_id, e)
+        raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
+
+    if not embed_token:
+        raise HTTPException(status_code=502, detail="PostHog returned empty sharing token")
+
+    pending.replay_embed_token = embed_token
+    pending.replay_url = posthog.get_embed_url(embed_token)
+    await db.commit()
+    await db.refresh(pending)
+
+    return _to_response(pending)
