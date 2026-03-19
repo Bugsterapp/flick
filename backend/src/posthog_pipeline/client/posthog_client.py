@@ -280,7 +280,7 @@ class PipelinePostHogClient:
             escaped = _escape_hogql(filters.person_distinct_id)
             conditions.append(f"distinct_id = '{escaped}'")
         if filters.visited_url:
-            escaped = _escape_hogql(filters.visited_url)
+            escaped = _escape_hogql_like(filters.visited_url)
             conditions.append(f"first_url LIKE '%{escaped}%'")
         if filters.min_duration_seconds and filters.min_duration_seconds > 0:
             conditions.append(
@@ -358,6 +358,11 @@ class PipelinePostHogClient:
 def _escape_hogql(value: str) -> str:
     """Escape a value for safe interpolation inside a single-quoted HogQL string literal."""
     return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _escape_hogql_like(value: str) -> str:
+    """Escape a value for use inside a HogQL LIKE pattern (literal match)."""
+    return _escape_hogql(value).replace("%", "\\%").replace("_", "\\_")
 
 
 def _date_from_to_hogql(date_from: str) -> str | None:
