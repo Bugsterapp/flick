@@ -333,10 +333,12 @@ class PipelinePostHogClient:
 
         where = " AND ".join(conditions) if conditions else "1=1"
         query = (
-            f"SELECT DISTINCT session_id "
+            f"SELECT session_id FROM ("
+            f"SELECT session_id, max(end_time) AS latest_end "
             f"FROM session_replay_events "
             f"WHERE {where} "
-            f"ORDER BY end_time DESC "
+            f"GROUP BY session_id"
+            f") ORDER BY latest_end DESC "
             f"LIMIT {int(limit)}"
         )
 
