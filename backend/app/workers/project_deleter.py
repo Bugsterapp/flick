@@ -85,7 +85,7 @@ async def archive_and_delete_project(project_id: str, deleted_by: str) -> None:
             "title", "description", "affected_element", "user_journey",
             "technical_details", "replay_url", "replay_embed_token",
             "session_metadata", "status", "linear_issue_id", "fingerprint",
-            "source", "created_at",
+            "source", "braintrust_trace_id", "created_at",
         ]) for i in issues]
 
         pending = (await db.execute(
@@ -95,7 +95,7 @@ async def archive_and_delete_project(project_id: str, deleted_by: str) -> None:
             "id", "project_id", "session_id", "type", "severity", "title",
             "description", "affected_element", "user_journey",
             "technical_details", "replay_url", "replay_embed_token",
-            "session_metadata", "fingerprint", "source", "recording_metadata",
+            "session_metadata", "fingerprint", "source", "braintrust_trace_id", "recording_metadata",
             "review_status", "reviewed_at", "reviewed_by", "rejection_reason",
             "created_at",
         ]) for p in pending]
