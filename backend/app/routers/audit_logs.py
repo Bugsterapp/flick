@@ -92,14 +92,15 @@ async def get_audit_log_stats(
     pid = uuid.UUID(project_id)
 
     rows = await db.execute(
-        select(SessionProcessingLog.status)
+        select(SessionProcessingLog.status, func.count())
         .where(SessionProcessingLog.project_id == pid)
+        .group_by(SessionProcessingLog.status)
     )
 
     counts = {"total": 0, "success": 0, "failed": 0, "skipped": 0, "skipped_duplicate": 0}
-    for (st,) in rows:
-        counts["total"] += 1
-        if st in counts:
-            counts[st] += 1
+    for status, cnt in rows:
+        counts["total"] += cnt
+        if status in counts:
+            counts[status] = cnt
 
     return AuditLogStatsResponse(**counts)
