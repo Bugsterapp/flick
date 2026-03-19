@@ -87,6 +87,7 @@ CREATE TABLE issues (
     linear_issue_id VARCHAR(255),
     fingerprint VARCHAR(64),
     source VARCHAR(100),
+    braintrust_trace_id TEXT,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
@@ -107,6 +108,7 @@ CREATE TABLE pending_issues (
     fingerprint VARCHAR(64),
     source VARCHAR(100),
     recording_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    braintrust_trace_id TEXT,
     review_status VARCHAR(20) NOT NULL DEFAULT 'pending',
     reviewed_at TIMESTAMP WITH TIME ZONE,
     reviewed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
