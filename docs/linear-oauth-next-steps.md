@@ -10,7 +10,7 @@ The code is fully implemented. Follow these steps to activate and test the integ
    - You need to be a workspace **admin** to create OAuth apps
    - Linear recommends using a dedicated workspace for managing OAuth apps (all admins of that workspace will have access to the app settings)
 2. Fill out the form:
-   - **Application name**: `Flick` (or whatever you want users to see on the consent screen)
+   - **Application name**: `Bugster` (or whatever you want users to see on the consent screen)
    - **Redirect callback URLs**: Add `http://localhost:3000/auth/linear/callback`
    - **Webhook URL**: Leave empty (not needed)
 3. After creating, you'll see:
@@ -83,7 +83,7 @@ When deploying to production:
 
 ## 6. Optional: Submit to Linear Integration Directory
 
-If you want Flick to appear in Linear's [Integration Directory](https://linear.app/integrations):
+If you want Bugster to appear in Linear's [Integration Directory](https://linear.app/integrations):
 
 1. Fill out the [submission form](https://docs.google.com/forms/d/e/1FAIpQLSdYKtml_JsVv-sXuP4_eiT-l-8K6IaoEQrxdAP_7w-mb1-hSQ/viewform?usp=sf_link)
 2. Prepare assets using the [Figma template](https://www.figma.com/community/file/1111754695287344546)
