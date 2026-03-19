@@ -8,7 +8,7 @@ import sentry_sdk
 from cachetools import TTLCache
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -36,10 +36,18 @@ async def get_project_for_user_or_admin(
     db: AsyncSession, project_id: str, user: AuthUser,
 ):
     from app.models.project import Project
+    from app.models.project_access import ProjectAccess
 
     query = select(Project).where(Project.id == uuid.UUID(project_id))
     if not is_admin(user):
-        query = query.where(Project.user_id == user.id)
+        query = query.where(
+            exists(
+                select(1).where(
+                    ProjectAccess.project_id == Project.id,
+                    ProjectAccess.user_id == user.id,
+                )
+            )
+        )
     result = await db.execute(query)
     project = result.scalar_one_or_none()
     if not project:
