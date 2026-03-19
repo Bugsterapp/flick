@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Blocks } from "lucide-react";
+import type { AnalysisFilters } from "@/lib/use-analysis-filters";
 
 type DeleteStep = "idle" | "name-confirm" | "final-warning" | "deleting";
 
