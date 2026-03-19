@@ -141,6 +141,7 @@ class OccurrenceResponse(BaseModel):
     session_id: str
     severity: str
     title: str
+    user_journey: Optional[list]
     replay_url: Optional[str]
     replay_embed_token: Optional[str]
     session_metadata: Optional[dict]
@@ -181,6 +182,7 @@ def _occurrence_to_response(i: Issue) -> OccurrenceResponse:
         session_id=i.session_id,
         severity=i.severity,
         title=i.title,
+        user_journey=i.user_journey,
         replay_url=i.replay_url,
         replay_embed_token=i.replay_embed_token,
         session_metadata=i.session_metadata,
