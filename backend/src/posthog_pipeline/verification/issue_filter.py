@@ -1,9 +1,11 @@
+import asyncio
 import json
 import logging
 from typing import Any
 
 import sentry_sdk
 
+from app.config import settings
 from app.services.llm_client import traced, current_span
 
 logger = logging.getLogger(__name__)
@@ -85,7 +87,10 @@ Remember to return ONLY valid JSON with the format: {{"selected_indices": [idx1,
 """
 
     try:
-        response_text = await llm_client.generate(prompt=prompt, system=SYSTEM_PROMPT)
+        response_text = await asyncio.wait_for(
+            llm_client.generate(prompt=prompt, system=SYSTEM_PROMPT),
+            timeout=settings.LLM_TIMEOUT_SECONDS,
+        )
         
         # Clean up response (handle markdown code block markers if present)
         clean_text = response_text.strip()

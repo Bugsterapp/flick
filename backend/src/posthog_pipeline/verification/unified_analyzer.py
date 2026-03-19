@@ -12,6 +12,7 @@ from urllib.parse import urlparse, urlunparse
 
 import sentry_sdk
 
+from app.config import settings
 from src.posthog_pipeline.detection.clustering import SignalCluster
 from src.posthog_pipeline.filtering.feedback_filter import (
     FeedbackRuleDTO,
@@ -149,15 +150,29 @@ async def _analyze_single_cluster(
         _save_debug_artifacts(debug_dir, cluster_idx, images, prompt, system)
 
     try:
+        timeout = settings.LLM_TIMEOUT_SECONDS
         if images:
-            response = await llm_client.generate_with_images(
-                prompt=prompt, images=images, system=system,
+            response = await asyncio.wait_for(
+                llm_client.generate_with_images(
+                    prompt=prompt, images=images, system=system,
+                ),
+                timeout=timeout,
             )
         else:
-            response = await llm_client.generate(prompt)
+            response = await asyncio.wait_for(
+                llm_client.generate(prompt),
+                timeout=timeout,
+            )
 
         issues = _parse_issues(response)
         return _filter_issues_by_window(issues, cluster, session_start_ms)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "LLM call timed out after %.0fs for cluster %d [%s] — skipping",
+            settings.LLM_TIMEOUT_SECONDS, cluster_idx,
+            ", ".join(cluster.signal_names),
+        )
+        return []
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception(
@@ -204,14 +219,27 @@ async def analyze_general(
     )
 
     try:
+        timeout = settings.LLM_TIMEOUT_SECONDS
         if images:
-            response = await llm_client.generate_with_images(
-                prompt=prompt, images=images, system=system,
+            response = await asyncio.wait_for(
+                llm_client.generate_with_images(
+                    prompt=prompt, images=images, system=system,
+                ),
+                timeout=timeout,
             )
         else:
-            response = await llm_client.generate(prompt)
+            response = await asyncio.wait_for(
+                llm_client.generate(prompt),
+                timeout=timeout,
+            )
 
         return _parse_issues(response)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "General analysis LLM call timed out after %.0fs — skipping",
+            settings.LLM_TIMEOUT_SECONDS,
+        )
+        return []
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception("General analysis fallback failed")
