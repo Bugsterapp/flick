@@ -27,6 +27,7 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     review_required: Optional[bool] = None
+    analysis_filters: Optional[dict] = None
 
 
 class ProjectDeleteConfirm(BaseModel):
@@ -39,6 +40,7 @@ class ProjectResponse(BaseModel):
     posthog_host: str
     posthog_project_id: str
     review_required: bool = False
+    analysis_filters: Optional[dict] = None
     created_at: str
 
     class Config:
@@ -52,15 +54,7 @@ async def list_projects(user: AuthUser = Depends(get_current_user), db: AsyncSes
         query = query.where(Project.user_id == user.id)
     result = await db.execute(query)
     projects = result.scalars().all()
-    return [
-        ProjectResponse(
-            id=str(p.id), name=p.name, posthog_host=p.posthog_host,
-            posthog_project_id=p.posthog_project_id,
-            review_required=p.review_required,
-            created_at=p.created_at.isoformat(),
-        )
-        for p in projects
-    ]
+    return [_project_response(p) for p in projects]
 
 
 @router.post("/", response_model=ProjectResponse)
@@ -119,6 +113,7 @@ def _project_response(p: Project) -> ProjectResponse:
         posthog_host=p.posthog_host,
         posthog_project_id=p.posthog_project_id,
         review_required=p.review_required,
+        analysis_filters=p.analysis_filters,
         created_at=p.created_at.isoformat(),
     )
 
@@ -140,6 +135,8 @@ async def update_project(
 
     if body.review_required is not None:
         project.review_required = body.review_required
+    if body.analysis_filters is not None:
+        project.analysis_filters = body.analysis_filters if body.analysis_filters else None
 
     await db.commit()
     await db.refresh(project)
