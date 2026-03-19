@@ -48,7 +48,7 @@ GEMINI_PRO = "gemini-3-pro-preview"
 
 
 class LLMClient(Protocol):
-    async def generate(self, prompt: str, *, model: str | None = None) -> str: ...
+    async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str: ...
 
     async def generate_with_images(
         self,
@@ -79,13 +79,14 @@ class GeminiClient:
         self.client = _create_genai_client(api_key)
         self.default_model = GEMINI_FLASH
 
-    async def generate(self, prompt: str, *, model: str | None = None) -> str:
+    async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str:
         response = self.client.models.generate_content(
             model=model or self.default_model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
                 temperature=0,
+                system_instruction=system,
             ),
         )
         return response.text
@@ -118,12 +119,15 @@ class AnthropicClient:
         self.client = wrap_anthropic(raw_client) if _braintrust_enabled else raw_client
         self.default_model = "claude-sonnet-4-20250514"
 
-    async def generate(self, prompt: str, *, model: str | None = None) -> str:
-        response = self.client.messages.create(
-            model=model or self.default_model,
-            max_tokens=4096,
-            messages=[{"role": "user", "content": prompt}],
-        )
+    async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str:
+        kwargs: dict = {
+            "model": model or self.default_model,
+            "max_tokens": 4096,
+            "messages": [{"role": "user", "content": prompt}],
+        }
+        if system:
+            kwargs["system"] = system
+        response = self.client.messages.create(**kwargs)
         return response.content[0].text.strip()
 
     async def generate_with_images(
