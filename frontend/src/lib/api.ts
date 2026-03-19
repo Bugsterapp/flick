@@ -312,7 +312,19 @@ export const analysis = {
       `/api/projects/${projectId}/analysis/config`,
     ),
 
-  start: (projectId: string, sessionCount?: number, forceReprocess?: boolean, sessionIds?: string[], detectionMode?: string) =>
+  start: (
+    projectId: string,
+    sessionCount?: number,
+    forceReprocess?: boolean,
+    sessionIds?: string[],
+    detectionMode?: string,
+    filters?: {
+      person_distinct_id?: string;
+      visited_url?: string;
+      min_duration_seconds?: number;
+      has_console_errors?: boolean;
+    },
+  ) =>
     requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
       method: "POST",
       body: JSON.stringify({
@@ -320,6 +332,9 @@ export const analysis = {
         force_reprocess: forceReprocess || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
         detection_mode: "unified",
+        ...(filters && Object.values(filters).some((v) => v != null && v !== "" && v !== false)
+          ? { filters }
+          : {}),
       }),
     }),
 
@@ -478,6 +493,12 @@ export const pendingIssues = {
   stats: (projectId: string) =>
     requestBackend<{ pending: number; approved: number; rejected: number }>(
       `/api/projects/${projectId}/pending-issues/stats`,
+    ),
+
+  enableReplayEmbed: (projectId: string, id: string) =>
+    requestBackend<any>(
+      `/api/projects/${projectId}/pending-issues/${id}/enable-replay-embed`,
+      { method: "POST" },
     ),
 };
 
