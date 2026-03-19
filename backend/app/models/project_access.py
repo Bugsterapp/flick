@@ -16,10 +16,10 @@ class ProjectAccess(Base):
     )
     email: Mapped[str] = mapped_column(String(320), primary_key=True)
     user_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="CASCADE"), nullable=True,
+        UUID(as_uuid=True), nullable=True,
     )
     added_by: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("auth.users.id", ondelete="SET NULL"), nullable=True,
+        UUID(as_uuid=True), nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
