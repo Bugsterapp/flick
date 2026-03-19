@@ -86,7 +86,7 @@ async def _log_session_failure(
     session_id: str,
     error_message: str,
 ) -> None:
-    async with async_session() as db:
+    async def _do_log(db):
         db.add(
             SessionProcessingLog(
                 project_id=project_id,
@@ -98,7 +98,8 @@ async def _log_session_failure(
                 detection_source=None,
             )
         )
-        await db.commit()
+
+    await db_retry(_do_log)
 
 
 async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
