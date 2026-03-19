@@ -45,6 +45,15 @@ CREATE TABLE project_credentials (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE project_access (
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
+    added_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (project_id, email)
+);
+
 CREATE TABLE issue_groups (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -155,6 +164,10 @@ CREATE TABLE deleted_projects (
 );
 
 CREATE INDEX idx_projects_user_id ON projects(user_id);
+CREATE UNIQUE INDEX idx_project_access_project_email ON project_access (project_id, lower(email));
+CREATE UNIQUE INDEX idx_project_access_project_user ON project_access (project_id, user_id) WHERE user_id IS NOT NULL;
+CREATE INDEX idx_project_access_user_id ON project_access(user_id);
+CREATE INDEX idx_project_access_email ON project_access(lower(email));
 CREATE INDEX idx_deleted_projects_user ON deleted_projects(user_id);
 CREATE INDEX idx_deleted_projects_deleted_at ON deleted_projects(deleted_at);
 CREATE INDEX idx_issue_groups_project_id ON issue_groups(project_id);
@@ -193,118 +206,78 @@ ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integration_credentials ENABLE ROW LEVEL SECURITY;
 
+INSERT INTO project_access (project_id, email, user_id, added_by)
+SELECT
+    projects.id,
+    lower(trim(auth.users.email)),
+    projects.user_id,
+    projects.user_id
+FROM projects
+JOIN auth.users
+    ON auth.users.id = projects.user_id
+WHERE auth.users.email IS NOT NULL
+ON CONFLICT (project_id, email) DO UPDATE
+SET user_id = EXCLUDED.user_id;
+
+CREATE OR REPLACE FUNCTION has_project_access(p_project_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+    SELECT
+        current_user = 'uxmonitor'
+        OR EXISTS (
+            SELECT 1
+            FROM project_access
+            WHERE project_access.project_id = p_project_id
+              AND project_access.user_id = auth.uid()
+        );
+$$;
+
+GRANT EXECUTE ON FUNCTION has_project_access(UUID) TO authenticated;
+
 DROP POLICY IF EXISTS projects_owner_policy ON projects;
 CREATE POLICY projects_owner_policy
 ON projects
 FOR ALL
-USING (auth.uid() = user_id OR current_user = 'uxmonitor')
-WITH CHECK (auth.uid() = user_id OR current_user = 'uxmonitor');
+USING (has_project_access(id))
+WITH CHECK (auth.uid() = user_id OR has_project_access(id));
 
 DROP POLICY IF EXISTS issue_groups_owner_policy ON issue_groups;
 CREATE POLICY issue_groups_owner_policy
 ON issue_groups
 FOR ALL
-USING (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = issue_groups.project_id
-          AND projects.user_id = auth.uid()
-    )
-)
-WITH CHECK (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = issue_groups.project_id
-          AND projects.user_id = auth.uid()
-    )
-);
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 DROP POLICY IF EXISTS issues_owner_policy ON issues;
 CREATE POLICY issues_owner_policy
 ON issues
 FOR ALL
-USING (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = issues.project_id
-          AND projects.user_id = auth.uid()
-    )
-)
-WITH CHECK (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = issues.project_id
-          AND projects.user_id = auth.uid()
-    )
-);
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 DROP POLICY IF EXISTS pending_issues_owner_policy ON pending_issues;
 CREATE POLICY pending_issues_owner_policy
 ON pending_issues
 FOR ALL
-USING (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = pending_issues.project_id
-          AND projects.user_id = auth.uid()
-    )
-)
-WITH CHECK (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = pending_issues.project_id
-          AND projects.user_id = auth.uid()
-    )
-);
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 DROP POLICY IF EXISTS analysis_runs_owner_policy ON analysis_runs;
 CREATE POLICY analysis_runs_owner_policy
 ON analysis_runs
 FOR ALL
-USING (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = analysis_runs.project_id
-          AND projects.user_id = auth.uid()
-    )
-)
-WITH CHECK (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = analysis_runs.project_id
-          AND projects.user_id = auth.uid()
-    )
-);
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 DROP POLICY IF EXISTS integrations_owner_policy ON integrations;
 CREATE POLICY integrations_owner_policy
 ON integrations
 FOR SELECT
-USING (
-    current_user = 'uxmonitor'
-    OR EXISTS (
-        SELECT 1
-        FROM projects
-        WHERE projects.id = integrations.project_id
-          AND projects.user_id = auth.uid()
-    )
-);
+USING (has_project_access(project_id));
 
 DROP POLICY IF EXISTS project_credentials_deny_policy ON project_credentials;
 CREATE POLICY project_credentials_deny_policy
