@@ -152,7 +152,7 @@ async def delete_project(
     body: ProjectDeleteConfirm,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
-    background_tasks: BackgroundTasks = BackgroundTasks(),
+    background_tasks: BackgroundTasks,
 ):
     project = await get_project_for_user_or_admin(db, project_id, user)
 
