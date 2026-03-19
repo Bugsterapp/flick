@@ -537,6 +537,36 @@ async def slack_oauth_callback(
     }
 
 
+@router.post("/slack/refresh-channels")
+async def refresh_slack_channels(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await _verify_project(project_id, user, db)
+    config = await _get_integration_config(project.id, "slack", db)
+    bot_token = config.get("bot_token")
+    if not bot_token:
+        raise HTTPException(status_code=400, detail="Slack is not connected")
+
+    channels = await SlackClient.list_channels(bot_token)
+
+    creds_result = await db.execute(
+        select(IntegrationCredential).where(
+            IntegrationCredential.project_id == project.id,
+            IntegrationCredential.type == "slack",
+        )
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if credentials:
+        updated = dict(credentials.config)
+        updated["channels"] = channels
+        credentials.config = updated
+        await db.commit()
+
+    return {"ok": True, "channels": channels}
+
+
 async def _exchange_slack_code(code: str) -> dict:
     async with httpx.AsyncClient(timeout=15) as client:
         resp = await client.post(

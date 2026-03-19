@@ -21,7 +21,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
 import { DashboardAuthContext } from "@/lib/dashboard-auth-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { motion } from "framer-motion";
+
 
 const CACHE_KEY_PROJECTS = "cachedProjects";
 const CACHE_KEY_SELECTED = "currentProjectId";
@@ -196,7 +196,7 @@ export default function DashboardLayout({
         {/* Logo */}
         <div className="px-5 h-16 flex items-center">
           <Link href="/" className="flex items-center gap-2 group">
-            <img src="/flick-new-logo.svg" alt="Bugster" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
+            <img src="/Bugster-Logo.svg" alt="Bugster" className="h-7 w-auto transition-transform duration-200 ease-out group-hover:scale-[1.03]" />
           </Link>
         </div>
 
@@ -319,107 +319,18 @@ export default function DashboardLayout({
 
       {/* Main content */}
       <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
-        {!authChecked ? (
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 50% 0 0)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: -2,
-                  x: 2
-                }}
-                animate={{ opacity: [0, 1, 1, 0, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
-              />
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 0 0 50%)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: 10,
-                  x: -10
-                }}
-                animate={{ opacity: [0, 0, 1, 1, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
-              />
-            </div>
-            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
-          </div>
-        ) : (currentProject || canRenderWithoutProject) ? (
+        {/* Full-screen cover that hides the layout flash during the login→dashboard transition */}
+        {!ready && (
+          <div className="fixed inset-0 z-50 bg-vanilla-100" />
+        )}
+        {(currentProject || canRenderWithoutProject) && authChecked ? (
           <ProjectContext.Provider value={currentProject}>
             <DashboardAuthContext.Provider value={{ isAdmin, canManageProject }}>
               {children}
             </DashboardAuthContext.Provider>
           </ProjectContext.Provider>
-        ) : loading ? (
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 50% 0 0)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: -2,
-                  x: 2
-                }}
-                animate={{ opacity: [0, 1, 1, 0, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
-              />
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 0 0 50%)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: 10,
-                  x: -10
-                }}
-                animate={{ opacity: [0, 0, 1, 1, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
-              />
-            </div>
-            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
-          </div>
-        ) : projectList.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <img src="/flick-new-icon.svg" alt="Bugster" className="h-10 w-10 animate-pulse" />
-            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Redirecting to setup...</span>
-          </div>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 50% 0 0)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: -2,
-                  x: 2
-                }}
-                animate={{ opacity: [0, 1, 1, 0, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
-              />
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 0 0 50%)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: 10,
-                  x: -10
-                }}
-                animate={{ opacity: [0, 0, 1, 1, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
-              />
-            </div>
-            <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Loading workspace</span>
-          </div>
+          <div className="h-full" />
         )}
       </main>
     </div>
