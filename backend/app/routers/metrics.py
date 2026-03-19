@@ -13,7 +13,7 @@ from app.models.project import Project
 from app.models.issue import Issue
 from app.models.session_processing_log import SessionProcessingLog
 from app.models.detector_metric import DetectorRunMetric
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +98,8 @@ async def get_overview_metrics(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     await _verify_project(project_id, user, db)
     pid = uuid.UUID(project_id)
     cutoff = _time_filter(days)
@@ -209,6 +211,8 @@ async def get_detector_metrics(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     await _verify_project(project_id, user, db)
     pid = uuid.UUID(project_id)
     cutoff = _time_filter(days)

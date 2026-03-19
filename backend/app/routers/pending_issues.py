@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
 from app.database import get_db
 from app.models.integration_credential import IntegrationCredential
 from app.models.issue import Issue
@@ -178,6 +178,8 @@ async def get_stats(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -201,6 +203,8 @@ async def list_pending_issues(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -220,6 +224,8 @@ async def approve_all(
     db: AsyncSession = Depends(get_db),
     batch_size: int = 100,
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -256,6 +262,8 @@ async def get_pending_issue(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
 
     result = await db.execute(
@@ -278,6 +286,8 @@ async def approve_issue(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
 
     result = await db.execute(
@@ -311,6 +321,8 @@ async def reject_issue(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
 
     result = await db.execute(

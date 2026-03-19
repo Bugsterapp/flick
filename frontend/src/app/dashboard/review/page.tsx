@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { pendingIssues as pendingApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
@@ -29,8 +30,11 @@ function timeAgo(dateStr: string): string {
 }
 
 export default function ReviewPage() {
+  const { isAdmin } = useDashboardAuth();
   const project = useProject();
   const queryClient = useQueryClient();
+
+  if (!isAdmin) return null;
   const [tab, setTab] = useState<"pending" | "approved" | "rejected">("pending");
   const [toast, setToast] = useState("");
   const [rejectingId, setRejectingId] = useState<string | null>(null);

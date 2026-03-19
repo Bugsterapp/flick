@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { metrics as metricsApi } from "@/lib/api";
 import {
   BarChart3,
@@ -216,7 +217,10 @@ function DetectorRow({ d, rank }: { d: any; rank: number }) {
 }
 
 export default function MetricsPage() {
+  const { isAdmin } = useDashboardAuth();
   const project = useProject();
+
+  if (!isAdmin) return null;
   const [days, setDays] = useState(30);
 
   const { data: overview, isLoading: overviewLoading } = useQuery({
