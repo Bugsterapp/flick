@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { pendingIssues as pendingApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
@@ -27,10 +28,13 @@ import { useState, useEffect, useRef } from "react";
 type Tab = "overview" | "journey" | "technical";
 
 export default function PendingIssueDetailPage() {
+  const { isAdmin } = useDashboardAuth();
   const { id } = useParams();
   const router = useRouter();
   const project = useProject();
   const queryClient = useQueryClient();
+
+  if (!isAdmin) return null;
   const [toast, setToast] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [showRejectModal, setShowRejectModal] = useState(false);

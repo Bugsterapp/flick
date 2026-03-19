@@ -178,6 +178,8 @@ async def get_stats(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -201,6 +203,8 @@ async def list_pending_issues(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -258,6 +262,8 @@ async def get_pending_issue(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
     await _get_project_for_user(db, project_id, user)
 
     result = await db.execute(

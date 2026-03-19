@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { auditLogs as auditLogsApi, analysis as analysisApi } from "@/lib/api";
 import {
   Filter,
@@ -101,7 +102,10 @@ function formatSessionDuration(seconds: number | null): string {
 }
 
 export default function AuditLogsPage() {
+  const { isAdmin } = useDashboardAuth();
   const project = useProject();
+
+  if (!isAdmin) return null;
   const [statusFilter, setStatusFilter] = useState("");
   const [runFilter, setRunFilter] = useState("");
   const [sessionIdFilter, setSessionIdFilter] = useState("");

@@ -2,13 +2,13 @@ import uuid
 from typing import List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models.session_processing_log import SessionProcessingLog
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
 
 router = APIRouter(prefix="/api/projects/{project_id}/audit-logs", tags=["audit-logs"])
 
@@ -64,6 +64,8 @@ async def list_audit_logs(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     await get_project_for_user_or_admin(db, project_id, user)
     pid = uuid.UUID(project_id)
 
@@ -88,6 +90,8 @@ async def get_audit_log_stats(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     await get_project_for_user_or_admin(db, project_id, user)
     pid = uuid.UUID(project_id)
 
