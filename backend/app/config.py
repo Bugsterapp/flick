@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     SENTRY_ENVIRONMENT: str = "development"
     ADMIN_EMAILS: str = ""
     SLACK_AUTO_NOTIFY_ENABLED: bool = False
+    MAX_CLUSTERS_PER_SESSION: int = 3
 
     # Detectors
     ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = True
