@@ -72,7 +72,7 @@ export default function DashboardPage() {
 
 function DashboardContent() {
   const project = useProject();
-  const { isAuthenticated } = useDashboardAuth();
+  const { isAuthenticated, isAdmin } = useDashboardAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -256,7 +256,7 @@ function DashboardContent() {
         </div>
 
         <div className="flex items-center gap-3">
-          {isAuthenticated && (
+          {isAdmin && (
             isRunning ? (
               <div className="flex items-center gap-3 border border-dark-900/10 rounded-lg px-3 py-1.5 bg-vanilla-100">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500 shrink-0" />
