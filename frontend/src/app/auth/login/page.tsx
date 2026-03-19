@@ -5,10 +5,25 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { Loader2 } from "lucide-react";
-
 import { Button } from "@/components/landing/ui/button";
 
-import { motion } from "framer-motion";
+function GoogleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg">
+      <path d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844a4.14 4.14 0 01-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615z" fill="#4285F4"/>
+      <path d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 009 18z" fill="#34A853"/>
+      <path d="M3.964 10.71A5.41 5.41 0 013.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 000 9c0 1.452.348 2.827.957 4.042l3.007-2.332z" fill="#FBBC05"/>
+      <path d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 00.957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z" fill="#EA4335"/>
+    </svg>
+  );
+}
+
+function friendlyError(msg: string): string {
+  if (msg.includes("Invalid login credentials")) {
+    return "Incorrect email or password. If you signed up with Google, use the Google button below.";
+  }
+  return msg;
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -36,13 +51,25 @@ export default function LoginPage() {
         email,
         password,
       });
-      if (loginError) {
-        throw loginError;
-      }
+      if (loginError) throw loginError;
       router.push("/dashboard");
     } catch (err: any) {
-      setError(err.message || "Login failed");
+      setError(friendlyError(err.message || "Login failed"));
       setLoading(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: window.location.origin + "/auth/callback",
+      },
+    });
+    if (error) {
+      setError(error.message);
     }
   }
 
@@ -50,33 +77,8 @@ export default function LoginPage() {
     <div className="w-full max-w-[400px]">
       {loading && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-vanilla-100">
-          <div className="flex flex-col items-center justify-center h-full gap-4">
-            <div className="relative w-16 h-16 flex items-center justify-center -rotate-45 mb-2">
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 50% 0 0)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: -2,
-                  x: 2
-                }}
-                animate={{ opacity: [0, 1, 1, 0, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
-              />
-              <motion.img 
-                src="/chamaleon-footprint.svg" 
-                className="absolute w-16 h-auto object-contain"
-                style={{ 
-                  clipPath: "inset(0 0 0 50%)",
-                  filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
-                  y: 10,
-                  x: -10
-                }}
-                animate={{ opacity: [0, 0, 1, 1, 0] }}
-                transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
-              />
-            </div>
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-5 w-5 text-dark-600/40 animate-spin" />
             <span className="font-mono text-[11px] font-medium tracking-widest uppercase text-dark-600/50">Signing in</span>
           </div>
         </div>
@@ -87,20 +89,39 @@ export default function LoginPage() {
           Login
         </h1>
         <p className="text-dark-600 font-sans text-sm">
-          Welcome back to Flick!
+          Welcome back to Bugster!
         </p>
+      </div>
+
+      <button
+        onClick={handleGoogleSignIn}
+        disabled={loading}
+        type="button"
+        className="w-full flex items-center justify-center gap-3 px-4 py-3 bg-white border-[1.5px] border-dark-900/20 rounded-[14px] text-sm font-medium text-dark-900 hover:bg-vanilla-100 transition-colors active:scale-[0.97] disabled:opacity-50"
+      >
+        <GoogleIcon />
+        Continue with Google
+      </button>
+
+      <div className="relative my-6">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-dark-900/10" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-white px-3 text-dark-600/50 font-mono uppercase tracking-wider">or</span>
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4 mb-6">
         {error && (
-          <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-flick">
+          <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-[14px]">
             {error}
           </div>
         )}
 
         <div className="space-y-1">
           <label htmlFor="email" className="block font-sans text-xs font-medium text-dark-600 ml-1">
-            Email address *
+            Email address
           </label>
           <input
             type="email"
@@ -126,11 +147,11 @@ export default function LoginPage() {
           />
         </div>
 
-        <Button disableScramble={false} type="submit" disabled={loading} className="w-full !py-3.5 !mt-6" size="large" variant="accent">
+        <Button type="submit" disabled={loading} className="w-full !py-3.5 !mt-6" size="large" variant="accent">
           {loading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Authenticating...
+              Signing in...
             </>
           ) : (
             "CONTINUE"
@@ -138,17 +159,8 @@ export default function LoginPage() {
         </Button>
       </form>
 
-      <div className="mt-8 bg-vanilla-200 border border-dark-900/10 rounded-[14px] p-4">
-        <p className="font-sans text-sm text-dark-900 font-medium leading-relaxed">
-          "The response was mind blowing. What used to take us hours reproducing a bug now takes one second."
-        </p>
-        <p className="font-sans text-xs text-dark-600 mt-2">
-          - Engineering Manager using <span className="font-bold text-dark-900">Flick</span>
-        </p>
-      </div>
-
       <p className="mt-8 text-center text-sm text-dark-600 font-sans">
-        Don't have an account?{" "}
+        Don&apos;t have an account?{" "}
         <Link href="/auth/signup" className="text-dark-900 hover:text-sky-500 underline underline-offset-4 transition-colors">
           Sign up
         </Link>
