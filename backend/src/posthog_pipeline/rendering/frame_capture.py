@@ -72,7 +72,7 @@ def _event_ts(event: dict, default: int = 0) -> int:
 
 
 _CLUSTER_FRAME_OFFSETS_MS = (-4000, -2000, 0, 2000, 4000)
-_MAX_CLUSTER_FRAMES = 5
+_MAX_CLUSTER_FRAMES = len(_CLUSTER_FRAME_OFFSETS_MS)
 
 
 async def capture_cluster_frames(
@@ -335,7 +335,6 @@ async def _render_batch(
     page: Any,
     events_by_window: dict[str, list[dict]],
     tasks: list[_CaptureTask],
-    first_ts: int,
 ) -> list[bytes | None]:
     """Render multiple timestamps reusing the page setup across frames.
 
@@ -350,11 +349,15 @@ async def _render_batch(
     """
     results: list[bytes | None] = [None] * len(tasks)
     current_window_id: str | None = None
+    failed_windows: set[str] = set()
 
     for idx, task in enumerate(tasks):
         window_id = _choose_active_window(events_by_window, task.target_ts)
         if not window_id:
             logger.warning("Batch: no active window for ts=%d", task.target_ts)
+            continue
+
+        if window_id in failed_windows:
             continue
 
         if window_id != current_window_id:
@@ -365,6 +368,7 @@ async def _render_batch(
                     "Batch: window %s has < 2 events, skipping", window_id,
                 )
                 current_window_id = None
+                failed_windows.add(window_id)
                 continue
 
             events_json = json.dumps(source_events, separators=(",", ":"))
@@ -374,6 +378,7 @@ async def _render_batch(
                     window_id, len(events_json),
                 )
                 current_window_id = None
+                failed_windows.add(window_id)
                 continue
 
             await page.set_content(_MINIMAL_HTML)
@@ -390,6 +395,7 @@ async def _render_batch(
                     "Batch: failed to parse events for window=%s", window_id,
                 )
                 current_window_id = None
+                failed_windows.add(window_id)
                 continue
 
             if ok != "ok":
@@ -397,6 +403,7 @@ async def _render_batch(
                     "Batch: event parse returned %s for window=%s", ok, window_id,
                 )
                 current_window_id = None
+                failed_windows.add(window_id)
                 continue
 
             logger.info(
@@ -508,7 +515,7 @@ async def _dispatch_render(
                 lambda err: logger.warning("Browser JS error: %s", err),
             )
             return await _render_batch(
-                page, events_by_window, tasks, first_ts,
+                page, events_by_window, tasks,
             )
         finally:
             await browser.close()

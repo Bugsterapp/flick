@@ -24,6 +24,8 @@ class SignalCluster:
     def center_of_gravity(self) -> int:
         """Median timestamp of the cluster's findings."""
         timestamps = sorted(f.timestamp for f in self.findings)
+        if not timestamps:
+            return 0
         mid = len(timestamps) // 2
         if len(timestamps) % 2 == 0:
             return (timestamps[mid - 1] + timestamps[mid]) // 2
