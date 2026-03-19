@@ -20,11 +20,19 @@ STALE_RUN_THRESHOLD = timedelta(minutes=10)
 router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis"])
 
 
+class AnalysisFilters(BaseModel):
+    person_distinct_id: Optional[str] = None
+    visited_url: Optional[str] = None
+    min_duration_seconds: Optional[int] = None
+    has_console_errors: Optional[bool] = None
+
+
 class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
+    filters: Optional[AnalysisFilters] = None
 
 
 class AnalysisRunResponse(BaseModel):
@@ -131,6 +139,8 @@ async def start_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
+    filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
+
     if is_cloud_tasks_enabled():
         enqueue_discover_and_process(
             project_id=str(project.id),
@@ -139,6 +149,7 @@ async def start_analysis(
             force_reprocess=req.force_reprocess,
             session_ids=session_ids,
             detection_mode=req.detection_mode,
+            filters=filters_dict,
         )
     else:
         from app.workers.replay_processor import process_replays
@@ -150,6 +161,7 @@ async def start_analysis(
             force_reprocess=req.force_reprocess,
             session_ids=session_ids,
             detection_mode=req.detection_mode,
+            filters=filters_dict,
         )
 
     return _to_run_response(run)
