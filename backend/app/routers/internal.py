@@ -97,6 +97,12 @@ class DiscoverAndEnqueueRequest(BaseModel):
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
+    filters: Optional[dict] = None
+
+
+class ArchiveDeleteRequest(BaseModel):
+    project_id: str
+    deleted_by: str
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +144,18 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         force_reprocess=req.force_reprocess,
         session_ids=req.session_ids,
         detection_mode=req.detection_mode,
+        filters=req.filters,
     )
+    return {"status": "ok"}
+
+
+@router.post("/archive-and-delete-project")
+async def archive_and_delete_project_endpoint(req: ArchiveDeleteRequest):
+    """Archive all project data to deleted_projects, then hard-delete. Called by Cloud Tasks."""
+    from app.workers.project_deleter import archive_and_delete_project
+
+    logger.info("Task received: archive and delete project %s", req.project_id)
+    await archive_and_delete_project(req.project_id, req.deleted_by)
     return {"status": "ok"}
 
 
@@ -151,7 +168,9 @@ async def discover_new_sessions():
     from app.services.cloud_tasks import enqueue_discover_and_process
 
     async with async_session() as db:
-        result = await db.execute(select(Project))
+        result = await db.execute(
+            select(Project).where(Project.deleted_at.is_(None))
+        )
         projects = list(result.scalars().all())
 
     enqueued_runs = 0

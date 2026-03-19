@@ -37,6 +37,8 @@ else:
 
     class _NoopSpan:
         def log(self, **kwargs): pass
+        def export(self): return None
+        def permalink(self): return None
 
     def current_span():
         return _NoopSpan()

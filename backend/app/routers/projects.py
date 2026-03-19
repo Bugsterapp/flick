@@ -1,8 +1,9 @@
 import uuid
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import httpx
@@ -12,6 +13,7 @@ from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.auth import AuthUser, get_current_user, is_admin, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
+from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_archive_and_delete
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -25,6 +27,10 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     review_required: Optional[bool] = None
+
+
+class ProjectDeleteConfirm(BaseModel):
+    confirm_name: str
 
 
 class ProjectResponse(BaseModel):
@@ -41,7 +47,7 @@ class ProjectResponse(BaseModel):
 
 @router.get("/", response_model=List[ProjectResponse])
 async def list_projects(user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    query = select(Project).order_by(Project.created_at.desc())
+    query = select(Project).where(Project.deleted_at.is_(None)).order_by(Project.created_at.desc())
     if not is_admin(user):
         query = query.where(Project.user_id == user.id)
     result = await db.execute(query)
@@ -140,9 +146,36 @@ async def update_project(
     return _project_response(project)
 
 
-@router.delete("/{project_id}")
-async def delete_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+@router.delete("/{project_id}", status_code=202)
+async def delete_project(
+    project_id: str,
+    body: ProjectDeleteConfirm,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks,
+):
     project = await get_project_for_user_or_admin(db, project_id, user)
-    await db.delete(project)
+
+    if body.confirm_name != project.name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project name does not match",
+        )
+
+    project.deleted_at = datetime.now(timezone.utc)
     await db.commit()
-    return {"ok": True}
+
+    if is_cloud_tasks_enabled():
+        enqueue_archive_and_delete(
+            project_id=str(project.id),
+            deleted_by=str(user.id),
+        )
+    else:
+        from app.workers.project_deleter import archive_and_delete_project
+        background_tasks.add_task(
+            archive_and_delete_project,
+            str(project.id),
+            str(user.id),
+        )
+
+    return {"ok": True, "status": "deleting"}

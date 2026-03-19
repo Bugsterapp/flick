@@ -108,6 +108,7 @@ def enqueue_discover_and_process(
     force_reprocess: bool = False,
     session_ids: list[str] | None = None,
     detection_mode: str = "unified",
+    filters: dict | None = None,
 ) -> str | None:
     return enqueue_task(
         "/internal/discover-and-enqueue",
@@ -118,5 +119,19 @@ def enqueue_discover_and_process(
             "force_reprocess": force_reprocess,
             "session_ids": session_ids,
             "detection_mode": detection_mode,
+            "filters": filters,
+        },
+    )
+
+
+def enqueue_archive_and_delete(
+    project_id: str,
+    deleted_by: str,
+) -> str | None:
+    return enqueue_task(
+        "/internal/archive-and-delete-project",
+        {
+            "project_id": project_id,
+            "deleted_by": deleted_by,
         },
     )

@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
-from src.posthog_pipeline.client.types import SessionRecordingMetadata
+from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRecordingMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,7 @@ class SessionDiscoveryContext:
     date_to: Optional[str] = None
     selected_session_ids: Optional[list[str]] = None
     min_completed_age_hours: int = 2
+    filters: Optional[SessionDiscoveryFilters] = None
 
 
 async def discover_sessions(
@@ -36,19 +37,46 @@ async def discover_sessions(
     """
     Phase 0: discover candidate sessions for ingestion.
 
-    Filtering is intentionally minimal for now:
-    - keep completed recordings only (ongoing=False and end_time set)
-    - keep recordings older than min_completed_age_hours
+    When filters are present, a HogQL pre-query resolves matching session IDs
+    server-side in ClickHouse before paginating through the REST API.
     """
     session_limit = max(1, context.session_limit)
+
+    if context.filters and not context.filters.is_empty():
+        logger.info(
+            "discover_sessions: running HogQL pre-filter (filters=%s)",
+            context.filters.model_dump(exclude_none=True),
+        )
+        hogql_limit = min(session_limit * 3, 1000)
+        filtered_ids = await client.query_filtered_session_ids(
+            filters=context.filters,
+            date_from=context.date_from or "-7d",
+            date_to=context.date_to,
+            limit=hogql_limit,
+        )
+        if not filtered_ids:
+            logger.warning("discover_sessions: HogQL pre-filter returned 0 sessions")
+            return []
+        existing = set(context.selected_session_ids or [])
+        merged = list(existing | set(filtered_ids)) if existing else filtered_ids
+        context = SessionDiscoveryContext(
+            trigger_mode=context.trigger_mode,
+            session_limit=context.session_limit,
+            date_from=context.date_from or "-30d",
+            date_to=context.date_to,
+            selected_session_ids=merged,
+            min_completed_age_hours=context.min_completed_age_hours,
+            filters=None,
+        )
+
     selected_ids = set(context.selected_session_ids or [])
     collected: list[SessionRecordingMetadata] = []
     offset = 0
     page_limit = min(100, max(25, session_limit))
-    max_pages = 10
+    max_pages = 50
 
     logger.info(
-        "discover_sessions: mode=%s, limit=%d, date_from=%s, date_to=%s, "
+        "discover_sessions: mode=%s, target=%d, date_from=%s, date_to=%s, "
         "selected_ids=%s, min_age_hours=%d",
         context.trigger_mode, session_limit, context.date_from, context.date_to,
         list(selected_ids) if selected_ids else None,
@@ -59,8 +87,9 @@ async def discover_sessions(
     skipped_ongoing = 0
     skipped_too_new = 0
     skipped_not_selected = 0
+    page_num = 0
 
-    for page_num in range(max_pages):
+    while page_num < max_pages and len(collected) < session_limit:
         page = await client.list_recordings(
             limit=page_limit,
             offset=offset,
@@ -72,8 +101,8 @@ async def discover_sessions(
             break
 
         logger.debug(
-            "discover_sessions: page %d returned %d recordings (offset=%d)",
-            page_num, len(page.results), offset,
+            "discover_sessions: page %d returned %d recordings (offset=%d, collected=%d/%d)",
+            page_num, len(page.results), offset, len(collected), session_limit,
         )
 
         for recording in page.results:
@@ -101,24 +130,28 @@ async def discover_sessions(
                 skipped_not_selected += 1
                 continue
             collected.append(recording)
+            if len(collected) >= session_limit:
+                break
 
         offset += page_limit
+        page_num += 1
         if len(page.results) < page_limit:
             break
 
     logger.info(
         "discover_sessions: scanned %d recordings across %d pages — "
-        "collected=%d, skipped_ongoing=%d, skipped_too_new=%d, skipped_not_selected=%d",
-        total_seen, min(page_num + 1 if 'page_num' in dir() else 1, max_pages),
+        "target=%d, collected=%d, skipped_ongoing=%d, skipped_too_new=%d, "
+        "skipped_not_selected=%d",
+        total_seen, page_num, session_limit,
         len(collected), skipped_ongoing, skipped_too_new, skipped_not_selected,
     )
 
     if selected_ids and not collected:
         logger.warning(
             "discover_sessions: NONE of the selected sessions (%s) were found "
-            "in %d scanned recordings. They may be outside the date range (%s) "
-            "or beyond the pagination limit (%d pages x %d per page).",
-            list(selected_ids), total_seen, context.date_from,
+            "in %d scanned recordings across %d pages. They may be outside the "
+            "date range (%s) or beyond the pagination safety cap (%d pages x %d per page).",
+            list(selected_ids), total_seen, page_num, context.date_from,
             max_pages, page_limit,
         )
 
@@ -126,11 +159,16 @@ async def discover_sessions(
     return sorted_sessions[:session_limit]
 
 
-def build_manual_ui_context(session_limit: int, date_from: str = "-7d") -> SessionDiscoveryContext:
+def build_manual_ui_context(
+    session_limit: int,
+    date_from: str = "-7d",
+    filters: Optional[SessionDiscoveryFilters] = None,
+) -> SessionDiscoveryContext:
     return SessionDiscoveryContext(
         trigger_mode=DiscoveryTriggerMode.MANUAL_UI,
         session_limit=session_limit,
         date_from=date_from,
+        filters=filters,
     )
 
 

@@ -20,11 +20,19 @@ STALE_RUN_THRESHOLD = timedelta(minutes=10)
 router = APIRouter(prefix="/api/projects/{project_id}/analysis", tags=["analysis"])
 
 
+class AnalysisFilters(BaseModel):
+    person_distinct_id: Optional[str] = None
+    visited_url: Optional[str] = None
+    min_duration_seconds: Optional[int] = None
+    has_console_errors: Optional[bool] = None
+
+
 class AnalysisRequest(BaseModel):
     session_count: int = Field(default=10, ge=1)
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
+    filters: Optional[AnalysisFilters] = None
 
 
 class AnalysisRunResponse(BaseModel):
@@ -45,6 +53,41 @@ class AnalysisRunResponse(BaseModel):
 
 async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> Project:
     return await get_project_for_user_or_admin(db, project_id, user)
+
+
+@router.get("/runs", response_model=list[AnalysisRunResponse])
+async def list_runs(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    pid = uuid.UUID(project_id)
+
+    result = await db.execute(
+        select(AnalysisRun)
+        .where(AnalysisRun.project_id == pid)
+        .order_by(desc(AnalysisRun.started_at))
+        .limit(10)
+    )
+    runs = result.scalars().all()
+
+    responses = []
+    for run in runs:
+        progress = get_run_progress(str(run.id))
+        responses.append(AnalysisRunResponse(
+            id=str(run.id),
+            status=run.status,
+            sessions_total=run.sessions_total,
+            sessions_processed=run.sessions_processed,
+            issues_found=run.issues_found,
+            started_at=run.started_at.isoformat(),
+            completed_at=run.completed_at.isoformat() if run.completed_at else None,
+            current_phase=progress.get("current_phase") if progress else None,
+            phase_message=progress.get("phase_message") if progress else None,
+            current_session_id=progress.get("current_session_id") if progress else None,
+        ))
+    return responses
 
 
 @router.post("/start", response_model=AnalysisRunResponse)
@@ -96,6 +139,8 @@ async def start_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
+    filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
+
     if is_cloud_tasks_enabled():
         enqueue_discover_and_process(
             project_id=str(project.id),
@@ -104,6 +149,7 @@ async def start_analysis(
             force_reprocess=req.force_reprocess,
             session_ids=session_ids,
             detection_mode=req.detection_mode,
+            filters=filters_dict,
         )
     else:
         from app.workers.replay_processor import process_replays
@@ -115,6 +161,7 @@ async def start_analysis(
             force_reprocess=req.force_reprocess,
             session_ids=session_ids,
             detection_mode=req.detection_mode,
+            filters=filters_dict,
         )
 
     return _to_run_response(run)

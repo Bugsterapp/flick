@@ -10,6 +10,7 @@ import orjson
 
 from .types import (
     RecordingsListResponse,
+    SessionDiscoveryFilters,
     SessionQueryEvent,
     SessionRecordingMetadata,
     SnapshotSourcesResponse,
@@ -257,6 +258,76 @@ class PipelinePostHogClient:
         )
         return _parse_hogql_results(resp.json())
 
+    async def query_filtered_session_ids(
+        self,
+        filters: SessionDiscoveryFilters,
+        date_from: str = "-7d",
+        date_to: str | None = None,
+        limit: int = 500,
+    ) -> list[str]:
+        """Use HogQL to find session IDs matching the given filters server-side."""
+        conditions: list[str] = []
+
+        date_from_clause = _date_from_to_hogql(date_from)
+        if date_from_clause:
+            conditions.append(f"min_first_timestamp >= {date_from_clause}")
+        if date_to:
+            date_to_clause = _date_from_to_hogql(date_to)
+            if date_to_clause:
+                conditions.append(f"min_first_timestamp <= {date_to_clause}")
+
+        if filters.person_distinct_id:
+            escaped = _escape_hogql(filters.person_distinct_id)
+            conditions.append(f"distinct_id = '{escaped}'")
+        if filters.visited_url:
+            escaped = _escape_hogql_like(filters.visited_url)
+            conditions.append(f"first_url LIKE '%{escaped}%'")
+        if filters.min_duration_seconds and filters.min_duration_seconds > 0:
+            conditions.append(
+                f"active_milliseconds / 1000 >= {int(filters.min_duration_seconds)}"
+            )
+        if filters.has_console_errors:
+            conditions.append("console_error_count > 0")
+
+        where = " AND ".join(conditions) if conditions else "1=1"
+        query = (
+            f"SELECT DISTINCT session_id "
+            f"FROM session_replay_events "
+            f"WHERE {where} "
+            f"ORDER BY min_first_timestamp DESC "
+            f"LIMIT {int(limit)}"
+        )
+
+        logger.info("query_filtered_session_ids: %s", query)
+
+        payload = {
+            "query": {
+                "kind": "HogQLQuery",
+                "query": query,
+            },
+            "name": "filtered_session_discovery",
+        }
+
+        resp = await self._request_with_retry(
+            "POST",
+            f"{self.project_base_url}/query/",
+            label="query_filtered_session_ids",
+            timeout=max(self.timeout_seconds, 60.0),
+            json=payload,
+        )
+        data = resp.json()
+        raw_results = data.get("results", [])
+        session_ids: list[str] = []
+        for row in raw_results:
+            if isinstance(row, list) and row:
+                session_ids.append(str(row[0]))
+            elif isinstance(row, dict) and "session_id" in row:
+                session_ids.append(str(row["session_id"]))
+        logger.info(
+            "query_filtered_session_ids: found %d matching sessions", len(session_ids),
+        )
+        return session_ids
+
     async def get_sharing(self, session_id: str) -> dict[str, Any]:
         resp = await self._request_with_retry(
             "GET",
@@ -287,6 +358,26 @@ class PipelinePostHogClient:
 def _escape_hogql(value: str) -> str:
     """Escape a value for safe interpolation inside a single-quoted HogQL string literal."""
     return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _escape_hogql_like(value: str) -> str:
+    """Escape a value for use inside a HogQL LIKE pattern (literal match)."""
+    return _escape_hogql(value).replace("%", "\\%").replace("_", "\\_")
+
+
+def _date_from_to_hogql(date_from: str) -> str | None:
+    """Convert a relative date string like '-7d' to a HogQL expression."""
+    import re as _re
+
+    m = _re.match(r"^-(\d+)([dhm])$", date_from.strip())
+    if not m:
+        return None
+    amount, unit = int(m.group(1)), m.group(2)
+    interval_map = {"d": "DAY", "h": "HOUR", "m": "MINUTE"}
+    interval = interval_map.get(unit)
+    if not interval:
+        return None
+    return f"now() - INTERVAL {amount} {interval}"
 
 
 def _parse_hogql_results(payload: dict[str, Any]) -> list[SessionQueryEvent]:

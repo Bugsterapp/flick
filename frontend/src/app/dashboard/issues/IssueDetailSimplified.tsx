@@ -187,10 +187,6 @@ export function IssueDetailSimplifiedInner() {
         return;
       }
       if (e.key === "2" && !e.metaKey && !e.ctrlKey) {
-        updateGroup.mutate({ status: "accepted" });
-        return;
-      }
-      if (e.key === "3" && !e.metaKey && !e.ctrlKey) {
         updateGroup.mutate({ status: "resolved" });
         return;
       }
@@ -244,18 +240,14 @@ export function IssueDetailSimplifiedInner() {
 
   const currentIdx = occurrences.findIndex((o: any) => o.id === selectedOcc?.id);
   const affectedUsersList = Array.from(
-    new Set(occurrences.map((o: any) => o.session_metadata?.distinct_id || o.session_id))
+    new Set(occurrences.map((o: any) => o.session_metadata?.person || o.session_id))
   ).filter(Boolean);
 
-  let statusLabel = "New";
-  let statusColor = "bg-gray-100 text-dark-600";
-  if (group.status === "resolved" || group.feedback === "false_positive" || group.feedback === "not_relevant") {
-    statusLabel = "Closed";
-    statusColor = "bg-green-100 text-green-700 border border-green-200";
-  } else if (group.status === "accepted") {
-    statusLabel = "In Progress";
-    statusColor = "bg-sky-100 text-sky-700 border border-sky-200";
-  }
+  const isResolved = group.status === "resolved" || group.feedback === "false_positive" || group.feedback === "not_relevant";
+  const statusLabel = isResolved ? "Resolved" : "Open";
+  const statusColor = isResolved
+    ? "bg-green-100 text-green-700 border border-green-200"
+    : "bg-sky-100 text-sky-700 border border-sky-200";
 
   const occMeta = selectedOcc?.session_metadata || {};
 
@@ -311,18 +303,9 @@ export function IssueDetailSimplifiedInner() {
                     updateGroup.mutate({ status: "open", feedback: null, feedback_note: null });
                     setShowStatusMenu(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-vanilla-100"
-                >
-                  Move to New
-                </button>
-                <button
-                  onClick={() => {
-                    updateGroup.mutate({ status: "accepted" });
-                    setShowStatusMenu(false);
-                  }}
                   className="w-full text-left px-3 py-2 text-sm text-sky-700 hover:bg-vanilla-100"
                 >
-                  Move to In Progress
+                  Open
                 </button>
                 <button
                   onClick={() => {
@@ -392,7 +375,7 @@ export function IssueDetailSimplifiedInner() {
                 {selectedOcc && (
                   <span className="text-xs text-dark-600/60 font-mono flex items-center gap-2">
                     <User className="h-3 w-3" />
-                    {occMeta.distinct_id || selectedOcc.session_id?.slice(0, 16) || "Anonymous"}
+                    {occMeta.person || selectedOcc.session_id?.slice(0, 16) || "Anonymous"}
                     {selectedOcc.created_at && ` · ${timeAgo(selectedOcc.created_at)}`}
                   </span>
                 )}
@@ -516,7 +499,12 @@ export function IssueDetailSimplifiedInner() {
                     <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
                       Time
                     </span>
-                    <span className="font-medium text-dark-900">
+                    <span
+                      className="font-medium text-dark-900"
+                      title={selectedOcc.created_at
+                        ? new Date(selectedOcc.created_at).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC")
+                        : undefined}
+                    >
                       {selectedOcc.created_at
                         ? new Date(selectedOcc.created_at).toLocaleString()
                         : "-"}

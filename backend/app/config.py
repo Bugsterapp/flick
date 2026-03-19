@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
     ADMIN_EMAILS: str = ""
+    SLACK_AUTO_NOTIFY_ENABLED: bool = False
 
     # Detectors
     ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = True
