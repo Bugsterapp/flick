@@ -60,11 +60,13 @@ async def discover_sessions(
             return []
         logger.info(
             "discover_sessions: HogQL pre-filter found %d candidate sessions; "
-            "continuing without constraining REST pagination by prefiltered IDs",
+            "constraining REST pagination to prefiltered IDs",
             len(filtered_ids),
         )
 
     selected_ids = set(context.selected_session_ids or [])
+    if context.filters and not context.filters.is_empty() and filtered_ids:
+        selected_ids = selected_ids | set(filtered_ids) if selected_ids else set(filtered_ids)
     collected: list[SessionRecordingMetadata] = []
     offset = 0
     page_limit = min(100, max(25, session_limit))
