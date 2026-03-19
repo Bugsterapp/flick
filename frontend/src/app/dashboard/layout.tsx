@@ -158,7 +158,7 @@ export default function DashboardLayout({
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
-    ...(isAuthenticated
+    ...(isAdmin
       ? [
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
@@ -178,10 +178,10 @@ export default function DashboardLayout({
     pathname.startsWith("/dashboard/integrations");
 
   useEffect(() => {
-    if (ready && !isAuthenticated && isAdminRoute) {
+    if (ready && !isAdmin && isAdminRoute) {
       router.replace("/dashboard");
     }
-  }, [ready, isAuthenticated, isAdminRoute, router]);
+  }, [ready, isAdmin, isAdminRoute, router]);
 
   useEffect(() => {
     if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {
