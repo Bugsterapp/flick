@@ -4,7 +4,7 @@ from typing import Optional
 
 from sqlalchemy import Boolean, String, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 from app.database import Base
 
@@ -20,6 +20,7 @@ class Project(Base):
     review_required: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
+    analysis_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True, default=None)
 
     credentials = relationship(
         "ProjectCredential",
