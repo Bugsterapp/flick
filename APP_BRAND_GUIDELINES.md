@@ -1,6 +1,6 @@
-# Flick App Brand Guidelines
+# Bugster App Brand Guidelines
 
-This document outlines the UI/UX design language specifically for the **Flick Dashboard & Web Application**. AI coding agents and developers should follow these guidelines to maintain a consistent, fast, and dense application experience.
+This document outlines the UI/UX design language specifically for the **Bugster Dashboard & Web Application**. AI coding agents and developers should follow these guidelines to maintain a consistent, fast, and dense application experience.
 
 For the marketing/landing page guidelines, see [LANDING_BRAND_GUIDELINES.md](./LANDING_BRAND_GUIDELINES.md).
 

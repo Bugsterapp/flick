@@ -1,6 +1,6 @@
-# Flick Landing Page Brand Guidelines
+# Bugster Landing Page Brand Guidelines
 
-This document outlines the UI/UX design language for the **Flick Marketing/Landing Pages**. The landing page has a distinct, more expressive visual language compared to the core application, designed to capture attention and communicate the product's value dynamically.
+This document outlines the UI/UX design language for the **Bugster Marketing/Landing Pages**. The landing page has a distinct, more expressive visual language compared to the core application, designed to capture attention and communicate the product's value dynamically.
 
 For the application dashboard guidelines, see [APP_BRAND_GUIDELINES.md](./APP_BRAND_GUIDELINES.md).
 
