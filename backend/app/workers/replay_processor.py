@@ -875,7 +875,7 @@ async def _process_single_recording(
 ) -> SessionResult:
     """Process a single recording through the unified detection pipeline."""
     from app.services.llm_client import create_llm_client
-    from src.posthog_pipeline.detection.clustering import cluster_findings
+    from src.posthog_pipeline.detection.clustering import cluster_findings, select_top_clusters
     from src.posthog_pipeline.rendering.frame_capture import (
         capture_cluster_frames,
         capture_navigation_frames,
@@ -1077,6 +1077,8 @@ async def _process_single_recording(
                 "Session %s: %d findings clustered into %d groups",
                 session_id, len(all_findings), len(clusters),
             )
+
+            clusters = select_top_clusters(clusters, app_settings.MAX_CLUSTERS_PER_SESSION, session_start_ms=session_start_ms)
 
             # Capture frames per cluster
             update_run_progress(
