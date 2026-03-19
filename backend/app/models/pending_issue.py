@@ -28,6 +28,7 @@ class PendingIssue(Base):
     fingerprint: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     source: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     recording_metadata: Mapped[Optional[dict]] = mapped_column(JSONB, default=dict)
+    braintrust_trace_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     review_status: Mapped[str] = mapped_column(String(20), default="pending")
     reviewed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
