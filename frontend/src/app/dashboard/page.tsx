@@ -485,7 +485,7 @@ function DashboardContent() {
           </div>
         ) : allGroups.length === 0 && hasActiveFilters ? (
           <div className="h-full flex items-center justify-center min-h-[300px]">
-            <div className="text-center max-w-sm mx-auto bg-white p-8 rounded-2xl border border-dark-900/10 shadow-sm">
+            <div className="text-center max-w-sm mx-auto p-8">
               <Search className="h-10 w-10 text-dark-600/20 mx-auto mb-4" />
               <h3 className="text-base font-semibold font-sans text-dark-900 mb-1">No matching issues</h3>
               <p className="text-sm text-dark-600 mb-4">
