@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import io
 import logging
 from typing import Protocol
 
@@ -7,6 +8,7 @@ import anthropic
 from google import genai
 from google.genai import Client as BaseGenAIClient
 from google.genai import types
+from PIL import Image
 
 from app.config import settings
 
@@ -47,6 +49,35 @@ else:
 GEMINI_FLASH = "gemini-3-flash-preview"
 GEMINI_PRO = "gemini-3-pro-preview"
 
+_BRAINTRUST_PAYLOAD_LIMIT = 4 * 1024 * 1024  # 4MB safe margin (hard limit is 6MB)
+
+
+def _compress_images(
+    images: list[bytes],
+    quality: int = 70,
+    max_width: int = 960,
+) -> list[bytes]:
+    """Convert PNG screenshots to JPEG, resized to *max_width*."""
+    compressed: list[bytes] = []
+    for raw in images:
+        try:
+            img = Image.open(io.BytesIO(raw))
+            if img.width > max_width:
+                ratio = max_width / img.width
+                img = img.resize(
+                    (max_width, int(img.height * ratio)),
+                    Image.LANCZOS,
+                )
+            if img.mode in ("RGBA", "P"):
+                img = img.convert("RGB")
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=quality, optimize=True)
+            compressed.append(buf.getvalue())
+        except Exception:
+            logger.warning("Image compression failed, using original (%d bytes)", len(raw))
+            compressed.append(raw)
+    return compressed
+
 
 class LLMClient(Protocol):
     async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str: ...
@@ -78,6 +109,7 @@ def _create_genai_client(api_key: str) -> BaseGenAIClient:
 class GeminiClient:
     def __init__(self, api_key: str):
         self.client = _create_genai_client(api_key)
+        self._untraced_client = BaseGenAIClient(api_key=api_key)
         self.default_model = GEMINI_FLASH
 
     async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str:
@@ -101,14 +133,27 @@ class GeminiClient:
         system: str | None = None,
         model: str | None = None,
     ) -> str:
+        compressed = _compress_images(images)
+
         parts: list = []
         if system:
             parts.append(types.Part.from_text(text=system + "\n\n"))
-        for img in images:
-            parts.append(types.Part.from_bytes(data=img, mime_type="image/png"))
+        for img in compressed:
+            parts.append(types.Part.from_bytes(data=img, mime_type="image/jpeg"))
         parts.append(types.Part.from_text(text=prompt))
+
+        payload_estimate = sum(len(img) for img in compressed) + len(prompt) + len(system or "")
+        use_traced = payload_estimate < _BRAINTRUST_PAYLOAD_LIMIT
+        if not use_traced:
+            logger.warning(
+                "Payload ~%.1fMB exceeds Braintrust limit, using untraced client "
+                "(%d images, prompt %d chars)",
+                payload_estimate / (1024 * 1024), len(compressed), len(prompt),
+            )
+
+        client = self.client if use_traced else self._untraced_client
         response = await asyncio.to_thread(
-            self.client.models.generate_content,
+            client.models.generate_content,
             model=model or self.default_model,
             contents=parts,
             config=types.GenerateContentConfig(temperature=0),
@@ -141,13 +186,14 @@ class AnthropicClient:
         system: str | None = None,
         model: str | None = None,
     ) -> str:
+        compressed = _compress_images(images)
         content: list[dict] = []
-        for img in images:
+        for img in compressed:
             content.append({
                 "type": "image",
                 "source": {
                     "type": "base64",
-                    "media_type": "image/png",
+                    "media_type": "image/jpeg",
                     "data": base64.b64encode(img).decode("ascii"),
                 },
             })
