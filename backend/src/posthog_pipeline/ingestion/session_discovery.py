@@ -7,7 +7,7 @@ from enum import StrEnum
 from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
-from src.posthog_pipeline.client.types import SessionRecordingMetadata
+from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRecordingMetadata
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,7 @@ class SessionDiscoveryContext:
     date_to: Optional[str] = None
     selected_session_ids: Optional[list[str]] = None
     min_completed_age_hours: int = 2
+    filters: Optional[SessionDiscoveryFilters] = None
 
 
 async def discover_sessions(
@@ -36,11 +37,38 @@ async def discover_sessions(
     """
     Phase 0: discover candidate sessions for ingestion.
 
-    Filtering is intentionally minimal for now:
-    - keep completed recordings only (ongoing=False and end_time set)
-    - keep recordings older than min_completed_age_hours
+    When filters are present, a HogQL pre-query resolves matching session IDs
+    server-side in ClickHouse before paginating through the REST API.
     """
     session_limit = max(1, context.session_limit)
+
+    if context.filters and not context.filters.is_empty():
+        logger.info(
+            "discover_sessions: running HogQL pre-filter (filters=%s)",
+            context.filters.model_dump(exclude_none=True),
+        )
+        hogql_limit = min(session_limit * 3, 1000)
+        filtered_ids = await client.query_filtered_session_ids(
+            filters=context.filters,
+            date_from=context.date_from or "-7d",
+            date_to=context.date_to,
+            limit=hogql_limit,
+        )
+        if not filtered_ids:
+            logger.warning("discover_sessions: HogQL pre-filter returned 0 sessions")
+            return []
+        existing = set(context.selected_session_ids or [])
+        merged = list(existing | set(filtered_ids)) if existing else filtered_ids
+        context = SessionDiscoveryContext(
+            trigger_mode=context.trigger_mode,
+            session_limit=context.session_limit,
+            date_from=context.date_from or "-30d",
+            date_to=context.date_to,
+            selected_session_ids=merged,
+            min_completed_age_hours=context.min_completed_age_hours,
+            filters=None,
+        )
+
     selected_ids = set(context.selected_session_ids or [])
     collected: list[SessionRecordingMetadata] = []
     offset = 0
@@ -131,11 +159,16 @@ async def discover_sessions(
     return sorted_sessions[:session_limit]
 
 
-def build_manual_ui_context(session_limit: int, date_from: str = "-7d") -> SessionDiscoveryContext:
+def build_manual_ui_context(
+    session_limit: int,
+    date_from: str = "-7d",
+    filters: Optional[SessionDiscoveryFilters] = None,
+) -> SessionDiscoveryContext:
     return SessionDiscoveryContext(
         trigger_mode=DiscoveryTriggerMode.MANUAL_UI,
         session_limit=session_limit,
         date_from=date_from,
+        filters=filters,
     )
 
 
