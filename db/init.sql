@@ -205,6 +205,7 @@ ALTER TABLE analysis_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integration_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE project_access ENABLE ROW LEVEL SECURITY;
 
 INSERT INTO project_access (project_id, email, user_id, added_by)
 SELECT
@@ -237,6 +238,15 @@ AS $$
 $$;
 
 GRANT EXECUTE ON FUNCTION has_project_access(UUID) TO authenticated;
+
+CREATE POLICY project_access_read_policy ON project_access
+FOR SELECT
+USING (has_project_access(project_id));
+
+CREATE POLICY project_access_write_policy ON project_access
+FOR ALL
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 DROP POLICY IF EXISTS projects_owner_policy ON projects;
 CREATE POLICY projects_owner_policy
