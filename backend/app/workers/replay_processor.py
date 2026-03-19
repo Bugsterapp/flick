@@ -35,7 +35,7 @@ from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
 from app.services.llm_client import traced, current_span
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
-from src.posthog_pipeline.client.types import SessionRecordingMetadata
+from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRecordingMetadata
 from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
 from src.posthog_pipeline.detection.models import Finding
 from src.posthog_pipeline.extraction.models import SessionStreams
@@ -239,6 +239,7 @@ async def discover_and_enqueue(
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
     detection_mode: str = "unified",
+    filters: Optional[dict] = None,
 ) -> None:
     """Discover sessions for a run and enqueue Cloud Tasks for each one."""
     from app.services.cloud_tasks import enqueue_process_session
@@ -252,6 +253,12 @@ async def discover_and_enqueue(
             if not run:
                 logger.error("Analysis run %s not found", run_id)
                 return
+
+            parsed_filters = (
+                SessionDiscoveryFilters.model_validate(filters)
+                if filters
+                else None
+            )
 
             if session_ids:
                 logger.info("Discovering %d explicitly selected sessions...", len(session_ids))
@@ -267,6 +274,7 @@ async def discover_and_enqueue(
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
                     date_from="-7d",
+                    filters=parsed_filters,
                 )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
@@ -364,6 +372,7 @@ async def process_replays(
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
     detection_mode: str = "unified",
+    filters: Optional[dict] = None,
 ):
     """Background task: fetch recordings from PostHog, analyze them, save issues.
 
@@ -389,6 +398,12 @@ async def process_replays(
                 current_session_index=0,
                 current_session_total=session_count,
             )
+            parsed_filters = (
+                SessionDiscoveryFilters.model_validate(filters)
+                if filters
+                else None
+            )
+
             if session_ids:
                 logger.info(f"Discovering {len(session_ids)} explicitly selected sessions...")
                 discovery_context = SessionDiscoveryContext(
@@ -403,6 +418,7 @@ async def process_replays(
                 discovery_context = build_manual_ui_context(
                     session_limit=session_count,
                     date_from="-7d",
+                    filters=parsed_filters,
                 )
             recordings = await discover_sessions(retrieval_client, discovery_context)
 
@@ -781,6 +797,8 @@ def _llm_issues_to_issue_dicts(
     blob_events_count: int,
     session_metadata: dict,
     detection_source: str = "unified",
+    braintrust_trace_id: Optional[str] = None,
+    braintrust_trace_url: Optional[str] = None,
 ) -> list[dict]:
     """Convert LLM-produced issue dicts into Issue-compatible dicts."""
     results: list[dict] = []
@@ -805,6 +823,8 @@ def _llm_issues_to_issue_dicts(
             "blob_events_count": blob_events_count,
             "source": detection_source,
         }
+        if braintrust_trace_url:
+            tech["braintrust_trace_url"] = braintrust_trace_url
         if replay_ts_ms is not None:
             tech["replay_timestamp_ms"] = replay_ts_ms
             total_secs = int(replay_ts_ms) // 1000
@@ -828,6 +848,7 @@ def _llm_issues_to_issue_dicts(
                 issue_type, issue_type, None, affected,
             ),
             "source": f"unified:{detection_source}",
+            "braintrust_trace_id": braintrust_trace_id,
         })
     return results
 
@@ -862,6 +883,8 @@ async def _process_single_recording(
     t_start = time.monotonic()
 
     span = current_span()
+    braintrust_trace_id = span.export()
+    braintrust_trace_url = span.permalink()
     span.log(
         metadata={
             "session_id": session_id,
@@ -1148,6 +1171,8 @@ async def _process_single_recording(
             blob_events_count=ingestion_result.blob_events_count,
             session_metadata=session_meta,
             detection_source=detection_source,
+            braintrust_trace_id=braintrust_trace_id,
+            braintrust_trace_url=braintrust_trace_url,
         )
 
         if issue_dicts:
