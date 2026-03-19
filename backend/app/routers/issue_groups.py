@@ -195,6 +195,13 @@ async def _verify_project(project_id: str, user: AuthUser, db: AsyncSession) -> 
     return await get_project_for_user_or_admin(db, project_id, user)
 
 
+def _parse_uuid(value: str, label: str = "ID") -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=404, detail=f"Invalid {label}")
+
+
 _DISMISSED_FEEDBACK = ("false_positive", "not_relevant")
 
 
@@ -414,11 +421,13 @@ async def get_issue_group(
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
+    gid = _parse_uuid(group_id, "group ID")
+    pid = _parse_uuid(project_id, "project ID")
 
     result = await db.execute(
         select(IssueGroup).where(
-            IssueGroup.id == uuid.UUID(group_id),
-            IssueGroup.project_id == uuid.UUID(project_id),
+            IssueGroup.id == gid,
+            IssueGroup.project_id == pid,
         )
     )
     group = result.scalar_one_or_none()
@@ -437,8 +446,8 @@ async def list_group_occurrences(
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
-    pid = uuid.UUID(project_id)
-    gid = uuid.UUID(group_id)
+    pid = _parse_uuid(project_id, "project ID")
+    gid = _parse_uuid(group_id, "group ID")
 
     grp = await db.execute(
         select(IssueGroup).where(IssueGroup.id == gid, IssueGroup.project_id == pid)
@@ -465,8 +474,8 @@ async def update_issue_group(
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
-    pid = uuid.UUID(project_id)
-    gid = uuid.UUID(group_id)
+    pid = _parse_uuid(project_id, "project ID")
+    gid = _parse_uuid(group_id, "group ID")
 
     result = await db.execute(
         select(IssueGroup).where(IssueGroup.id == gid, IssueGroup.project_id == pid)
@@ -517,8 +526,8 @@ async def delete_issue_group(
     db: AsyncSession = Depends(get_db),
 ):
     await _verify_project(project_id, user, db)
-    pid = uuid.UUID(project_id)
-    gid = uuid.UUID(group_id)
+    pid = _parse_uuid(project_id, "project ID")
+    gid = _parse_uuid(group_id, "group ID")
 
     result = await db.execute(
         select(IssueGroup).where(IssueGroup.id == gid, IssueGroup.project_id == pid)
