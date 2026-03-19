@@ -78,6 +78,7 @@ function DashboardContent() {
 
   const [toast, setToast] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
+  const [forceReprocess, setForceReprocess] = useState(false);
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userSearch, setUserSearch] = useState("");
@@ -134,7 +135,7 @@ function DashboardContent() {
   const isRunning = latestRun?.status === "running";
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount),
+    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
