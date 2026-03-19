@@ -146,6 +146,7 @@ class OccurrenceResponse(BaseModel):
     session_metadata: Optional[dict]
     technical_details: Optional[dict]
     source: Optional[str]
+    braintrust_trace_id: Optional[str]
     created_at: str
 
 
@@ -185,6 +186,7 @@ def _occurrence_to_response(i: Issue) -> OccurrenceResponse:
         session_metadata=i.session_metadata,
         technical_details=i.technical_details,
         source=i.source,
+        braintrust_trace_id=i.braintrust_trace_id,
         created_at=i.created_at.isoformat(),
     )
 
