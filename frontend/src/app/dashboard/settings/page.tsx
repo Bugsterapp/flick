@@ -10,6 +10,11 @@ import {
   Trash2,
   AlertTriangle,
   X,
+  Filter,
+  User,
+  Globe,
+  Clock,
+  AlertCircle,
 } from "lucide-react";
 import {
   PostHogIntegrationOAuth,
@@ -130,6 +135,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </section>
+
+      <AnalysisFiltersSection projectId={project.id} />
 
       <section>
         <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Integrations</h2>
@@ -280,5 +287,89 @@ export default function SettingsPage() {
         </div>
       )}
     </div>
+  );
+}
+
+
+function AnalysisFiltersSection({ projectId }: { projectId: string }) {
+  return (
+    <section>
+      <h2 className="text-lg font-semibold font-sans text-dark-900 mb-4">Analysis Filters</h2>
+      <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm space-y-5 opacity-60 pointer-events-none select-none">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 shrink-0 flex items-center justify-center w-8 h-8 rounded-[8px] bg-vanilla-100 border border-dark-900/10">
+            <Filter className="w-4 h-4 text-dark-600" />
+          </div>
+          <div className="flex-1">
+            <div className="flex items-center gap-2">
+              <h3 className="font-semibold text-dark-900 text-sm">Session Filters</h3>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-vanilla-200 border border-dark-900/10 text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600">
+                Coming Soon
+              </span>
+            </div>
+            <p className="text-xs text-dark-600 mt-0.5 max-w-lg">
+              Narrow which PostHog sessions to analyze. Filter by user, URL, duration, or console errors. Filters are applied server-side via HogQL before sessions are fetched.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-mono font-medium text-dark-600 mb-1.5">
+              <User className="w-3.5 h-3.5" />
+              Person / Distinct ID
+            </label>
+            <input
+              type="text"
+              disabled
+              placeholder="user@example.com or distinct_id"
+              className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-400 placeholder:text-dark-400 bg-vanilla-100 cursor-not-allowed"
+            />
+          </div>
+
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-mono font-medium text-dark-600 mb-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              URL Contains
+            </label>
+            <input
+              type="text"
+              disabled
+              placeholder="/checkout, /settings, etc."
+              className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-400 placeholder:text-dark-400 bg-vanilla-100 cursor-not-allowed"
+            />
+          </div>
+
+          <div>
+            <label className="flex items-center gap-1.5 text-xs font-mono font-medium text-dark-600 mb-1.5">
+              <Clock className="w-3.5 h-3.5" />
+              Min Duration (seconds)
+            </label>
+            <input
+              type="number"
+              disabled
+              placeholder="0"
+              className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-400 placeholder:text-dark-400 bg-vanilla-100 cursor-not-allowed [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+          </div>
+
+          <div className="flex items-end">
+            <label className="flex items-center gap-2.5 py-2 cursor-not-allowed">
+              <div
+                className="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent bg-vanilla-200"
+              >
+                <span
+                  className="pointer-events-none inline-block h-4 w-4 mt-[2px] ml-[2px] rounded-full bg-white shadow-sm ring-1 ring-dark-900/5 translate-x-0"
+                />
+              </div>
+              <span className="flex items-center gap-1.5 text-xs font-mono font-medium text-dark-600">
+                <AlertCircle className="w-3.5 h-3.5" />
+                Only sessions with console errors
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
