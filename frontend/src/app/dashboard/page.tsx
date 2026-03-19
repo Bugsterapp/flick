@@ -272,27 +272,38 @@ function DashboardContent() {
                 </div>
               </div>
             ) : (
-              <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
-                <input
-                  type="number"
-                  min={1}
-                  max={500}
-                  value={sessionCount}
-                  onChange={(e) => setSessionCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
-                  className="w-[52px] px-2 py-1.5 text-xs font-mono font-medium text-dark-900 text-center bg-white outline-none border-r border-dark-900/10 focus:bg-vanilla-100 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                />
-                <button
-                  onClick={() => startAnalysis.mutate()}
-                  disabled={startAnalysis.isPending}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white hover:bg-sky-500 disabled:opacity-50 transition-colors"
-                >
-                  {startAnalysis.isPending ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                  )}
-                  Analyze
-                </button>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={forceReprocess}
+                    onChange={(e) => setForceReprocess(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer"
+                  />
+                  <span className="text-xs text-dark-600">Force</span>
+                </label>
+                <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={sessionCount}
+                    onChange={(e) => setSessionCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                    className="w-[52px] px-2 py-1.5 text-xs font-mono font-medium text-dark-900 text-center bg-white outline-none border-r border-dark-900/10 focus:bg-vanilla-100 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  />
+                  <button
+                    onClick={() => startAnalysis.mutate()}
+                    disabled={startAnalysis.isPending}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white hover:bg-sky-500 disabled:opacity-50 transition-colors"
+                  >
+                    {startAnalysis.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 fill-current" />
+                    )}
+                    Analyze
+                  </button>
+                </div>
               </div>
             )
           )}
