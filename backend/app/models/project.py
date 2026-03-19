@@ -35,3 +35,4 @@ class Project(Base):
     session_processing_logs = relationship("SessionProcessingLog", back_populates="project", cascade="all, delete-orphan")
     detector_run_metrics = relationship("DetectorRunMetric", back_populates="project", cascade="all, delete-orphan")
     pending_issues = relationship("PendingIssue", back_populates="project", cascade="all, delete-orphan")
+    access_entries = relationship("ProjectAccess", back_populates="project", cascade="all, delete-orphan")
