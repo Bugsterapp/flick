@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -22,8 +22,11 @@ from app.models.analysis_run import AnalysisRun
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.session_processing_log import SessionProcessingLog
+from app.services.analysis_progress import initialize_run_progress, mark_run_failed
 
 logger = logging.getLogger(__name__)
+
+STALE_RUN_THRESHOLD = timedelta(minutes=10)
 
 _cached_google_request = None
 
@@ -190,9 +193,17 @@ async def discover_new_sessions():
                     AnalysisRun.status == "running",
                 )
             )
-            if already_running.scalar_one_or_none():
-                logger.debug("Skipping project %s: analysis already running", project.id)
-                continue
+            running = already_running.scalar_one_or_none()
+            if running:
+                age = datetime.now(timezone.utc) - running.started_at
+                if age > STALE_RUN_THRESHOLD:
+                    await mark_run_failed(
+                        str(running.id),
+                        error_message="Run exceeded stale timeout before scheduled discovery",
+                    )
+                else:
+                    logger.debug("Skipping project %s: analysis already running", project.id)
+                    continue
 
             run = AnalysisRun(
                 project_id=project.id,
@@ -201,15 +212,20 @@ async def discover_new_sessions():
             db.add(run)
             await db.commit()
             await db.refresh(run)
+            initialize_run_progress(str(run.id), settings.MAX_SESSIONS_PER_ANALYSIS)
 
-        enqueue_discover_and_process(
-            project_id=str(project.id),
-            run_id=str(run.id),
-            session_count=settings.MAX_SESSIONS_PER_ANALYSIS,
-            force_reprocess=False,
-            detection_mode="unified",
-        )
-        enqueued_runs += 1
+        try:
+            enqueue_discover_and_process(
+                project_id=str(project.id),
+                run_id=str(run.id),
+                session_count=settings.MAX_SESSIONS_PER_ANALYSIS,
+                force_reprocess=False,
+                detection_mode="unified",
+            )
+            enqueued_runs += 1
+        except Exception as exc:
+            logger.exception("Failed to enqueue scheduled analysis for project %s", project.id)
+            await mark_run_failed(str(run.id), error_message=repr(exc))
 
     logger.info("Ongoing discovery: enqueued %d runs for %d projects", enqueued_runs, len(projects))
     return {"status": "ok", "runs_enqueued": enqueued_runs}
