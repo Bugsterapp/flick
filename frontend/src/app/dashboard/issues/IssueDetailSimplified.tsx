@@ -25,6 +25,8 @@ import {
   Play,
   Globe,
   Laptop,
+  Terminal,
+  Wifi,
 } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
 
@@ -43,6 +45,137 @@ function timeAgo(dateStr: string): string {
   return `${diffMonths}mo ago`;
 }
 
+const LEVEL_STYLES: Record<string, { badge: string; row: string }> = {
+  error: { badge: "bg-red-100 text-red-700 border-red-200", row: "bg-red-50/40" },
+  warn: { badge: "bg-amber-100 text-amber-700 border-amber-200", row: "bg-amber-50/30" },
+  warning: { badge: "bg-amber-100 text-amber-700 border-amber-200", row: "bg-amber-50/30" },
+  info: { badge: "bg-blue-100 text-blue-700 border-blue-200", row: "" },
+  log: { badge: "bg-gray-100 text-gray-600 border-gray-200", row: "" },
+  debug: { badge: "bg-gray-100 text-gray-500 border-gray-200", row: "" },
+};
+
+function ConsoleLogsList({
+  entries,
+  bugTimestampMs,
+}: {
+  entries: { timestamp: number; level: string; message: string; trace?: string | null }[];
+  bugTimestampMs?: number;
+}) {
+  if (entries.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
+        <Terminal className="h-6 w-6 mb-2" />
+        <p className="text-xs font-mono">No console logs available</p>
+        <p className="text-[11px] mt-1.5 text-dark-600/30">Console capture is available for issues detected after March 19, 2026.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1 max-h-64 overflow-y-auto">
+      {entries.map((entry, i) => {
+        const style = LEVEL_STYLES[entry.level] || LEVEL_STYLES.log;
+        const isNearBug = bugTimestampMs != null && Math.abs(entry.timestamp - bugTimestampMs) <= 2000;
+        return (
+          <div
+            key={i}
+            className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs ${style.row} ${
+              isNearBug ? "ring-1 ring-red-300/50" : ""
+            }`}
+          >
+            <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium uppercase border leading-none mt-0.5 ${style.badge}`}>
+              {entry.level}
+            </span>
+            <span className="font-mono text-dark-900 break-all whitespace-pre-wrap leading-relaxed min-w-0">
+              {entry.message}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function formatSize(bytes: number | null | undefined): string {
+  if (bytes == null) return "—";
+  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  if (bytes >= 1_024) return `${(bytes / 1_024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+function formatDuration(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  if (ms >= 1_000) return `${(ms / 1_000).toFixed(2)}s`;
+  return `${Math.round(ms)}ms`;
+}
+
+const STATUS_STYLES: Record<string, string> = {
+  "2": "text-green-700 bg-green-50 border-green-200",
+  "3": "text-amber-700 bg-amber-50 border-amber-200",
+  "4": "text-red-600 bg-red-50 border-red-200",
+  "5": "text-red-700 bg-red-100 border-red-300",
+};
+
+function NetworkRequestsList({
+  requests,
+  bugTimestampMs,
+}: {
+  requests: {
+    timestamp: number;
+    url: string;
+    method?: string;
+    status?: number | null;
+    duration_ms?: number | null;
+    response_size?: number | null;
+    request_size?: number | null;
+  }[];
+  bugTimestampMs?: number;
+}) {
+  if (requests.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
+        <Wifi className="h-6 w-6 mb-2" />
+        <p className="text-xs font-mono">No network requests available</p>
+        <p className="text-[11px] mt-1.5 text-dark-600/30">Network capture is available for issues detected after March 19, 2026.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-1 max-h-64 overflow-y-auto">
+      {requests.map((req, i) => {
+        const statusGroup = req.status != null ? String(req.status)[0] : null;
+        const statusStyle = statusGroup ? STATUS_STYLES[statusGroup] || "text-gray-600 bg-gray-50 border-gray-200" : "text-gray-400 bg-gray-50 border-gray-200";
+        const isNearBug = bugTimestampMs != null && Math.abs(req.timestamp - bugTimestampMs) <= 2000;
+        const isError = statusGroup === "4" || statusGroup === "5";
+
+        return (
+          <div
+            key={i}
+            className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs ${
+              isError ? "bg-red-50/30" : ""
+            } ${isNearBug ? "ring-1 ring-red-300/50" : ""}`}
+          >
+            <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-gray-100 text-gray-600 border border-gray-200 leading-none mt-0.5">
+              {req.method || "GET"}
+            </span>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium border leading-none mt-0.5 ${statusStyle}`}>
+              {req.status ?? "—"}
+            </span>
+            <span className="font-mono text-dark-900 truncate min-w-0 mt-0.5" title={req.url}>
+              {req.url}
+            </span>
+            <div className="shrink-0 flex items-center gap-2 ml-auto text-dark-600/50 font-mono mt-0.5">
+              <span>{formatDuration(req.duration_ms)}</span>
+              <span>{formatSize(req.response_size)}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function IssueDetailSimplifiedInner() {
   const { id } = useParams();
   const router = useRouter();
@@ -58,6 +191,7 @@ export function IssueDetailSimplifiedInner() {
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
   const [showStatusMenu, setShowStatusMenu] = useState(false);
   const [stepsCopied, setStepsCopied] = useState(false);
+  const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const statusRef = useRef<HTMLDivElement>(null);
   const embedFixAttempted = useRef<string | null>(null);
 
@@ -489,45 +623,90 @@ export function IssueDetailSimplifiedInner() {
               </div>
             </div>
             {selectedOcc && (
-              <div className="bg-[#FAFAFA] border-t border-dark-900/10 p-5">
-                <h3 className="text-xs font-mono font-semibold uppercase text-dark-600/50 tracking-wider mb-4 flex items-center gap-2">
-                  <Globe className="h-3.5 w-3.5" />
-                  Current Session Context
-                </h3>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-sm">
-                  <div>
-                    <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                      Time
-                    </span>
-                    <span
-                      className="font-medium text-dark-900"
-                      title={selectedOcc.created_at
-                        ? new Date(selectedOcc.created_at).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC")
-                        : undefined}
-                    >
-                      {selectedOcc.created_at
-                        ? new Date(selectedOcc.created_at).toLocaleString()
-                        : "-"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                      Location
-                    </span>
-                    <span className="font-medium text-dark-900">{occMeta.$geoip_country_name || "-"}</span>
-                  </div>
-                  <div>
-                    <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                      Browser
-                    </span>
-                    <span className="font-medium text-dark-900">{occMeta.$browser || "-"}</span>
-                  </div>
-                  <div>
-                    <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                      OS
-                    </span>
-                    <span className="font-medium text-dark-900">{occMeta.$os || "-"}</span>
-                  </div>
+              <div className="border-t border-dark-900/10">
+                <div className="flex items-center border-b border-dark-900/10 bg-[#FAFAFA]">
+                  {([
+                    { id: "session" as const, label: "Session", icon: Globe },
+                    { id: "console" as const, label: "Console", icon: Terminal, count: (selectedOcc.technical_details?.console_logs ?? []).length },
+                    { id: "network" as const, label: "Network", icon: Wifi, count: (selectedOcc.technical_details?.network_requests ?? []).length },
+                  ] as const).map((tab) => {
+                    const active = contextTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        onClick={() => setContextTab(tab.id)}
+                        className={`flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-mono font-medium uppercase tracking-wider transition-colors border-b-2 ${
+                          active
+                            ? "border-dark-900 text-dark-900 bg-white"
+                            : "border-transparent text-dark-600/60 hover:text-dark-900 hover:bg-white/50"
+                        }`}
+                      >
+                        <tab.icon className="w-3.5 h-3.5" />
+                        {tab.label}
+                        {"count" in tab && typeof tab.count === "number" && tab.count > 0 && (
+                          <span className={`ml-1 px-1.5 py-0.5 text-[10px] rounded-full leading-none ${
+                            active ? "bg-dark-900/10 text-dark-900" : "bg-dark-900/5 text-dark-600/50"
+                          }`}>
+                            {tab.count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-[#FAFAFA] p-5">
+                  {contextTab === "session" && (
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-sm">
+                      <div>
+                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
+                          Time
+                        </span>
+                        <span
+                          className="font-medium text-dark-900"
+                          title={selectedOcc.created_at
+                            ? new Date(selectedOcc.created_at).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC")
+                            : undefined}
+                        >
+                          {selectedOcc.created_at
+                            ? new Date(selectedOcc.created_at).toLocaleString()
+                            : "-"}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
+                          Location
+                        </span>
+                        <span className="font-medium text-dark-900">{occMeta.$geoip_country_name || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
+                          Browser
+                        </span>
+                        <span className="font-medium text-dark-900">{occMeta.$browser || "-"}</span>
+                      </div>
+                      <div>
+                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
+                          OS
+                        </span>
+                        <span className="font-medium text-dark-900">{occMeta.$os || "-"}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {contextTab === "console" && (
+                    <ConsoleLogsList
+                      entries={selectedOcc.technical_details?.console_logs ?? []}
+                      bugTimestampMs={selectedOcc.technical_details?.replay_timestamp_ms}
+                    />
+                  )}
+
+                  {contextTab === "network" && (
+                    <NetworkRequestsList
+                      requests={selectedOcc.technical_details?.network_requests ?? []}
+                      bugTimestampMs={selectedOcc.technical_details?.replay_timestamp_ms}
+                    />
+                  )}
                 </div>
               </div>
             )}
