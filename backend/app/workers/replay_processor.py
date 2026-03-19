@@ -992,7 +992,8 @@ async def _process_single_recording(
             current_session_index=session_index,
             current_session_total=session_total,
         )
-        streams = extract_all_streams(
+        streams = await asyncio.to_thread(
+            extract_all_streams,
             ingestion_result.blob_events,
             query_events=events,
         )
@@ -1006,7 +1007,7 @@ async def _process_single_recording(
             current_session_index=session_index,
             current_session_total=session_total,
         )
-        detection_result = run_all_detectors(streams, query_events=events)
+        detection_result = await asyncio.to_thread(run_all_detectors, streams, events)
         raw_findings = detection_result.findings
         detector_stats = detection_result.detector_stats
         all_findings = _dedup_findings(raw_findings)
@@ -1069,7 +1070,9 @@ async def _process_single_recording(
 
         if all_findings:
             # --- Main path: signal-guided analysis ---
-            clusters = cluster_findings(all_findings, session_start_ms=session_start_ms)
+            clusters = await asyncio.to_thread(
+                lambda: cluster_findings(all_findings, session_start_ms=session_start_ms),
+            )
             logger.info(
                 "Session %s: %d findings clustered into %d groups",
                 session_id, len(all_findings), len(clusters),
