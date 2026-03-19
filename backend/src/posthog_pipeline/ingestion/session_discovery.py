@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -38,62 +39,146 @@ async def discover_sessions(
     """
     Phase 0: discover candidate sessions for ingestion.
 
-    When filters are present, a HogQL pre-query estimates whether the filter
-    has any matches server-side in ClickHouse before paginating through the
-    REST API.
+    Uses a HogQL query to push age, completion, content, and exclusion
+    filters into ClickHouse, then fetches only the final candidates
+    individually via get_recording().  Falls back to REST pagination
+    if the HogQL path fails.
     """
     session_limit = max(1, context.session_limit)
     exclude_ids = context.exclude_session_ids or set()
 
-    if context.filters and not context.filters.is_empty():
-        logger.info(
-            "discover_sessions: running HogQL pre-filter (filters=%s)",
-            context.filters.model_dump(exclude_none=True),
+    logger.info(
+        "discover_sessions: mode=%s, target=%d, date_from=%s, date_to=%s, "
+        "min_age_hours=%d, exclude_ids_count=%d, filters=%s",
+        context.trigger_mode, session_limit, context.date_from, context.date_to,
+        context.min_completed_age_hours, len(exclude_ids),
+        context.filters.model_dump(exclude_none=True) if context.filters else None,
+    )
+
+    try:
+        recordings = await _hogql_first_discovery(client, context, session_limit, exclude_ids)
+    except Exception:
+        logger.warning(
+            "discover_sessions: HogQL-first discovery failed, "
+            "falling back to REST pagination",
+            exc_info=True,
         )
-        hogql_limit = min(session_limit * 5, 2000)
-        filtered_ids = await client.query_filtered_session_ids(
-            filters=context.filters,
-            date_from=context.date_from or "-7d",
-            date_to=context.date_to,
-            limit=hogql_limit,
+        recordings = await _rest_pagination_discovery(client, context, session_limit, exclude_ids)
+
+    sorted_sessions = sorted(recordings, key=_session_sort_key, reverse=True)
+    return sorted_sessions[:session_limit]
+
+
+# ---------------------------------------------------------------------------
+# Primary path: HogQL-first discovery
+# ---------------------------------------------------------------------------
+
+async def _hogql_first_discovery(
+    client: PipelinePostHogClient,
+    context: SessionDiscoveryContext,
+    session_limit: int,
+    exclude_ids: set[str],
+) -> list[SessionRecordingMetadata]:
+    """Query ClickHouse for eligible session IDs, then fetch metadata individually."""
+
+    hogql_limit = min(session_limit * 3, 2000)
+    filters = context.filters if (context.filters and not context.filters.is_empty()) else None
+
+    candidate_ids = await client.query_filtered_session_ids(
+        filters=filters,
+        date_from=context.date_from or "-7d",
+        date_to=context.date_to,
+        limit=hogql_limit,
+        min_completed_age_hours=context.min_completed_age_hours,
+        exclude_session_ids=exclude_ids or None,
+    )
+
+    if not candidate_ids:
+        logger.info("discover_sessions [hogql]: query returned 0 candidates")
+        return []
+
+    logger.info(
+        "discover_sessions [hogql]: query returned %d candidates, "
+        "fetching metadata for up to %d",
+        len(candidate_ids), session_limit,
+    )
+
+    ids_to_fetch = candidate_ids[:session_limit]
+    recordings = await _fetch_recordings_parallel(client, ids_to_fetch)
+
+    collected: list[SessionRecordingMetadata] = []
+    skipped_ongoing = 0
+    skipped_too_new = 0
+
+    for rec in recordings:
+        if not _is_completed_recording(rec):
+            skipped_ongoing += 1
+            logger.debug(
+                "discover_sessions [hogql]: post-fetch skip %s — "
+                "ongoing=%s, end_time=%s",
+                rec.id, rec.ongoing, rec.end_time,
+            )
+            continue
+        if not _is_old_enough(rec, context.min_completed_age_hours):
+            skipped_too_new += 1
+            logger.debug(
+                "discover_sessions [hogql]: post-fetch skip %s — "
+                "end_time=%s, min_age=%dh (too new)",
+                rec.id, rec.end_time, context.min_completed_age_hours,
+            )
+            continue
+        collected.append(rec)
+
+    logger.info(
+        "discover_sessions [hogql]: fetched=%d, collected=%d, "
+        "skipped_ongoing=%d, skipped_too_new=%d",
+        len(recordings), len(collected), skipped_ongoing, skipped_too_new,
+    )
+
+    if not collected and candidate_ids:
+        logger.warning(
+            "discover_sessions [hogql]: all %d candidates were "
+            "filtered out during post-fetch validation",
+            len(candidate_ids),
         )
-        if not filtered_ids:
-            logger.warning("discover_sessions: HogQL pre-filter returned 0 sessions")
-            return []
-        if exclude_ids:
-            before = len(filtered_ids)
-            filtered_ids = [sid for sid in filtered_ids if sid not in exclude_ids]
-            logger.info(
-                "discover_sessions: HogQL pre-filter found %d candidates, "
-                "%d remain after excluding already-processed",
-                before, len(filtered_ids),
-            )
-            if not filtered_ids:
-                logger.warning("discover_sessions: all HogQL candidates already processed")
-                return []
-        else:
-            logger.info(
-                "discover_sessions: HogQL pre-filter found %d candidate sessions; "
-                "constraining REST pagination to prefiltered IDs",
-                len(filtered_ids),
-            )
+
+    return collected
+
+
+async def _fetch_recordings_parallel(
+    client: PipelinePostHogClient,
+    session_ids: list[str],
+) -> list[SessionRecordingMetadata]:
+    """Fetch individual recording metadata in parallel, skipping failures."""
+
+    async def _safe_get(sid: str) -> SessionRecordingMetadata | None:
+        try:
+            return await client.get_recording(sid)
+        except Exception:
+            logger.warning("discover_sessions: failed to fetch recording %s", sid, exc_info=True)
+            return None
+
+    results = await asyncio.gather(*[_safe_get(sid) for sid in session_ids])
+    return [r for r in results if r is not None]
+
+
+# ---------------------------------------------------------------------------
+# Fallback path: REST pagination (legacy behaviour)
+# ---------------------------------------------------------------------------
+
+async def _rest_pagination_discovery(
+    client: PipelinePostHogClient,
+    context: SessionDiscoveryContext,
+    session_limit: int,
+    exclude_ids: set[str],
+) -> list[SessionRecordingMetadata]:
+    """Original REST pagination loop kept as a fallback."""
 
     selected_ids = set(context.selected_session_ids or [])
-    if context.filters and not context.filters.is_empty() and filtered_ids:
-        selected_ids = selected_ids | set(filtered_ids) if selected_ids else set(filtered_ids)
     collected: list[SessionRecordingMetadata] = []
     offset = 0
     page_limit = min(100, max(25, session_limit))
     max_pages = 50
-
-    logger.info(
-        "discover_sessions: mode=%s, target=%d, date_from=%s, date_to=%s, "
-        "selected_ids=%s, min_age_hours=%d, exclude_ids_count=%d",
-        context.trigger_mode, session_limit, context.date_from, context.date_to,
-        list(selected_ids) if selected_ids else None,
-        context.min_completed_age_hours,
-        len(exclude_ids),
-    )
 
     total_seen = 0
     skipped_ongoing = 0
@@ -110,34 +195,15 @@ async def discover_sessions(
             date_to=context.date_to,
         )
         if not page.results:
-            logger.debug("discover_sessions: page %d returned 0 results, stopping", page_num)
             break
-
-        logger.debug(
-            "discover_sessions: page %d returned %d recordings (offset=%d, collected=%d/%d)",
-            page_num, len(page.results), offset, len(collected), session_limit,
-        )
 
         for recording in page.results:
             total_seen += 1
             if not _is_completed_recording(recording):
                 skipped_ongoing += 1
-                if selected_ids and recording.id in selected_ids:
-                    logger.warning(
-                        "discover_sessions: selected session %s SKIPPED — "
-                        "ongoing=%s, end_time=%s (not completed)",
-                        recording.id, recording.ongoing, recording.end_time,
-                    )
                 continue
             if not _is_old_enough(recording, context.min_completed_age_hours):
                 skipped_too_new += 1
-                if selected_ids and recording.id in selected_ids:
-                    logger.warning(
-                        "discover_sessions: selected session %s SKIPPED — "
-                        "end_time=%s, min_age=%dh (too new)",
-                        recording.id, recording.end_time,
-                        context.min_completed_age_hours,
-                    )
                 continue
             if selected_ids and recording.id not in selected_ids:
                 skipped_not_selected += 1
@@ -155,7 +221,7 @@ async def discover_sessions(
             break
 
     logger.info(
-        "discover_sessions: scanned %d recordings across %d pages — "
+        "discover_sessions [rest-fallback]: scanned %d recordings across %d pages — "
         "target=%d, collected=%d, skipped_ongoing=%d, skipped_too_new=%d, "
         "skipped_not_selected=%d, skipped_already_processed=%d",
         total_seen, page_num, session_limit,
@@ -163,17 +229,7 @@ async def discover_sessions(
         skipped_already_processed,
     )
 
-    if selected_ids and not collected:
-        logger.warning(
-            "discover_sessions: NONE of the selected sessions (%s) were found "
-            "in %d scanned recordings across %d pages. They may be outside the "
-            "date range (%s) or beyond the pagination safety cap (%d pages x %d per page).",
-            list(selected_ids), total_seen, page_num, context.date_from,
-            max_pages, page_limit,
-        )
-
-    sorted_sessions = sorted(collected, key=_session_sort_key, reverse=True)
-    return sorted_sessions[:session_limit]
+    return collected
 
 
 def build_manual_ui_context(
@@ -205,7 +261,6 @@ def _is_old_enough(recording: SessionRecordingMetadata, min_age_hours: int) -> b
 
     parsed_end_time = _parse_iso_datetime(recording.end_time)
     if parsed_end_time is None:
-        # Do not hard-fail on unknown datetime shapes.
         return True
     return parsed_end_time <= datetime.now(timezone.utc) - timedelta(hours=min_age_hours)
 
