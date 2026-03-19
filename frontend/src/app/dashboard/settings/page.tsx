@@ -378,7 +378,7 @@ function AnalysisFiltersSection({ projectId }: { projectId: string }) {
               <button
                 onClick={() => saveFilters.mutate()}
                 disabled={saveFilters.isPending}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-sky-500 disabled:opacity-50 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-dark-700 disabled:opacity-50 transition-colors"
               >
                 {saveFilters.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
                 Save
