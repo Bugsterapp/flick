@@ -576,7 +576,7 @@ export function IssueDetailSimplifiedInner() {
                   </h2>
                   <button
                     onClick={copyStepsToClipboard}
-                    className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-dark-600/50 hover:text-dark-900 hover:bg-dark-900/5 rounded-md transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-dark-600/60 hover:text-dark-900 hover:bg-dark-900/5 rounded-md transition-all duration-200 ease-out active:scale-[0.97]"
                   >
                     {stepsCopied ? (
                       <Check className="h-3 w-3 text-green-600" />
