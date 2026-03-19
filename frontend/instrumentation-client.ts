@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import posthog from "posthog-js";
 
 const isLocalhost =
   typeof window !== "undefined" &&
@@ -22,6 +23,11 @@ Sentry.init({
   replaysOnErrorSampleRate: 1.0,
 
   integrations: [Sentry.replayIntegration()],
+});
+
+posthog.init(process.env.NEXT_PUBLIC_POSTHOG_KEY!, {
+  api_host: process.env.NEXT_PUBLIC_POSTHOG_HOST,
+  defaults: "2026-01-30",
 });
 
 export const onRouterTransitionStart = Sentry.captureRouterTransitionStart;

@@ -3,9 +3,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import * as Sentry from "@sentry/nextjs";
+import posthog from "posthog-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-function SentryUserSync() {
+function AnalyticsUserSync() {
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     const {
@@ -16,8 +17,12 @@ function SentryUserSync() {
           id: session.user.id,
           email: session.user.email ?? undefined,
         });
+        posthog.identify(session.user.id, {
+          email: session.user.email ?? undefined,
+        });
       } else {
         Sentry.setUser(null);
+        posthog.reset();
       }
     });
     return () => subscription.unsubscribe();
@@ -51,7 +56,7 @@ export default function Providers({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <SentryUserSync />
+      <AnalyticsUserSync />
       <SessionRefreshOnWake />
       {children}
     </QueryClientProvider>
