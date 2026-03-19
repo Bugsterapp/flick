@@ -99,40 +99,49 @@ async def _hogql_first_discovery(
 
     logger.info(
         "discover_sessions [hogql]: query returned %d candidates, "
-        "fetching metadata for up to %d",
+        "need %d validated sessions",
         len(candidate_ids), session_limit,
     )
 
-    ids_to_fetch = candidate_ids[:session_limit]
-    recordings = await _fetch_recordings_parallel(client, ids_to_fetch)
-
     collected: list[SessionRecordingMetadata] = []
+    total_fetched = 0
     skipped_ongoing = 0
     skipped_too_new = 0
+    batch_size = session_limit
 
-    for rec in recordings:
-        if not _is_completed_recording(rec):
-            skipped_ongoing += 1
-            logger.debug(
-                "discover_sessions [hogql]: post-fetch skip %s — "
-                "ongoing=%s, end_time=%s",
-                rec.id, rec.ongoing, rec.end_time,
-            )
-            continue
-        if not _is_old_enough(rec, context.min_completed_age_hours):
-            skipped_too_new += 1
-            logger.debug(
-                "discover_sessions [hogql]: post-fetch skip %s — "
-                "end_time=%s, min_age=%dh (too new)",
-                rec.id, rec.end_time, context.min_completed_age_hours,
-            )
-            continue
-        collected.append(rec)
+    for batch_start in range(0, len(candidate_ids), batch_size):
+        batch_ids = candidate_ids[batch_start : batch_start + batch_size]
+        recordings = await _fetch_recordings_parallel(client, batch_ids)
+        total_fetched += len(recordings)
+
+        for rec in recordings:
+            if not _is_completed_recording(rec):
+                skipped_ongoing += 1
+                logger.debug(
+                    "discover_sessions [hogql]: post-fetch skip %s — "
+                    "ongoing=%s, end_time=%s",
+                    rec.id, rec.ongoing, rec.end_time,
+                )
+                continue
+            if not _is_old_enough(rec, context.min_completed_age_hours):
+                skipped_too_new += 1
+                logger.debug(
+                    "discover_sessions [hogql]: post-fetch skip %s — "
+                    "end_time=%s, min_age=%dh (too new)",
+                    rec.id, rec.end_time, context.min_completed_age_hours,
+                )
+                continue
+            collected.append(rec)
+            if len(collected) >= session_limit:
+                break
+
+        if len(collected) >= session_limit:
+            break
 
     logger.info(
         "discover_sessions [hogql]: fetched=%d, collected=%d, "
         "skipped_ongoing=%d, skipped_too_new=%d",
-        len(recordings), len(collected), skipped_ongoing, skipped_too_new,
+        total_fetched, len(collected), skipped_ongoing, skipped_too_new,
     )
 
     if not collected and candidate_ids:
