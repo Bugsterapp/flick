@@ -11,7 +11,7 @@ from app.config import settings
 from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
-from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
+from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
 from app.services.analysis_progress import (
     get_run_progress,
     initialize_run_progress,
@@ -102,6 +102,8 @@ async def start_analysis(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     project = await _verify_project(project_id, user, db)
 
     session_ids = req.session_ids or None
