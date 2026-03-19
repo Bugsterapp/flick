@@ -6,12 +6,10 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tansta
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { issueGroups as groupsApi, analysis as analysisApi } from "@/lib/api";
-import { IssueGroupCardCompact, IssueTableRow, classifyIssue } from "@/components/IssueGroupCard";
+import { IssueTableRow } from "@/components/IssueGroupCard";
 import {
   Play,
   Loader2,
-  LayoutGrid,
-  List,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -40,24 +38,7 @@ function phaseLabel(phase?: string): string {
 const PAGE_SIZE = 25;
 
 type IssueTab = "open" | "resolved";
-type ViewMode = "board" | "list";
 type SortBy = "last_seen" | "users";
-
-function getStatusUpdateForColumn(column: IssueTab): Record<string, unknown> {
-  switch (column) {
-    case "open":
-      return { status: "open", feedback: null, feedback_note: null };
-    case "resolved":
-      return { status: "resolved" };
-  }
-}
-
-const COLUMN_CONFIG: { key: IssueTab; label: string; muted?: boolean }[] = [
-  { key: "open", label: "Open" },
-  { key: "resolved", label: "Resolved", muted: true },
-];
-
-const VIEW_KEY = "flick-issues-view";
 
 function useDebounce(value: string, ms: number): string {
   const [debounced, setDebounced] = useState(value);
@@ -95,10 +76,7 @@ function DashboardContent() {
   const searchParams = useSearchParams();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [dragOverColumn, setDragOverColumn] = useState<IssueTab | null>(null);
   const [toast, setToast] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
-  const [collapsedSections, setCollapsedSections] = useState<Set<IssueTab>>(new Set());
   const [sessionCount, setSessionCount] = useState(10);
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -173,17 +151,6 @@ function DashboardContent() {
     },
   });
 
-  // View mode persistence
-  useEffect(() => {
-    const saved = localStorage.getItem(VIEW_KEY);
-    if (saved === "list" || saved === "board") setViewMode(saved);
-  }, []);
-
-  function switchView(mode: ViewMode) {
-    setViewMode(mode);
-    localStorage.setItem(VIEW_KEY, mode);
-  }
-
   // Build API params from URL state
   const params: Record<string, string> = useMemo(() => {
     const p: Record<string, string> = {
@@ -229,76 +196,6 @@ function DashboardContent() {
     enabled: !!project?.id,
     staleTime: 120_000,
   });
-
-  // Board columns (client-side grouping for board view)
-  const board = useMemo(() => {
-    const columns: Record<IssueTab, any[]> = { open: [], resolved: [] };
-    allGroups.forEach((g: any) => {
-      columns[classifyIssue(g)].push(g);
-    });
-    return columns;
-  }, [allGroups]);
-
-  // Optimistic status mutation
-  const moveIssue = useMutation({
-    mutationFn: ({ groupId, data }: { groupId: string; data: any }) =>
-      groupsApi.update(project.id, groupId, data),
-    onMutate: async ({ groupId, data }) => {
-      await queryClient.cancelQueries({ queryKey: ["issue-groups"] });
-      const qk = ["issue-groups", project?.id, params];
-      const prev = queryClient.getQueryData<{ data: any[]; count: number }>(qk);
-      if (prev) {
-        queryClient.setQueryData(qk, {
-          ...prev,
-          data: prev.data.map((g: any) =>
-            g.id === groupId ? { ...g, ...data } : g,
-          ),
-        });
-      }
-      return { prev, qk };
-    },
-    onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(ctx.qk, ctx.prev);
-      setToast("Error moving issue");
-      setTimeout(() => setToast(""), 4000);
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["issue-groups"] });
-    },
-  });
-
-  function handleDragStart(e: React.DragEvent, groupId: string) {
-    e.dataTransfer.setData("text/plain", groupId);
-    e.dataTransfer.effectAllowed = "move";
-  }
-
-  function handleDragOver(e: React.DragEvent, column: IssueTab) {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    setDragOverColumn(column);
-  }
-
-  function handleDragLeave() {
-    setDragOverColumn(null);
-  }
-
-  function handleDrop(e: React.DragEvent, column: IssueTab) {
-    e.preventDefault();
-    setDragOverColumn(null);
-    const groupId = e.dataTransfer.getData("text/plain");
-    if (!groupId) return;
-    const group = allGroups.find((g: any) => g.id === groupId);
-    if (!group) return;
-    if (classifyIssue(group) === column) return;
-    moveIssue.mutate({ groupId, data: getStatusUpdateForColumn(column) });
-  }
-
-  function toggleSection(key: IssueTab) {
-    const next = new Set(collapsedSections);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setCollapsedSections(next);
-  }
 
   // Keyboard shortcut: / to focus search
   useEffect(() => {
@@ -398,32 +295,6 @@ function DashboardContent() {
               </div>
             )
           )}
-
-          {/* View Toggle */}
-          <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
-            <button
-              onClick={() => switchView("board")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors ${
-                viewMode === "board"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-600 hover:bg-dark-900/5"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Board
-            </button>
-            <button
-              onClick={() => switchView("list")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium transition-colors border-l border-dark-900/10 ${
-                viewMode === "list"
-                  ? "bg-dark-900 text-white"
-                  : "bg-white text-dark-600 hover:bg-dark-900/5"
-              }`}
-            >
-              <List className="h-3.5 w-3.5" />
-              List
-            </button>
-          </div>
         </div>
       </div>
 
@@ -489,7 +360,17 @@ function DashboardContent() {
             >
               <Users className="h-3.5 w-3.5" />
               {userFilter || "All users"}
-              <ChevronDown className="h-3 w-3 opacity-50" />
+              {userFilter ? (
+                <span
+                  role="button"
+                  onClick={(e) => { e.stopPropagation(); updateURL({ user: null }); }}
+                  className="ml-0.5 p-0.5 rounded hover:bg-sky-200/60 transition-colors"
+                >
+                  <X className="h-3 w-3" />
+                </span>
+              ) : (
+                <ChevronDown className="h-3 w-3 opacity-50" />
+              )}
             </button>
             {showUserMenu && (
               <div className="absolute top-full left-0 mt-1 w-56 max-h-64 overflow-y-auto bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
@@ -567,20 +448,6 @@ function DashboardContent() {
       {/* Content */}
       <div className="flex-1 overflow-auto p-6 md:p-10">
         {isLoading ? (
-          viewMode === "board" ? (
-            <div className="flex gap-6 h-full min-w-[900px]">
-              {[1, 2].map((i) => (
-                <div key={i} className="flex-1 flex flex-col min-w-[300px]">
-                  <div className="h-4 w-24 bg-dark-900/10 rounded mb-4 animate-pulse" />
-                  <div className="space-y-3">
-                    {[1, 2, 3].map((j) => (
-                      <div key={j} className="h-32 bg-white rounded-xl border border-dark-900/10 animate-pulse" />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
             <div className="max-w-[1400px] mx-auto w-full">
               <div className="bg-white border border-dark-900/10 rounded-xl overflow-hidden">
                 {[1, 2, 3, 4, 5].map((i) => (
@@ -592,7 +459,6 @@ function DashboardContent() {
                 ))}
               </div>
             </div>
-          )
         ) : allGroups.length === 0 && !hasActiveFilters ? (
           <div className="h-full flex items-center justify-center min-h-[300px]">
             <div className="text-center max-w-md mx-auto bg-white p-10 rounded-2xl border border-dark-900/10 shadow-sm">
@@ -624,57 +490,6 @@ function DashboardContent() {
               </button>
             </div>
           </div>
-        ) : viewMode === "board" ? (
-          <div
-            className={`flex gap-6 min-w-[900px] transition-opacity duration-200 ${
-              isFetching ? "opacity-50 pointer-events-none" : "opacity-100"
-            }`}
-          >
-            {COLUMN_CONFIG.map((col) => (
-              <div
-                key={col.key}
-                className="flex-1 flex flex-col min-w-[300px] max-w-[550px]"
-                onDragOver={(e) => handleDragOver(e, col.key)}
-                onDragLeave={handleDragLeave}
-                onDrop={(e) => handleDrop(e, col.key)}
-              >
-                <div className="flex items-center justify-between mb-4 px-1 shrink-0">
-                  <h2
-                    className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                      col.muted ? "text-dark-600/50" : "text-dark-900"
-                    }`}
-                  >
-                    {col.label}
-                  </h2>
-                  <span
-                    className={`text-xs font-mono font-medium px-2 py-0.5 rounded-full ${
-                      col.muted ? "text-dark-600/50 bg-dark-900/5" : "text-dark-600 bg-dark-900/5"
-                    }`}
-                  >
-                    {board[col.key].length}
-                  </span>
-                </div>
-                <div
-                  className={`flex-1 overflow-y-auto pb-8 space-y-3 pr-2 rounded-xl transition-all duration-150 min-h-[200px] ${
-                    dragOverColumn === col.key
-                      ? "bg-sky-50/50 ring-2 ring-sky-500/30 ring-inset"
-                      : ""
-                  } ${col.muted ? "opacity-70 hover:opacity-100 transition-opacity" : ""}`}
-                >
-                  {board[col.key].map((group: any) => (
-                    <div
-                      key={group.id}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, group.id)}
-                      className="cursor-grab active:cursor-grabbing"
-                    >
-                      <IssueGroupCardCompact group={group} />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
         ) : (
           <div
             className={`max-w-[1400px] mx-auto w-full transition-opacity duration-200 ${
@@ -682,7 +497,7 @@ function DashboardContent() {
             }`}
           >
             <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
-              <div className="grid grid-cols-[auto_1fr_80px_60px_auto_100px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
+              <div className="grid grid-cols-[auto_1fr_80px_60px_100px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
                 <div className="w-2" />
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider">
                   Issue
@@ -693,64 +508,16 @@ function DashboardContent() {
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider text-center">
                   Users
                 </span>
-                <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider">
-                  Status
-                </span>
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider text-right">
                   Last Seen
                 </span>
               </div>
 
-              {COLUMN_CONFIG.map((col) => {
-                const items = board[col.key];
-                if (items.length === 0) return null;
-                const isCollapsed = collapsedSections.has(col.key);
-
-                return (
-                  <div
-                    key={col.key}
-                    onDragOver={(e) => handleDragOver(e, col.key)}
-                    onDragLeave={handleDragLeave}
-                    onDrop={(e) => handleDrop(e, col.key)}
-                  >
-                    <button
-                      onClick={() => toggleSection(col.key)}
-                      className={`w-full flex items-center gap-2 px-4 py-2 text-left border-b border-dark-900/10 transition-colors ${
-                        dragOverColumn === col.key ? "bg-sky-50" : "bg-vanilla-100/50 hover:bg-vanilla-100"
-                      }`}
-                    >
-                      {isCollapsed ? (
-                        <ChevronRight className="h-3.5 w-3.5 text-dark-600/50" />
-                      ) : (
-                        <ChevronDown className="h-3.5 w-3.5 text-dark-600/50" />
-                      )}
-                      <span
-                        className={`text-xs font-mono font-bold uppercase tracking-wider ${
-                          col.muted ? "text-dark-600/50" : "text-dark-900"
-                        }`}
-                      >
-                        {col.label}
-                      </span>
-                      <span className="text-xs font-mono text-dark-600/50 ml-1">{items.length}</span>
-                    </button>
-
-                    {!isCollapsed && (
-                      <div className="divide-y divide-dark-900/5">
-                        {items.map((group: any) => (
-                          <div
-                            key={group.id}
-                            draggable
-                            onDragStart={(e) => handleDragStart(e, group.id)}
-                            className="cursor-grab active:cursor-grabbing"
-                          >
-                            <IssueTableRow group={group} />
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              <div className="divide-y divide-dark-900/5">
+                {allGroups.map((group: any) => (
+                  <IssueTableRow key={group.id} group={group} />
+                ))}
+              </div>
             </div>
           </div>
         )}
