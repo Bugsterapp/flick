@@ -223,6 +223,8 @@ class PipelinePostHogClient:
         self,
         session_id: str,
         event_names: Optional[list[str]] = None,
+        session_start: Optional[str] = None,
+        session_end: Optional[str] = None,
     ) -> list[SessionQueryEvent]:
         names = event_names or [
             "$exception",
@@ -237,11 +239,21 @@ class PipelinePostHogClient:
         ]
         quoted_events = ", ".join(f"'{_escape_hogql(name)}'" for name in names)
         sanitized_session_id = _escape_hogql(session_id)
+
+        time_bounds = ""
+        if session_start:
+            escaped_start = _escape_hogql(session_start)
+            time_bounds += f"AND timestamp >= toDateTime('{escaped_start}') - INTERVAL 1 HOUR "
+        if session_end:
+            escaped_end = _escape_hogql(session_end)
+            time_bounds += f"AND timestamp <= toDateTime('{escaped_end}') + INTERVAL 1 HOUR "
+
         query = (
             "SELECT timestamp, event, distinct_id, properties "
             "FROM events "
             f"WHERE properties.$session_id = '{sanitized_session_id}' "
             f"AND event IN ({quoted_events}) "
+            f"{time_bounds}"
             "ORDER BY timestamp "
             "LIMIT 1000"
         )
