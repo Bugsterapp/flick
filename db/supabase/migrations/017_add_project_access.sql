@@ -19,6 +19,17 @@ CREATE INDEX IF NOT EXISTS idx_project_access_user_id
 CREATE INDEX IF NOT EXISTS idx_project_access_email
     ON project_access (lower(email));
 
+ALTER TABLE project_access ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY project_access_read_policy ON project_access
+FOR SELECT
+USING (has_project_access(project_id));
+
+CREATE POLICY project_access_write_policy ON project_access
+FOR ALL
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
+
 INSERT INTO project_access (project_id, email, user_id, added_by)
 SELECT
     projects.id,
