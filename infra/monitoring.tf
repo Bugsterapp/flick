@@ -3,7 +3,7 @@
 # ---------------------------------------------------------------------------
 
 resource "google_monitoring_notification_channel" "email" {
-  display_name = "Flick Admin Email"
+  display_name = "Bugster Admin Email"
   type         = "email"
   labels = {
     email_address = var.notification_email
@@ -89,7 +89,7 @@ resource "google_logging_metric" "api_5xx_errors" {
 # ---------------------------------------------------------------------------
 
 resource "google_monitoring_alert_policy" "high_error_rate" {
-  display_name = "Flick – High 5xx Error Rate"
+  display_name = "Bugster – High 5xx Error Rate"
   combiner     = "OR"
 
   conditions {
@@ -120,7 +120,7 @@ resource "google_monitoring_alert_policy" "high_error_rate" {
 }
 
 resource "google_monitoring_alert_policy" "high_latency" {
-  display_name = "Flick – High API Latency (p95 > 10s)"
+  display_name = "Bugster – High API Latency (p95 > 10s)"
   combiner     = "OR"
 
   conditions {
@@ -150,7 +150,7 @@ resource "google_monitoring_alert_policy" "high_latency" {
 }
 
 resource "google_monitoring_alert_policy" "uptime_failure" {
-  display_name = "Flick – Health Check Failed"
+  display_name = "Bugster – Health Check Failed"
   combiner     = "OR"
 
   conditions {
@@ -182,7 +182,7 @@ resource "google_monitoring_alert_policy" "uptime_failure" {
 }
 
 resource "google_monitoring_alert_policy" "queue_backlog" {
-  display_name = "Flick – Cloud Tasks Queue Backlog"
+  display_name = "Bugster – Cloud Tasks Queue Backlog"
   combiner     = "OR"
 
   conditions {
@@ -230,7 +230,7 @@ resource "google_logging_metric" "scheduler_failures" {
 }
 
 resource "google_monitoring_alert_policy" "scheduler_failure" {
-  display_name = "Flick – Scheduler Job Failed"
+  display_name = "Bugster – Scheduler Job Failed"
   combiner     = "OR"
 
   conditions {
@@ -267,7 +267,7 @@ resource "google_monitoring_alert_policy" "scheduler_failure" {
 
 resource "google_monitoring_dashboard" "flick" {
   dashboard_json = jsonencode({
-    displayName = "Flick Infrastructure"
+    displayName = "Bugster Infrastructure"
     mosaicLayout = {
       columns = 12
       tiles = concat(

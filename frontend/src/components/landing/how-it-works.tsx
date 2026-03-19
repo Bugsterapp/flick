@@ -6,12 +6,12 @@ const steps = [
   {
     number: "01",
     title: "Connect PostHog",
-    description: "Link your PostHog account and Flick starts analyzing replays.",
+    description: "Link your PostHog account and Bugster starts analyzing replays.",
   },
   {
     number: "02",
     title: "AI watches sessions",
-    description: "Flick detects bugs, silent errors, and UX issues as they happen.",
+    description: "Bugster detects bugs, silent errors, and UX issues as they happen.",
   },
   {
     number: "03",

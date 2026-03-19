@@ -62,7 +62,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,review_required,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,created_at")
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (error) {
@@ -77,7 +77,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,review_required,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,created_at")
       .eq("id", id)
       .single();
     if (error) {
@@ -93,7 +93,7 @@ export const projects = {
     posthog_project_id: string;
   }) => requestBackend<any>("/api/projects/", { method: "POST", body: JSON.stringify(data) }),
 
-  update: (id: string, data: { review_required?: boolean }) =>
+  update: (id: string, data: { review_required?: boolean; analysis_filters?: { person_distinct_id?: string; visited_url?: string; min_duration_seconds?: number; has_console_errors?: boolean } | null }) =>
     requestBackend<any>(`/api/projects/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -103,6 +103,27 @@ export const projects = {
     requestBackend<any>(`/api/projects/${id}`, {
       method: "DELETE",
       body: JSON.stringify({ confirm_name: confirmName }),
+    }),
+};
+
+export const projectMembers = {
+  list: (projectId: string) =>
+    requestBackend<Array<{ email: string; user_id: string | null; is_pending: boolean; created_at: string }>>(
+      `/api/projects/${projectId}/members`,
+    ),
+
+  add: (projectId: string, email: string) =>
+    requestBackend<{ email: string; user_id: string | null; is_pending: boolean; created_at: string }>(
+      `/api/projects/${projectId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      },
+    ),
+
+  remove: (projectId: string, email: string) =>
+    requestBackend<void>(`/api/projects/${projectId}/members/${encodeURIComponent(email)}`, {
+      method: "DELETE",
     }),
 };
 

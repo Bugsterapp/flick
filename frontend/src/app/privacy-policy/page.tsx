@@ -3,8 +3,8 @@ import { Footer } from "@/components/landing/footer";
 import { NoiseOverlay } from "@/components/landing/ui/noise-overlay";
 
 export const metadata = {
-  title: "Privacy Policy | Flick",
-  description: "Privacy Policy for Flick (Bugster)",
+  title: "Privacy Policy | Bugster",
+  description: "Privacy Policy for Bugster (Bugster)",
 };
 
 export default function PrivacyPolicyPage() {

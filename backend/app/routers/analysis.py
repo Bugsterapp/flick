@@ -12,7 +12,11 @@ from app.database import get_db, async_session
 from app.models.project import Project
 from app.models.analysis_run import AnalysisRun
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
-from app.services.analysis_progress import get_run_progress, initialize_run_progress
+from app.services.analysis_progress import (
+    get_run_progress,
+    initialize_run_progress,
+    mark_run_failed,
+)
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_discover_and_process, enqueue_process_session
 
 STALE_RUN_THRESHOLD = timedelta(minutes=10)
@@ -116,9 +120,10 @@ async def start_analysis(
     if running:
         age = datetime.now(timezone.utc) - running.started_at
         if age > STALE_RUN_THRESHOLD:
-            running.status = "failed"
-            running.completed_at = datetime.now(timezone.utc)
-            await db.commit()
+            await mark_run_failed(
+                str(running.id),
+                error_message="Run exceeded stale timeout before a new analysis started",
+            )
         else:
             remaining = STALE_RUN_THRESHOLD - age
             remaining_secs = max(int(remaining.total_seconds()), 0)
@@ -141,28 +146,32 @@ async def start_analysis(
 
     filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
 
-    if is_cloud_tasks_enabled():
-        enqueue_discover_and_process(
-            project_id=str(project.id),
-            run_id=str(run.id),
-            session_count=requested_count,
-            force_reprocess=req.force_reprocess,
-            session_ids=session_ids,
-            detection_mode=req.detection_mode,
-            filters=filters_dict,
-        )
-    else:
-        from app.workers.replay_processor import process_replays
-        background_tasks.add_task(
-            process_replays,
-            project_id=str(project.id),
-            run_id=str(run.id),
-            session_count=requested_count,
-            force_reprocess=req.force_reprocess,
-            session_ids=session_ids,
-            detection_mode=req.detection_mode,
-            filters=filters_dict,
-        )
+    try:
+        if is_cloud_tasks_enabled():
+            enqueue_discover_and_process(
+                project_id=str(project.id),
+                run_id=str(run.id),
+                session_count=requested_count,
+                force_reprocess=req.force_reprocess,
+                session_ids=session_ids,
+                detection_mode=req.detection_mode,
+                filters=filters_dict,
+            )
+        else:
+            from app.workers.replay_processor import process_replays
+            background_tasks.add_task(
+                process_replays,
+                project_id=str(project.id),
+                run_id=str(run.id),
+                session_count=requested_count,
+                force_reprocess=req.force_reprocess,
+                session_ids=session_ids,
+                detection_mode=req.detection_mode,
+                filters=filters_dict,
+            )
+    except Exception as exc:
+        await mark_run_failed(str(run.id), error_message=repr(exc))
+        raise HTTPException(status_code=500, detail="Failed to start analysis") from exc
 
     return _to_run_response(run)
 

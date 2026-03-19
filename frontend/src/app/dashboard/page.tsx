@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tansta
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { issueGroups as groupsApi, analysis as analysisApi } from "@/lib/api";
+import type { AnalysisFilters } from "@/lib/use-analysis-filters";
 import { IssueTableRow } from "@/components/IssueGroupCard";
 import {
   Play,
@@ -16,6 +17,7 @@ import {
   Search,
   X,
   Users,
+  Filter,
 } from "lucide-react";
 
 function phaseLabel(phase?: string): string {
@@ -70,12 +72,16 @@ export default function DashboardPage() {
 
 function DashboardContent() {
   const project = useProject();
-  const { isAdmin } = useDashboardAuth();
+  const { isAuthenticated } = useDashboardAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  const analysisFilters: AnalysisFilters = project?.analysis_filters ?? {};
+  const hasAnalysisFilters = Object.values(analysisFilters).some(
+    (v) => v != null && v !== "" && v !== false && v !== 0,
+  );
   const [toast, setToast] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
@@ -124,7 +130,7 @@ function DashboardContent() {
   const { data: runs = [] } = useQuery({
     queryKey: ["analysis-runs", project?.id],
     queryFn: () => analysisApi.runs(project.id),
-    enabled: !!project?.id && isAdmin,
+    enabled: !!project?.id && isAuthenticated,
     refetchInterval: (query) => {
       const data = query.state.data as any[] | undefined;
       return data?.some((r: any) => r.status === "running") ? 3000 : false;
@@ -135,7 +141,7 @@ function DashboardContent() {
   const isRunning = latestRun?.status === "running";
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess),
+    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess, undefined, undefined, hasAnalysisFilters ? analysisFilters : undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
@@ -245,12 +251,12 @@ function DashboardContent() {
         <div>
           <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Issues</h1>
           <p className="text-sm text-dark-600 mt-0.5">
-            Triage and manage UX issues detected by Flick
+            Triage and manage UX issues detected by Bugster
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          {isAdmin && (
+          {isAuthenticated && (
             isRunning ? (
               <div className="flex items-center gap-3 border border-dark-900/10 rounded-lg px-3 py-1.5 bg-vanilla-100">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500 shrink-0" />
@@ -273,6 +279,12 @@ function DashboardContent() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
+                {hasAnalysisFilters && (
+                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-sky-50 border border-sky-200 text-[10px] font-mono font-bold uppercase tracking-wider text-sky-700">
+                    <Filter className="h-3 w-3" />
+                    Filtered
+                  </span>
+                )}
                 <label className="inline-flex items-center gap-1.5 cursor-pointer select-none">
                   <input
                     type="checkbox"

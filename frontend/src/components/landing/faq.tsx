@@ -9,7 +9,7 @@ const faqs = [
   {
     question: "How does it work?",
     answer:
-      "Connect your session replay tool. Flick watches your replays with AI, finds bugs and UX issues, and sends reports to Slack or Linear.",
+      "Connect your session replay tool. Bugster watches your replays with AI, finds bugs and UX issues, and sends reports to Slack or Linear.",
   },
   {
     question: "What does it find?",
@@ -24,7 +24,7 @@ const faqs = [
   {
     question: "Can I notify affected users?",
     answer:
-      "Yes. When you confirm a bug, Flick can notify affected users that your team is working on it, and again when the fix is shipped.",
+      "Yes. When you confirm a bug, Bugster can notify affected users that your team is working on it, and again when the fix is shipped.",
   },
   {
     question: "What does it cost?",
@@ -34,7 +34,7 @@ const faqs = [
   {
     question: "How is this different from error tracking?",
     answer:
-      "Error tracking catches thrown errors. Flick watches real user sessions and catches everything else: broken flows, UX friction, and issues that don't trigger an alert but still hurt the experience.",
+      "Error tracking catches thrown errors. Bugster watches real user sessions and catches everything else: broken flows, UX friction, and issues that don't trigger an alert but still hurt the experience.",
   },
 ];
 

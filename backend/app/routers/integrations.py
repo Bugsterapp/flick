@@ -28,6 +28,13 @@ from app.routers.issue_groups import _extract_feedback_rule
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
+_SLACK_USER_ERRORS = {
+    "channel_not_found": "The configured Slack channel no longer exists. Please update your Slack integration settings.",
+    "invalid_auth": "The Slack bot token is invalid or has been revoked. Please reconnect the Slack integration.",
+    "token_revoked": "The Slack bot token has been revoked. Please reconnect the Slack integration.",
+    "account_inactive": "The Slack bot account has been deactivated. Please reconnect the Slack integration.",
+}
+
 LINEAR_AUTHORIZE_URL = "https://linear.app/oauth/authorize"
 LINEAR_TOKEN_URL = "https://api.linear.app/oauth/token"
 LINEAR_REVOKE_URL = "https://api.linear.app/oauth/revoke"
@@ -950,6 +957,14 @@ async def send_to_slack(
                 raise HTTPException(status_code=404, detail="Issue not found")
             await client.send_issue(issue)
     except SlackApiError as exc:
+        base_error = exc.error.split(" — ")[0] if " — " in exc.error else exc.error
+        if base_error in _SLACK_USER_ERRORS:
+            raise HTTPException(status_code=422, detail=_SLACK_USER_ERRORS[base_error]) from exc
+        if "not_in_channel" in exc.error:
+            raise HTTPException(
+                status_code=422,
+                detail="The Slack bot is not in the configured channel. Please invite the bot to the channel and try again.",
+            ) from exc
         raise HTTPException(status_code=502, detail=f"Slack API error: {exc.error}") from exc
 
     return {"ok": True}

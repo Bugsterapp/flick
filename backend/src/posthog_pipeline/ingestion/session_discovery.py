@@ -37,8 +37,9 @@ async def discover_sessions(
     """
     Phase 0: discover candidate sessions for ingestion.
 
-    When filters are present, a HogQL pre-query resolves matching session IDs
-    server-side in ClickHouse before paginating through the REST API.
+    When filters are present, a HogQL pre-query estimates whether the filter
+    has any matches server-side in ClickHouse before paginating through the
+    REST API.
     """
     session_limit = max(1, context.session_limit)
 
@@ -57,19 +58,15 @@ async def discover_sessions(
         if not filtered_ids:
             logger.warning("discover_sessions: HogQL pre-filter returned 0 sessions")
             return []
-        existing = set(context.selected_session_ids or [])
-        merged = list(existing | set(filtered_ids)) if existing else filtered_ids
-        context = SessionDiscoveryContext(
-            trigger_mode=context.trigger_mode,
-            session_limit=context.session_limit,
-            date_from=context.date_from or "-30d",
-            date_to=context.date_to,
-            selected_session_ids=merged,
-            min_completed_age_hours=context.min_completed_age_hours,
-            filters=None,
+        logger.info(
+            "discover_sessions: HogQL pre-filter found %d candidate sessions; "
+            "constraining REST pagination to prefiltered IDs",
+            len(filtered_ids),
         )
 
     selected_ids = set(context.selected_session_ids or [])
+    if context.filters and not context.filters.is_empty() and filtered_ids:
+        selected_ids = selected_ids | set(filtered_ids) if selected_ids else set(filtered_ids)
     collected: list[SessionRecordingMetadata] = []
     offset = 0
     page_limit = min(100, max(25, session_limit))

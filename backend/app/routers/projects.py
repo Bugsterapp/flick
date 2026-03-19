@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,10 +10,17 @@ import httpx
 
 from app.database import get_db
 from app.models.project import Project
+from app.models.project_access import ProjectAccess
 from app.models.project_credential import ProjectCredential
 from app.auth import AuthUser, get_current_user, is_admin, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_archive_and_delete
+from app.services.project_access import (
+    count_project_members,
+    get_auth_user_id_by_email,
+    get_effective_user_email,
+    normalize_project_member_email,
+)
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -27,10 +34,23 @@ class ProjectCreate(BaseModel):
 
 class ProjectUpdate(BaseModel):
     review_required: Optional[bool] = None
+    analysis_filters: Optional[dict] = None
 
 
 class ProjectDeleteConfirm(BaseModel):
     confirm_name: str
+
+
+class ProjectMemberCreate(BaseModel):
+    email: str
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        normalized = normalize_project_member_email(value)
+        if "@" not in normalized:
+            raise ValueError("Enter a valid email address")
+        return normalized
 
 
 class ProjectResponse(BaseModel):
@@ -39,28 +59,36 @@ class ProjectResponse(BaseModel):
     posthog_host: str
     posthog_project_id: str
     review_required: bool = False
+    analysis_filters: Optional[dict] = None
     created_at: str
 
     class Config:
         from_attributes = True
 
 
+class ProjectMemberResponse(BaseModel):
+    email: str
+    user_id: Optional[str] = None
+    is_pending: bool
+    created_at: str
+
+
 @router.get("/", response_model=List[ProjectResponse])
 async def list_projects(user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     query = select(Project).where(Project.deleted_at.is_(None)).order_by(Project.created_at.desc())
     if not is_admin(user):
-        query = query.where(Project.user_id == user.id)
+        query = (
+            select(Project)
+            .join(ProjectAccess, ProjectAccess.project_id == Project.id)
+            .where(
+                Project.deleted_at.is_(None),
+                ProjectAccess.user_id == user.id,
+            )
+            .order_by(Project.created_at.desc())
+        )
     result = await db.execute(query)
     projects = result.scalars().all()
-    return [
-        ProjectResponse(
-            id=str(p.id), name=p.name, posthog_host=p.posthog_host,
-            posthog_project_id=p.posthog_project_id,
-            review_required=p.review_required,
-            created_at=p.created_at.isoformat(),
-        )
-        for p in projects
-    ]
+    return [_project_response(p) for p in projects]
 
 
 @router.post("/", response_model=ProjectResponse)
@@ -101,6 +129,16 @@ async def create_project(req: ProjectCreate, user: AuthUser = Depends(get_curren
     db.add(project)
     await db.flush()
 
+    owner_email = await get_effective_user_email(db, user)
+    db.add(
+        ProjectAccess(
+            project_id=project.id,
+            email=owner_email,
+            user_id=user.id,
+            added_by=user.id,
+        )
+    )
+
     credentials = ProjectCredential(
         project_id=project.id,
         posthog_api_key=req.posthog_api_key,
@@ -119,6 +157,7 @@ def _project_response(p: Project) -> ProjectResponse:
         posthog_host=p.posthog_host,
         posthog_project_id=p.posthog_project_id,
         review_required=p.review_required,
+        analysis_filters=p.analysis_filters,
         created_at=p.created_at.isoformat(),
     )
 
@@ -127,6 +166,108 @@ def _project_response(p: Project) -> ProjectResponse:
 async def get_project(project_id: str, user: AuthUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     project = await get_project_for_user_or_admin(db, project_id, user)
     return _project_response(project)
+
+
+def _project_member_response(member: ProjectAccess) -> ProjectMemberResponse:
+    return ProjectMemberResponse(
+        email=member.email,
+        user_id=str(member.user_id) if member.user_id else None,
+        is_pending=member.user_id is None,
+        created_at=member.created_at.isoformat(),
+    )
+
+
+@router.get("/{project_id}/members", response_model=List[ProjectMemberResponse])
+async def list_project_members(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    result = await db.execute(
+        select(ProjectAccess)
+        .where(ProjectAccess.project_id == project.id)
+        .order_by(ProjectAccess.created_at.asc(), ProjectAccess.email.asc())
+    )
+    return [_project_member_response(member) for member in result.scalars().all()]
+
+
+@router.post("/{project_id}/members", response_model=ProjectMemberResponse)
+async def add_project_member(
+    project_id: str,
+    body: ProjectMemberCreate,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    normalized_email = body.email
+    resolved_user_id = await get_auth_user_id_by_email(db, normalized_email)
+
+    existing = await db.execute(
+        select(ProjectAccess).where(
+            ProjectAccess.project_id == project.id,
+            ProjectAccess.email == normalized_email,
+        )
+    )
+    member = existing.scalar_one_or_none()
+    if member:
+        if member.user_id is None and resolved_user_id is not None:
+            member.user_id = resolved_user_id
+            await db.commit()
+            await db.refresh(member)
+        return _project_member_response(member)
+
+    if resolved_user_id is not None:
+        existing_for_user = await db.execute(
+            select(ProjectAccess).where(
+                ProjectAccess.project_id == project.id,
+                ProjectAccess.user_id == resolved_user_id,
+            )
+        )
+        duplicate_user = existing_for_user.scalar_one_or_none()
+        if duplicate_user:
+            return _project_member_response(duplicate_user)
+
+    member = ProjectAccess(
+        project_id=project.id,
+        email=normalized_email,
+        user_id=resolved_user_id,
+        added_by=user.id,
+    )
+    db.add(member)
+    await db.commit()
+    await db.refresh(member)
+    return _project_member_response(member)
+
+
+@router.delete("/{project_id}/members/{member_email:path}", status_code=204)
+async def remove_project_member(
+    project_id: str,
+    member_email: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    normalized_email = normalize_project_member_email(member_email)
+    member_result = await db.execute(
+        select(ProjectAccess).where(
+            ProjectAccess.project_id == project.id,
+            ProjectAccess.email == normalized_email,
+        )
+    )
+    member = member_result.scalar_one_or_none()
+    if not member:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+
+    member_count = await count_project_members(db, project.id)
+    if member_count <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Projects must keep at least one member",
+        )
+
+    await db.delete(member)
+    await db.commit()
 
 
 @router.patch("/{project_id}", response_model=ProjectResponse)
@@ -140,6 +281,8 @@ async def update_project(
 
     if body.review_required is not None:
         project.review_required = body.review_required
+    if body.analysis_filters is not None:
+        project.analysis_filters = body.analysis_filters if body.analysis_filters else None
 
     await db.commit()
     await db.refresh(project)

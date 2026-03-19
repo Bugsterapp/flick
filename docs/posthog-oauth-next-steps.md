@@ -12,7 +12,7 @@ PostHog OAuth apps are registered differently depending on your PostHog deployme
 
 Contact the PostHog team to register your OAuth application, or use their admin interface if available. You will need to provide:
 
-- **Application name**: `Flick` (shown to users on the consent screen)
+- **Application name**: `Bugster` (shown to users on the consent screen)
 - **Client type**: `Confidential` (server-side application)
 - **Redirect URI**: `http://localhost:3000/auth/posthog/callback` (add production URL too)
 - **Algorithm**: RS256 (fixed, cannot be changed)
@@ -26,7 +26,7 @@ After registration you'll receive:
 1. Navigate to Django Admin at `http://your-posthog-host:8010/admin/posthog/oauthapplication/`
 2. Click "Add OAuth Application"
 3. Fill out the form:
-   - **Name**: `Flick`
+   - **Name**: `Bugster`
    - **Client type**: `Confidential`
    - **Authorization grant type**: `Authorization code`
    - **Redirect URIs**: `http://localhost:3000/auth/posthog/callback`

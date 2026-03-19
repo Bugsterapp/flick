@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # ---------------------------------------------------------------------------
-# Local deploy script for the Flick backend to GCP Cloud Run
+# Local deploy script for the Bugster backend to GCP Cloud Run
 #
 # Usage:
 #   ./infra/scripts/deploy.sh              # deploy latest code

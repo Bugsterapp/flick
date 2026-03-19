@@ -11,6 +11,7 @@ from app.models.project_context import ProjectContext
 from app.models.feedback_rule import FeedbackRule
 from app.models.pending_issue import PendingIssue
 from app.models.deleted_project import DeletedProject
+from app.models.project_access import ProjectAccess
 
 __all__ = [
     "Project",
@@ -26,4 +27,5 @@ __all__ = [
     "FeedbackRule",
     "PendingIssue",
     "DeletedProject",
+    "ProjectAccess",
 ]

@@ -87,7 +87,7 @@ export default function LoginPage() {
           Login
         </h1>
         <p className="text-dark-600 font-sans text-sm">
-          Welcome back to Flick!
+          Welcome back to Bugster!
         </p>
       </div>
 
@@ -143,7 +143,7 @@ export default function LoginPage() {
           "The response was mind blowing. What used to take us hours reproducing a bug now takes one second."
         </p>
         <p className="font-sans text-xs text-dark-600 mt-2">
-          - Engineering Manager using <span className="font-bold text-dark-900">Flick</span>
+          - Engineering Manager using <span className="font-bold text-dark-900">Bugster</span>
         </p>
       </div>
 

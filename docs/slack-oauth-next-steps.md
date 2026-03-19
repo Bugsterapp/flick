@@ -9,7 +9,7 @@ The code is fully implemented. Follow these steps to activate and test the integ
 1. Go to [api.slack.com/apps](https://api.slack.com/apps)
 2. Click **"Create New App"** > **"From scratch"**
 3. Fill out the form:
-   - **App Name**: `Flick` (or `Flick UX Monitor` -- this is what users see on the consent screen)
+   - **App Name**: `Bugster` (or `Bugster UX Monitor` -- this is what users see on the consent screen)
    - **Pick a workspace**: Select the Slack workspace you want to develop against
 4. You'll land on the app's **Basic Information** page
 
@@ -80,7 +80,7 @@ uv run uvicorn app.main:app --port 8000 --reload
 
 **Important**: The bot can only post to channels it has been **added to**. After connecting, invite the bot to your target channel:
 - In Slack, open the channel
-- Type `/invite @Flick` (or whatever you named your app)
+- Type `/invite @Bugster` (or whatever you named your app)
 - Or click the channel name > Integrations > Add apps
 
 ---
@@ -89,9 +89,9 @@ uv run uvicorn app.main:app --port 8000 --reload
 
 1. Go to **"Basic Information"** > scroll to **Display Information**
 2. Set:
-   - **App name**: Flick
+   - **App name**: Bugster
    - **Short description**: e.g. "Automated UX bug detection from PostHog session replays"
-   - **App icon**: Upload a 512x512 PNG (your Flick logo)
+   - **App icon**: Upload a 512x512 PNG (your Bugster logo)
    - **Background color**: Pick a brand color (e.g. `#2563EB`)
 3. Click **"Save Changes"**
 

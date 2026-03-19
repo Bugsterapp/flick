@@ -89,6 +89,11 @@ class PipelinePostHogClient:
                         return resp
             except Exception as exc:
                 last_exc = exc
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+                    logger.error(
+                        "%s HTTP %d — %s",
+                        label, exc.response.status_code, exc.response.text[:1000],
+                    )
                 if attempt < _RETRY_MAX - 1 and _is_retryable(exc):
                     delay = _retry_delay(exc, attempt)
                     logger.info(
@@ -270,11 +275,11 @@ class PipelinePostHogClient:
 
         date_from_clause = _date_from_to_hogql(date_from)
         if date_from_clause:
-            conditions.append(f"min_first_timestamp >= {date_from_clause}")
+            conditions.append(f"start_time >= {date_from_clause}")
         if date_to:
             date_to_clause = _date_from_to_hogql(date_to)
             if date_to_clause:
-                conditions.append(f"min_first_timestamp <= {date_to_clause}")
+                conditions.append(f"start_time <= {date_to_clause}")
 
         if filters.person_distinct_id:
             escaped = _escape_hogql(filters.person_distinct_id)
@@ -294,7 +299,7 @@ class PipelinePostHogClient:
             f"SELECT DISTINCT session_id "
             f"FROM session_replay_events "
             f"WHERE {where} "
-            f"ORDER BY min_first_timestamp DESC "
+            f"ORDER BY start_time DESC "
             f"LIMIT {int(limit)}"
         )
 

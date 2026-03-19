@@ -56,6 +56,7 @@ export default function DashboardLayout({
   const [ready, setReady] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const queryClient = useQueryClient();
+  const isAuthenticated = authChecked;
 
   useEffect(() => {
     const cached = readCachedProjects();
@@ -102,30 +103,20 @@ export default function DashboardLayout({
   useEffect(() => {
     let active = true;
     (async () => {
-      const [meResult] = await Promise.allSettled([
-        meApi.get(),
-        loadProjects(false),
-      ]);
-      if (!active) return;
-
-      if (meResult.status === "rejected") {
-        const err = meResult.reason;
+      try {
+        const profile = await meApi.get();
+        if (!active) return;
+        setAuthChecked(true);
+        setIsAdmin(profile.is_admin);
+        if (profile.email) setUserEmail(profile.email);
+        await loadProjects(profile.is_admin);
+      } catch (err: any) {
+        if (!active) return;
         if (err && typeof err === "object" && "status" in err && err.status === 401) {
           router.replace("/auth/login");
           return;
         }
         setAuthChecked(true);
-        return;
-      }
-
-      if (meResult.status === "fulfilled") {
-        setAuthChecked(true);
-        const profile = meResult.value;
-        if (profile.is_admin) {
-          setIsAdmin(true);
-          loadProjects(true);
-        }
-        if (profile.email) setUserEmail(profile.email);
       }
     })();
     return () => { active = false; };
@@ -158,7 +149,7 @@ export default function DashboardLayout({
   const { data: pendingStats } = useQuery({
     queryKey: ["pending-issues-stats", currentProject?.id],
     queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled && isAdmin,
+    enabled: !!currentProject?.id && reviewEnabled && isAuthenticated,
     refetchInterval: 30_000,
   });
   const pendingCount = pendingStats?.pending ?? 0;
@@ -167,7 +158,7 @@ export default function DashboardLayout({
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
-    ...(isAdmin
+    ...(isAuthenticated
       ? [
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
@@ -187,10 +178,10 @@ export default function DashboardLayout({
     pathname.startsWith("/dashboard/integrations");
 
   useEffect(() => {
-    if (ready && !isAdmin && isAdminRoute) {
+    if (ready && !isAuthenticated && isAdminRoute) {
       router.replace("/dashboard");
     }
-  }, [ready, isAdmin, isAdminRoute, router]);
+  }, [ready, isAuthenticated, isAdminRoute, router]);
 
   useEffect(() => {
     if (ready && !loading && projectList.length === 0 && !canRenderWithoutProject) {
@@ -334,7 +325,7 @@ export default function DashboardLayout({
         )}
         {(currentProject || canRenderWithoutProject) && authChecked ? (
           <ProjectContext.Provider value={currentProject}>
-            <DashboardAuthContext.Provider value={{ isAdmin }}>
+            <DashboardAuthContext.Provider value={{ isAdmin, isAuthenticated }}>
               {children}
             </DashboardAuthContext.Provider>
           </ProjectContext.Provider>

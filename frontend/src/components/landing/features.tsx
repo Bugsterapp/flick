@@ -30,7 +30,7 @@ export function Features() {
               AI watches every session
             </h3>
             <p className="text-dark-600 leading-relaxed font-medium">
-              Flick connects to your session replays and analyzes every user session. 
+              Bugster connects to your session replays and analyzes every user session. 
               The AI understands what users are trying to do and flags when something goes wrong.
             </p>
           </SpotlightCard>

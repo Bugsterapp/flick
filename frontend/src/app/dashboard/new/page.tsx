@@ -119,7 +119,7 @@ export default function NewProjectPage() {
             <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
               <div>
                 <h1 className="text-2xl font-semibold font-sans text-dark-900 tracking-tight mb-2">Connect PostHog</h1>
-                <p className="text-sm text-dark-600">Flick uses your PostHog Session Replay data to automatically detect bugs. We need read access to your session recordings.</p>
+                <p className="text-sm text-dark-600">Bugster uses your PostHog Session Replay data to automatically detect bugs. We need read access to your session recordings.</p>
               </div>
 
               {/* Instructions Panel */}

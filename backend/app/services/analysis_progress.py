@@ -133,6 +133,38 @@ async def try_complete_run(run_id: str) -> bool:
         return True
 
 
+async def mark_run_failed(run_id: str, *, error_message: str) -> bool:
+    """Persist a failed terminal state for a run and update in-memory progress."""
+    from app.database import async_session
+    from app.models.analysis_run import AnalysisRun
+
+    async with async_session() as db:
+        try:
+            result = await db.execute(
+                select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id))
+            )
+            run = result.scalar_one_or_none()
+            if not run:
+                logger.warning("Run %s not found while marking failed", run_id)
+                return False
+
+            if run.status == "completed":
+                logger.info("Skipping failed mark for completed run %s", run_id)
+                return False
+
+            if run.status != "failed":
+                run.status = "failed"
+                run.completed_at = datetime.now(timezone.utc)
+                await db.commit()
+
+            fail_run_progress(run_id, error_message=error_message)
+            logger.info("Run %s marked failed", run_id)
+            return True
+        except Exception:
+            logger.exception("Failed to persist failed status for run %s", run_id)
+            return False
+
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------

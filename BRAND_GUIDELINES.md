@@ -1,6 +1,6 @@
-# Flick Brand Guidelines
+# Bugster Brand Guidelines
 
-Welcome to the Flick Brand Guidelines. 
+Welcome to the Bugster Brand Guidelines. 
 
 Because the marketing/landing page and the core web application serve different purposes and have evolved distinct visual languages, the guidelines have been split into two separate documents:
 

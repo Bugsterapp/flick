@@ -13,7 +13,7 @@ from urllib.parse import urlparse, urlunparse
 import sentry_sdk
 from sqlalchemy import select
 
-from app.database import async_session
+from app.database import async_session, db_retry
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
@@ -28,6 +28,7 @@ from app.services.analyzer import SessionAnalyzer
 from app.services.analysis_progress import (
     complete_run_progress,
     fail_run_progress,
+    mark_run_failed,
     update_run_progress,
 )
 from app.routers.integrations import get_valid_posthog_token
@@ -77,6 +78,28 @@ class ProjectMemory:
     """Loaded product context and feedback rules for a project."""
     product_context_text: Optional[str] = None
     feedback_rules: list[FeedbackRuleDTO] = field(default_factory=list)
+
+
+async def _log_session_failure(
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    session_id: str,
+    error_message: str,
+) -> None:
+    async def _do_log(db):
+        db.add(
+            SessionProcessingLog(
+                project_id=project_id,
+                run_id=run_id,
+                session_id=session_id,
+                status="failed",
+                issues_found=0,
+                error_message=error_message,
+                detection_source=None,
+            )
+        )
+
+    await db_retry(_do_log)
 
 
 async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
@@ -157,75 +180,75 @@ async def process_single_session(
     """Process one session end-to-end. Called by the /internal/process-session endpoint."""
     from app.services.analysis_progress import try_complete_run
 
-    async with async_session() as db:
-        try:
+    project_uuid = uuid.UUID(project_id)
+    run_uuid = uuid.UUID(run_id)
+
+    try:
+        async with async_session() as db:
             project, posthog, retrieval_client = await _load_project_clients(project_id, db)
             analyzer = SessionAnalyzer()
             memory = await _load_project_memory(project.id, db)
 
-            result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
+            result_obj = await db.execute(select(AnalysisRun).where(AnalysisRun.id == run_uuid))
             run = result_obj.scalar_one_or_none()
             if not run:
                 logger.error("Analysis run %s not found", run_id)
                 return
+            sessions_total = run.sessions_total
 
-            recording_meta = await retrieval_client.get_recording(session_id)
-            if not recording_meta:
-                logger.error("Recording %s not found in PostHog", session_id)
-                log = SessionProcessingLog(
-                    project_id=project.id,
-                    run_id=run.id,
-                    session_id=session_id,
-                    status="failed",
-                    issues_found=0,
-                    error_message="Recording not found in PostHog",
-                    detection_source=None,
-                )
-                db.add(log)
-                await db.commit()
-                await try_complete_run(run_id)
-                return
-
-            session_result = await _process_single_recording(
-                run_id=run_id,
-                posthog_sharing_client=posthog,
-                retrieval_client=retrieval_client,
-                analyzer=analyzer,
-                recording=recording_meta,
-                session_index=0,
-                session_total=run.sessions_total,
+        recording_meta = await retrieval_client.get_recording(session_id)
+        if not recording_meta:
+            logger.error("Recording %s not found in PostHog", session_id)
+            await _log_session_failure(
                 project_id=project.id,
-                detection_mode=detection_mode,
-                memory=memory,
+                run_id=run_uuid,
+                session_id=session_id,
+                error_message="Recording not found in PostHog",
             )
-
-            await _persist_session_result(db, session_result, recording_meta, project.id, run)
-            await db.commit()
-
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            logger.exception("Failed to process session %s", session_id)
-            try:
-                log = SessionProcessingLog(
-                    project_id=uuid.UUID(project_id),
-                    run_id=uuid.UUID(run_id),
-                    session_id=session_id,
-                    status="failed",
-                    issues_found=0,
-                    error_message=str(e),
-                    detection_source=None,
-                )
-                db.add(log)
-                await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
-
-        # Always try to mark the run as complete if we were the last session
-        try:
             await try_complete_run(run_id)
-        except Exception as e:
-            sentry_sdk.capture_exception(e)
-            logger.exception("Error checking run completion for %s", run_id)
+            return
+
+        session_result = await _process_single_recording(
+            run_id=run_id,
+            posthog_sharing_client=posthog,
+            retrieval_client=retrieval_client,
+            analyzer=analyzer,
+            recording=recording_meta,
+            session_index=0,
+            session_total=sessions_total,
+            project_id=project.id,
+            detection_mode=detection_mode,
+            memory=memory,
+        )
+
+        async def _do_persist(db):
+            run = await db.get(AnalysisRun, run_uuid)
+            if not run:
+                logger.error("Analysis run %s disappeared before persistence", run_id)
+                return
+            await _persist_session_result(db, session_result, recording_meta, project.id, run)
+
+        await db_retry(_do_persist)
+
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Failed to process session %s", session_id)
+        try:
+            await _log_session_failure(
+                project_id=project_uuid,
+                run_id=run_uuid,
+                session_id=session_id,
+                error_message=str(e),
+            )
+        except Exception as db_err:
+            sentry_sdk.capture_exception(db_err)
+
+    # Always try to mark the run as complete if we were the last session
+    try:
+        await try_complete_run(run_id)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Error checking run completion for %s", run_id)
 
 
 # ---------------------------------------------------------------------------
@@ -349,16 +372,8 @@ async def discover_and_enqueue(
         except Exception as e:
             sentry_sdk.capture_exception(e)
             logger.exception("discover_and_enqueue failed for run %s", run_id)
-            fail_run_progress(run_id, error_message=repr(e))
-            try:
-                result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
-                run = result.scalar_one_or_none()
-                if run:
-                    run.status = "failed"
-                    run.completed_at = datetime.now(timezone.utc)
-                    await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
+            if not await mark_run_failed(run_id, error_message=repr(e)):
+                fail_run_progress(run_id, error_message=repr(e))
 
 
 # ---------------------------------------------------------------------------
@@ -591,16 +606,8 @@ async def process_replays(
         except Exception as e:
             sentry_sdk.capture_exception(e)
             logger.exception("Analysis failed")
-            fail_run_progress(run_id, error_message=repr(e))
-            try:
-                result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
-                run = result.scalar_one_or_none()
-                if run:
-                    run.status = "failed"
-                    run.completed_at = datetime.now(timezone.utc)
-                    await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
+            if not await mark_run_failed(run_id, error_message=repr(e)):
+                fail_run_progress(run_id, error_message=repr(e))
 
 
 async def _persist_session_result(
