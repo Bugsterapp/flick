@@ -34,7 +34,7 @@ class SlackClient:
             "Content-Type": "application/json; charset=utf-8",
         }
 
-    async def _post(self, method: str, payload: dict) -> dict:
+    async def _post(self, method: str, payload: dict, *, _retried: bool = False) -> dict:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(
                 f"{SLACK_API_BASE}/{method}",
@@ -44,8 +44,28 @@ class SlackClient:
             resp.raise_for_status()
             data = resp.json()
             if not data.get("ok"):
-                raise SlackApiError(method, data.get("error", "unknown_error"))
+                error = data.get("error", "unknown_error")
+                if error == "not_in_channel" and not _retried:
+                    await self._try_join_channel(client)
+                    return await self._post(method, payload, _retried=True)
+                raise SlackApiError(method, error)
             return data
+
+    async def _try_join_channel(self, client: httpx.AsyncClient) -> None:
+        """Attempt to join the configured channel (works for public channels only)."""
+        resp = await client.post(
+            f"{SLACK_API_BASE}/conversations.join",
+            json={"channel": self.channel},
+            headers=self._headers,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not data.get("ok"):
+            error = data.get("error", "unknown_error")
+            raise SlackApiError(
+                "conversations.join",
+                f"not_in_channel — the bot must be invited to this channel. (join failed: {error})",
+            )
 
     async def send_issue(self, issue) -> None:
         color = SEVERITY_COLORS.get(issue.severity, "#6B7280")
