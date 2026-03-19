@@ -28,6 +28,7 @@ from app.services.analyzer import SessionAnalyzer
 from app.services.analysis_progress import (
     complete_run_progress,
     fail_run_progress,
+    mark_run_failed,
     update_run_progress,
 )
 from app.routers.integrations import get_valid_posthog_token
@@ -349,16 +350,8 @@ async def discover_and_enqueue(
         except Exception as e:
             sentry_sdk.capture_exception(e)
             logger.exception("discover_and_enqueue failed for run %s", run_id)
-            fail_run_progress(run_id, error_message=repr(e))
-            try:
-                result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
-                run = result.scalar_one_or_none()
-                if run:
-                    run.status = "failed"
-                    run.completed_at = datetime.now(timezone.utc)
-                    await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
+            if not await mark_run_failed(run_id, error_message=repr(e)):
+                fail_run_progress(run_id, error_message=repr(e))
 
 
 # ---------------------------------------------------------------------------
@@ -591,16 +584,8 @@ async def process_replays(
         except Exception as e:
             sentry_sdk.capture_exception(e)
             logger.exception("Analysis failed")
-            fail_run_progress(run_id, error_message=repr(e))
-            try:
-                result = await db.execute(select(AnalysisRun).where(AnalysisRun.id == uuid.UUID(run_id)))
-                run = result.scalar_one_or_none()
-                if run:
-                    run.status = "failed"
-                    run.completed_at = datetime.now(timezone.utc)
-                    await db.commit()
-            except Exception as db_err:
-                sentry_sdk.capture_exception(db_err)
+            if not await mark_run_failed(run_id, error_message=repr(e)):
+                fail_run_progress(run_id, error_message=repr(e))
 
 
 async def _persist_session_result(
