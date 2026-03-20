@@ -443,16 +443,16 @@ async def run_agent_analysis(
             config=config,
         )
 
-        if not response.function_calls:
-            logger.info(
-                "Session %s: agent returned text on turn %d, ending loop",
+        if not response.candidates:
+            logger.warning(
+                "Session %s: agent response has no candidates on turn %d, ending loop",
                 session_id, turn + 1,
             )
             break
 
-        if not response.candidates:
-            logger.warning(
-                "Session %s: agent response has no candidates on turn %d, ending loop",
+        if not response.function_calls:
+            logger.info(
+                "Session %s: agent returned text on turn %d, ending loop",
                 session_id, turn + 1,
             )
             break
@@ -595,7 +595,7 @@ def _filter_valid_issues(
             severity = "medium"
 
         evidence_epoch = issue.get("evidence_timestamp_ms")
-        if evidence_epoch is not None and session_start_ms:
+        if evidence_epoch is not None and session_start_ms is not None:
             replay_ts_ms = max(0, int(evidence_epoch) - session_start_ms)
         else:
             replay_ts_ms = evidence_epoch
