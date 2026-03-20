@@ -1,5 +1,6 @@
 import logging
 import uuid
+from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -43,6 +44,7 @@ class PendingIssueResponse(BaseModel):
     technical_details: Optional[dict] = None
     replay_url: Optional[str] = None
     replay_embed_token: Optional[str] = None
+    session_metadata: Optional[dict] = None
     fingerprint: Optional[str] = None
     source: Optional[str] = None
     braintrust_trace_id: Optional[str] = None
@@ -65,6 +67,34 @@ class StatsResponse(BaseModel):
     rejected: int
 
 
+class PendingGroupSummary(BaseModel):
+    """One row per fingerprint (or single pending with no fingerprint)."""
+
+    canonical_pending_id: str
+    fingerprint: Optional[str] = None
+    title: str
+    type: str
+    severity: str
+    affected_element: Optional[str] = None
+    session_count: int
+    pending_ids: list[str]
+    created_at: str
+    replay_url: Optional[str] = None
+    session_id: Optional[str] = None
+    review_status: str
+
+
+class PendingBundleResponse(BaseModel):
+    canonical_pending_id: str
+    fingerprint: Optional[str] = None
+    session_count: int
+    sessions: list[PendingIssueResponse]
+
+
+class ApproveBundleRequest(BaseModel):
+    pending_issue_ids: list[str]
+
+
 async def _get_project_for_user(
     db: AsyncSession, project_id: str, user: AuthUser
 ) -> Project:
@@ -85,6 +115,7 @@ def _to_response(pi: PendingIssue) -> PendingIssueResponse:
         technical_details=pi.technical_details,
         replay_url=pi.replay_url,
         replay_embed_token=pi.replay_embed_token,
+        session_metadata=pi.session_metadata,
         fingerprint=pi.fingerprint,
         source=pi.source,
         braintrust_trace_id=pi.braintrust_trace_id,
@@ -95,11 +126,70 @@ def _to_response(pi: PendingIssue) -> PendingIssueResponse:
     )
 
 
+def _group_key(pi: PendingIssue) -> str:
+    return pi.fingerprint if pi.fingerprint else str(pi.id)
+
+
+async def _load_bundle_rows(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    anchor_id: uuid.UUID,
+    *,
+    lock: bool = False,
+) -> tuple[PendingIssue, list[PendingIssue]]:
+    """All pending rows in the same review group as anchor (fingerprint or singleton).
+
+    When *lock* is True the rows are selected FOR UPDATE so concurrent
+    approve/reject requests on the same bundle are serialised.
+    """
+    anchor_q = select(PendingIssue).where(
+        PendingIssue.id == anchor_id,
+        PendingIssue.project_id == project_id,
+    )
+    if lock:
+        anchor_q = anchor_q.with_for_update()
+    result = await db.execute(anchor_q)
+    anchor = result.scalar_one_or_none()
+    if not anchor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found")
+
+    if anchor.fingerprint:
+        sib_q = (
+            select(PendingIssue)
+            .where(
+                PendingIssue.project_id == project_id,
+                PendingIssue.fingerprint == anchor.fingerprint,
+                PendingIssue.review_status == anchor.review_status,
+            )
+            .order_by(PendingIssue.created_at.asc())
+        )
+        if lock:
+            sib_q = sib_q.with_for_update()
+        sib = await db.execute(sib_q)
+        sessions = list(sib.scalars().all())
+    else:
+        sessions = [anchor]
+
+    return anchor, sessions
+
+
+def _reject_single(
+    pending: PendingIssue,
+    user_id: uuid.UUID,
+    reason: Optional[str],
+) -> None:
+    now = datetime.now(timezone.utc)
+    pending.review_status = "rejected"
+    pending.reviewed_at = now
+    pending.reviewed_by = user_id
+    pending.rejection_reason = reason
+
+
 async def _approve_single(
     db: AsyncSession, pending: PendingIssue, user_id: uuid.UUID
 ) -> Issue:
     """Promote a PendingIssue into the issues + issue_groups tables."""
-    from app.workers.replay_processor import _upsert_issue_group
+    from app.services.issue_group_upsert import upsert_issue_group as _upsert_issue_group
 
     issue_dict = {
         "project_id": pending.project_id,
@@ -255,6 +345,191 @@ async def approve_all(
     }
 
 
+EXCLUDED_FROM_GROUP_REASON = "Excluded from group approval (session not a bug)"
+
+
+@router.get("/grouped", response_model=list[PendingGroupSummary])
+async def list_pending_issues_grouped(
+    project_id: str,
+    review_status: Optional[str] = Query("pending"),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    query = select(PendingIssue).where(PendingIssue.project_id == pid)
+    if review_status:
+        query = query.where(PendingIssue.review_status == review_status)
+    query = query.order_by(PendingIssue.created_at.desc()).limit(500)
+
+    result = await db.execute(query)
+    rows = list(result.scalars().all())
+
+    buckets: dict[str, list[PendingIssue]] = defaultdict(list)
+    for pi in rows:
+        buckets[_group_key(pi)].append(pi)
+
+    summaries: list[PendingGroupSummary] = []
+    for _key, members in buckets.items():
+        ordered = sorted(members, key=lambda p: p.created_at)
+        canon = ordered[0]
+        latest = ordered[-1]
+        summaries.append(
+            PendingGroupSummary(
+                canonical_pending_id=str(canon.id),
+                fingerprint=canon.fingerprint,
+                title=canon.title,
+                type=canon.type,
+                severity=canon.severity,
+                affected_element=canon.affected_element,
+                session_count=len(ordered),
+                pending_ids=[str(p.id) for p in ordered],
+                created_at=latest.created_at.isoformat(),
+                replay_url=canon.replay_url,
+                session_id=canon.session_id,
+                review_status=canon.review_status,
+            )
+        )
+
+    summaries.sort(key=lambda s: s.created_at, reverse=True)
+    return summaries
+
+
+@router.get("/bundle/{pending_issue_id}", response_model=PendingBundleResponse)
+async def get_pending_bundle(
+    project_id: str,
+    pending_issue_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    try:
+        aid = uuid.UUID(pending_issue_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found") from e
+
+    anchor, sessions = await _load_bundle_rows(db, pid, aid)
+    canon = min(sessions, key=lambda p: p.created_at)
+
+    return PendingBundleResponse(
+        canonical_pending_id=str(canon.id),
+        fingerprint=anchor.fingerprint,
+        session_count=len(sessions),
+        sessions=[_to_response(p) for p in sessions],
+    )
+
+
+@router.post("/bundle/{pending_issue_id}/approve")
+async def approve_pending_bundle(
+    project_id: str,
+    pending_issue_id: str,
+    body: ApproveBundleRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    try:
+        aid = uuid.UUID(pending_issue_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found") from e
+
+    anchor, sessions = await _load_bundle_rows(db, pid, aid, lock=True)
+    if anchor.review_status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Bundle is not pending (anchor is {anchor.review_status})",
+        )
+
+    allowed = {str(p.id) for p in sessions}
+    selected = [s for s in body.pending_issue_ids if s in allowed]
+    if not selected:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Select at least one session in this group to approve",
+        )
+    extra = set(body.pending_issue_ids) - allowed
+    if extra:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="pending_issue_ids must all belong to this fingerprint group",
+        )
+
+    selected_set = set(selected)
+    approved_issues: list[Issue] = []
+
+    for p in sessions:
+        if str(p.id) in selected_set:
+            # Safety guard: rows are locked via SELECT FOR UPDATE, but
+            # defend against manual DB changes or unexpected state.
+            if p.review_status != "pending":
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"Pending row {p.id} is already {p.review_status}",
+                )
+            issue = await _approve_single(db, p, user.id)
+            approved_issues.append(issue)
+        else:
+            if p.review_status == "pending":
+                _reject_single(p, user.id, EXCLUDED_FROM_GROUP_REASON)
+
+    await db.commit()
+    await _notify_slack_for_approved_issues(db, pid, approved_issues)
+
+    return {
+        "ok": True,
+        "approved_count": len(approved_issues),
+        "rejected_excluded_count": len(sessions) - len(approved_issues),
+    }
+
+
+@router.post("/bundle/{pending_issue_id}/reject")
+async def reject_pending_bundle(
+    project_id: str,
+    pending_issue_id: str,
+    body: RejectRequest = RejectRequest(),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    try:
+        aid = uuid.UUID(pending_issue_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found") from e
+
+    anchor, sessions = await _load_bundle_rows(db, pid, aid, lock=True)
+    if anchor.review_status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Bundle is not pending (anchor is {anchor.review_status})",
+        )
+
+    for p in sessions:
+        if p.review_status != "pending":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Pending row {p.id} is already {p.review_status}",
+            )
+        _reject_single(p, user.id, body.reason)
+
+    await db.commit()
+    return {"ok": True, "rejected_count": len(sessions)}
+
+
 @router.get("/{pending_issue_id}", response_model=PendingIssueResponse)
 async def get_pending_issue(
     project_id: str,
@@ -340,11 +615,7 @@ async def reject_issue(
             detail=f"Issue already {pending.review_status}",
         )
 
-    now = datetime.now(timezone.utc)
-    pending.review_status = "rejected"
-    pending.reviewed_at = now
-    pending.reviewed_by = user.id
-    pending.rejection_reason = body.reason
+    _reject_single(pending, user.id, body.reason)
 
     await db.commit()
     return {"ok": True, "review_status": "rejected"}
