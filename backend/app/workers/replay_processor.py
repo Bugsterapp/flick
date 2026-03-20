@@ -586,6 +586,23 @@ async def _persist_session_result(
                     if k not in ("status", "linear_issue_id", "group_id")
                 }
                 pending_dict["recording_metadata"] = recording.model_dump(mode="json")
+
+                fingerprint = pending_dict.get("fingerprint")
+                if fingerprint:
+                    existing = await db.execute(
+                        select(PendingIssue.id).where(
+                            PendingIssue.project_id == project_id,
+                            PendingIssue.fingerprint == fingerprint,
+                            PendingIssue.review_status == "pending",
+                        ).limit(1)
+                    )
+                    if existing.scalar_one_or_none():
+                        logger.info(
+                            "Skipping duplicate pending issue (fingerprint=%s, session=%s)",
+                            fingerprint, issue_dict.get("session_id"),
+                        )
+                        continue
+
                 pending = PendingIssue(**pending_dict)
                 db.add(pending)
             else:
@@ -987,65 +1004,8 @@ async def _process_single_recording(
         if not embed_url:
             embed_url = posthog_sharing_client.get_direct_replay_url(session_id)
 
-        # Phase 2: Extract typed streams
-        update_run_progress(
-            run_id=run_id,
-            phase="phase2_extraction",
-            message=f"Phase 2: extracting event streams {session_index}/{session_total}",
-            current_session_id=session_id,
-            current_session_index=session_index,
-            current_session_total=session_total,
-        )
-        streams = await asyncio.to_thread(
-            extract_all_streams,
-            ingestion_result.blob_events,
-            query_events=events,
-        )
-
-        all_console_entries = [e.model_dump() for e in streams.console]
-        all_network_requests = [e.model_dump() for e in streams.network]
-
-        # Phase 3: Run all heuristic detectors (signal generators)
-        update_run_progress(
-            run_id=run_id,
-            phase="phase3_detection",
-            message=f"Phase 3: running detectors {session_index}/{session_total}",
-            current_session_id=session_id,
-            current_session_index=session_index,
-            current_session_total=session_total,
-        )
-        detection_result = await asyncio.to_thread(run_all_detectors, streams, events)
-        raw_findings = detection_result.findings
-        detector_stats = detection_result.detector_stats
-        all_findings = _dedup_findings(raw_findings)
-
-        deduped_by_detector: dict[str, int] = defaultdict(int)
-        for f in all_findings:
-            deduped_by_detector[f.detector] += 1
-        for stats in detector_stats:
-            stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
-
-        if memory and memory.feedback_rules:
-            filter_result = apply_feedback_rules(all_findings, memory.feedback_rules)
-            all_findings = filter_result.findings
-            logger.info(
-                "Session %s: feedback filter removed %d, deprioritized %d findings",
-                session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
-            )
-
-        logger.info(
-            "Session %s: detectors produced %d findings (%d after dedup)",
-            session_id, len(raw_findings), len(all_findings),
-        )
-
-        session_duration = recording.recording_duration or 0
-        pages = ", ".join([
-            e.get("properties", {}).get("$current_url", "")
-            for e in (events or []) if e.get("event") == "$pageview"
-        ][:10]) or "Unknown"
-
+        # Common session metadata needed by all paths
         person_label = _person_display(recording)
-
         first_event_props: dict = {}
         for e in (events or []):
             props = e.get("properties") or {}
@@ -1074,14 +1034,18 @@ async def _process_single_recording(
         llm_client = create_llm_client()
         llm_issues: list[dict] = []
         detection_source = "none"
+        all_console_entries: list = []
+        all_network_requests: list = []
+        detector_stats = []
 
         if detection_mode == "event_centric" and custom_event:
             # --- Event-centric analysis path ---
+            # Skips Phase 2 (extraction) and Phase 3 (detectors) entirely;
+            # goes straight from ingestion to querying the custom event
+            # and capturing before/after screenshots.
             target_event_ts: int | None = None
             target_event_props: dict = {}
 
-            # The standard ingestion only fetches built-in PostHog events,
-            # so query specifically for the custom event.
             try:
                 custom_events = await retrieval_client.query_session_events(
                     session_id=session_id,
@@ -1128,8 +1092,8 @@ async def _process_single_recording(
 
             update_run_progress(
                 run_id=run_id,
-                phase="phase4_event_capture",
-                message=f"Phase 4: capturing frames around '{custom_event}' event {session_index}/{session_total}",
+                phase="phase2_event_capture",
+                message=f"Phase 2: capturing frames around '{custom_event}' event {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
@@ -1148,8 +1112,8 @@ async def _process_single_recording(
 
             update_run_progress(
                 run_id=run_id,
-                phase="phase5_event_analysis",
-                message=f"Phase 5: event impact analysis {session_index}/{session_total}",
+                phase="phase3_event_analysis",
+                message=f"Phase 3: event impact analysis {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
@@ -1165,115 +1129,172 @@ async def _process_single_recording(
                 llm_client=llm_client,
                 investigation_context=investigation_context,
                 product_context=memory.product_context_text if memory else None,
+                session_id=session_id,
             )
             if llm_issues:
                 detection_source = "event_centric"
 
-        elif all_findings:
-            # --- Main path: signal-guided analysis ---
-            clusters = await asyncio.to_thread(
-                lambda: cluster_findings(all_findings, session_start_ms=session_start_ms),
-            )
-            logger.info(
-                "Session %s: %d findings clustered into %d groups",
-                session_id, len(all_findings), len(clusters),
-            )
-
-            clusters = select_top_clusters(clusters, app_settings.MAX_CLUSTERS_PER_SESSION, session_start_ms=session_start_ms)
-
-            # Capture frames per cluster
-            update_run_progress(
-                run_id=run_id,
-                phase="phase4_frame_capture",
-                message=f"Phase 4: capturing frames for {len(clusters)} clusters {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
-            try:
-                if parity_capture_enabled:
-                    cluster_frames = await capture_cluster_frames(
-                        ingestion_result.blob_events, clusters,
-                    )
-                else:
-                    cluster_frames = {}
-            except Exception as e:
-                sentry_sdk.capture_exception(e)
-                logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
-                cluster_frames = {}
-
-            # LLM analysis per cluster (timeline scoped per cluster)
-            update_run_progress(
-                run_id=run_id,
-                phase="phase5_llm_analysis",
-                message=f"Phase 5: LLM analysis of {len(clusters)} clusters {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
-            llm_issues = await analyze_clusters(
-                clusters=clusters,
-                cluster_frames=cluster_frames,
-                raw_events=events,
-                session_duration=session_duration,
-                session_start_ms=session_start_ms,
-                llm_client=llm_client,
-                product_context=memory.product_context_text if memory else None,
-                feedback_rules=memory.feedback_rules if memory else None,
-                session_id=session_id,
-            )
-            if llm_issues:
-                detection_source = "unified"
         else:
-            # --- Fallback: general LLM scan with navigation screenshots ---
-            logger.info("Session %s: no heuristic signals, running general LLM fallback", session_id)
-
-            events_timeline = analyzer.format_events_timeline(events) if events else "No events recorded"
-            console_errors = analyzer.extract_console_errors(events) if events else "None"
-            network_failures = analyzer.extract_network_failures(events) if events else "None"
-
+            # --- Signal-guided analysis path ---
+            # Phase 2: Extract typed streams
             update_run_progress(
                 run_id=run_id,
-                phase="phase4_fallback_capture",
-                message=f"Phase 4: capturing navigation screenshots {session_index}/{session_total}",
+                phase="phase2_extraction",
+                message=f"Phase 2: extracting event streams {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
-            try:
-                if parity_capture_enabled:
-                    frames = await capture_navigation_frames(
-                        ingestion_result.blob_events,
-                        streams.navigation,
-                    )
-                else:
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
+
+            # Phase 3: Run all heuristic detectors (signal generators)
+            update_run_progress(
+                run_id=run_id,
+                phase="phase3_detection",
+                message=f"Phase 3: running detectors {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            detection_result = await asyncio.to_thread(run_all_detectors, streams, events)
+            raw_findings = detection_result.findings
+            detector_stats = detection_result.detector_stats
+            all_findings = _dedup_findings(raw_findings)
+
+            deduped_by_detector: dict[str, int] = defaultdict(int)
+            for f in all_findings:
+                deduped_by_detector[f.detector] += 1
+            for stats in detector_stats:
+                stats.findings_deduped_count = deduped_by_detector.get(stats.detector_name, 0)
+
+            if memory and memory.feedback_rules:
+                filter_result = apply_feedback_rules(all_findings, memory.feedback_rules)
+                all_findings = filter_result.findings
+                logger.info(
+                    "Session %s: feedback filter removed %d, deprioritized %d findings",
+                    session_id, filter_result.suppressed_count, filter_result.deprioritized_count,
+                )
+
+            logger.info(
+                "Session %s: detectors produced %d findings (%d after dedup)",
+                session_id, len(raw_findings), len(all_findings),
+            )
+
+            pages = ", ".join([
+                e.get("properties", {}).get("$current_url", "")
+                for e in (events or []) if e.get("event") == "$pageview"
+            ][:10]) or "Unknown"
+
+            if all_findings:
+                # --- Main path: signal-guided analysis ---
+                clusters = await asyncio.to_thread(
+                    lambda: cluster_findings(all_findings, session_start_ms=session_start_ms),
+                )
+                logger.info(
+                    "Session %s: %d findings clustered into %d groups",
+                    session_id, len(all_findings), len(clusters),
+                )
+
+                clusters = select_top_clusters(clusters, app_settings.MAX_CLUSTERS_PER_SESSION, session_start_ms=session_start_ms)
+
+                update_run_progress(
+                    run_id=run_id,
+                    phase="phase4_frame_capture",
+                    message=f"Phase 4: capturing frames for {len(clusters)} clusters {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                try:
+                    if parity_capture_enabled:
+                        cluster_frames = await capture_cluster_frames(
+                            ingestion_result.blob_events, clusters,
+                        )
+                    else:
+                        cluster_frames = {}
+                except Exception as e:
+                    sentry_sdk.capture_exception(e)
+                    logger.exception("Session %s: cluster frame capture failed, proceeding without frames", session_id)
+                    cluster_frames = {}
+
+                update_run_progress(
+                    run_id=run_id,
+                    phase="phase5_llm_analysis",
+                    message=f"Phase 5: LLM analysis of {len(clusters)} clusters {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                llm_issues = await analyze_clusters(
+                    clusters=clusters,
+                    cluster_frames=cluster_frames,
+                    raw_events=events,
+                    session_duration=session_duration,
+                    session_start_ms=session_start_ms,
+                    llm_client=llm_client,
+                    product_context=memory.product_context_text if memory else None,
+                    feedback_rules=memory.feedback_rules if memory else None,
+                    session_id=session_id,
+                )
+                if llm_issues:
+                    detection_source = "unified"
+            else:
+                # --- Fallback: general LLM scan with navigation screenshots ---
+                logger.info("Session %s: no heuristic signals, running general LLM fallback", session_id)
+
+                events_timeline = analyzer.format_events_timeline(events) if events else "No events recorded"
+                console_errors = analyzer.extract_console_errors(events) if events else "None"
+                network_failures = analyzer.extract_network_failures(events) if events else "None"
+
+                update_run_progress(
+                    run_id=run_id,
+                    phase="phase4_fallback_capture",
+                    message=f"Phase 4: capturing navigation screenshots {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                try:
+                    if parity_capture_enabled:
+                        frames = await capture_navigation_frames(
+                            ingestion_result.blob_events,
+                            streams.navigation,
+                        )
+                    else:
+                        frames = []
+                except Exception as e:
+                    sentry_sdk.capture_exception(e)
+                    logger.exception("Session %s: nav frame capture failed", session_id)
                     frames = []
-            except Exception as e:
-                sentry_sdk.capture_exception(e)
-                logger.exception("Session %s: nav frame capture failed", session_id)
-                frames = []
 
-            update_run_progress(
-                run_id=run_id,
-                phase="phase5_llm_fallback",
-                message=f"Phase 5: general LLM analysis {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
-            llm_issues = await analyze_general(
-                frames=frames,
-                events_timeline=events_timeline,
-                console_errors=console_errors,
-                network_failures=network_failures,
-                session_duration=session_duration,
-                pages=pages,
-                llm_client=llm_client,
-                product_context=memory.product_context_text if memory else None,
-                session_start_ms=session_start_ms,
-            )
-            if llm_issues:
-                detection_source = "unified_fallback"
+                update_run_progress(
+                    run_id=run_id,
+                    phase="phase5_llm_fallback",
+                    message=f"Phase 5: general LLM analysis {session_index}/{session_total}",
+                    current_session_id=session_id,
+                    current_session_index=session_index,
+                    current_session_total=session_total,
+                )
+                llm_issues = await analyze_general(
+                    frames=frames,
+                    events_timeline=events_timeline,
+                    console_errors=console_errors,
+                    network_failures=network_failures,
+                    session_duration=session_duration,
+                    pages=pages,
+                    llm_client=llm_client,
+                    product_context=memory.product_context_text if memory else None,
+                    session_start_ms=session_start_ms,
+                )
+                if llm_issues:
+                    detection_source = "unified_fallback"
 
         # Convert LLM issues to issue dicts
         issue_dicts = _llm_issues_to_issue_dicts(
