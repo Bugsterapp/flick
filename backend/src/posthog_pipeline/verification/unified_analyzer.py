@@ -168,7 +168,8 @@ async def _analyze_single_cluster(
             )
 
         issues = _parse_issues(response)
-        return _filter_issues_by_window(issues, cluster, session_start_ms)
+        _stamp_deterministic_timestamp(issues, cluster, session_start_ms)
+        return issues
     except asyncio.TimeoutError:
         logger.warning(
             "LLM call timed out after %.0fs for cluster %d [%s] — skipping",
@@ -196,13 +197,15 @@ async def analyze_general(
     llm_client: Any,
     *,
     product_context: str | None = None,
+    session_start_ms: int | None = None,
 ) -> list[dict]:
     """Zero-signals fallback: general LLM scan with navigation screenshots."""
     system = SYSTEM_PROMPT
 
     sorted_frames = sorted(frames, key=lambda f: f.timestamp)
     frame_timeline = _build_frame_timeline(sorted_frames)
-    images = _dedup_images(sorted_frames)
+    deduped_frames = _dedup_frames(sorted_frames)
+    images = [f.screenshot_bytes for f in deduped_frames]
 
     current_span().log(
         metadata={
@@ -237,7 +240,9 @@ async def analyze_general(
                 timeout=timeout,
             )
 
-        return _parse_issues(response)
+        issues = _parse_issues(response)
+        _stamp_fallback_timestamp(issues, deduped_frames, session_start_ms)
+        return issues
     except asyncio.TimeoutError:
         logger.warning(
             "General analysis LLM call timed out after %.0fs — skipping",
@@ -398,46 +403,59 @@ def _extract_network_failures(events: list[dict]) -> str:
 # Issue validation and dedup
 # ---------------------------------------------------------------------------
 
-def _filter_issues_by_window(
+def _stamp_deterministic_timestamp(
     issues: list[dict],
     cluster: SignalCluster,
     session_start_ms: int | None,
-) -> list[dict]:
-    """Reject issues whose replay_timestamp_ms falls outside the cluster window."""
+) -> None:
+    """Overwrite replay_timestamp_ms on every issue with the cluster's earliest signal.
+
+    This ensures the timestamp is fully deterministic (derived from rrweb
+    event timestamps) and never depends on LLM output.
+    """
     if session_start_ms is None:
-        return issues
-
-    tolerance_ms = _CLUSTER_CONTEXT_WINDOW_MS
-    window_start_offset = max(0, cluster.min_ts - session_start_ms - tolerance_ms)
-    window_end_offset = cluster.max_ts - session_start_ms + tolerance_ms
-
-    kept: list[dict] = []
+        return
+    offset_ms = max(0, cluster.min_ts - session_start_ms)
     for issue in issues:
-        ts = issue.get("replay_timestamp_ms")
-        if ts is None:
-            kept.append(issue)
-            continue
-        if window_start_offset <= ts <= window_end_offset:
-            kept.append(issue)
-        else:
-            logger.info(
-                "Rejected out-of-window issue '%s' (ts=%dms, window=%d-%d)",
-                issue.get("title", "?"), ts, window_start_offset, window_end_offset,
-            )
+        issue["replay_timestamp_ms"] = offset_ms
 
-    return kept
+
+def _stamp_fallback_timestamp(
+    issues: list[dict],
+    deduped_frames: list[CapturedFrame],
+    session_start_ms: int | None,
+) -> None:
+    """Resolve screenshot_index from LLM output to a deterministic frame timestamp.
+
+    Falls back to the first frame's timestamp when the index is missing or
+    out of range.
+    """
+    if session_start_ms is None or not deduped_frames:
+        return
+    for issue in issues:
+        idx = issue.pop("screenshot_index", None)
+        if isinstance(idx, int) and 1 <= idx <= len(deduped_frames):
+            frame = deduped_frames[idx - 1]
+        else:
+            frame = deduped_frames[0]
+        issue["replay_timestamp_ms"] = max(0, frame.timestamp - session_start_ms)
 
 
 def _dedup_issues(issues: list[dict]) -> list[dict]:
-    """Deduplicate issues by (type, affected_element). Keep earliest."""
+    """Deduplicate issues by (type, grouping_key). Keep earliest."""
     if not issues:
         return []
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for issue in issues:
+        dedup_field = (
+            issue.get("grouping_key")
+            or issue.get("affected_element")
+            or ""
+        )
         key = (
             issue.get("type", "unknown"),
-            (issue.get("affected_element") or "").lower().strip(),
+            dedup_field.lower().strip(),
         )
         groups.setdefault(key, []).append(issue)
 
@@ -589,6 +607,18 @@ def _dedup_images(frames: list[CapturedFrame]) -> list[bytes]:
         if h not in seen:
             seen.add(h)
             unique.append(frame.screenshot_bytes)
+    return unique
+
+
+def _dedup_frames(frames: list[CapturedFrame]) -> list[CapturedFrame]:
+    """Return unique frames (by content hash) preserving the CapturedFrame metadata."""
+    seen: set[str] = set()
+    unique: list[CapturedFrame] = []
+    for frame in frames:
+        h = hashlib.md5(frame.screenshot_bytes).hexdigest()
+        if h not in seen:
+            seen.add(h)
+            unique.append(frame)
     return unique
 
 
