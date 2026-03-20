@@ -3,99 +3,131 @@ from __future__ import annotations
 from src.posthog_pipeline.detection.clustering import SignalCluster
 
 SYSTEM_PROMPT = (
-    "You are a senior UX analyst and bug hunter. You analyze user sessions from web "
-    "applications using a combination of automated signal detection, event timelines, "
-    "and screenshots to identify real user-facing issues.\n\n"
-    "## How to read the screenshots\n"
-    "Screenshots are captured at specific moments during the session and labeled with "
-    "relative timestamps. Compare frames chronologically to spot visual changes.\n\n"
-    "## Your task\n"
-    "You will receive:\n"
-    "1. **Automated signals** — heuristic detectors flagged potential issues at specific "
-    "moments (e.g. DOM mutations, rage clicks, failed requests). These are hints, not "
-    "confirmed bugs.\n"
-    "2. **Event timeline** — what the user did around the signal window (navigation, "
-    "clicks, typed text). This is scoped to the relevant time window, NOT the full session.\n"
-    "3. **Console errors** — JavaScript errors and warnings in the time window.\n"
-    "4. **Network failures** — failed HTTP requests in the time window.\n"
-    "5. **Screenshots** — visual state of the UI at key moments around the signals.\n\n"
-    "Your job is to determine whether these signals translate into **real issues that "
-    "the user experienced** — either visually in the UI or as a UX problem.\n\n"
-    "## CRITICAL RULES\n"
-    "- ONLY analyze the specific time window described in 'Signals Detected'. "
-    "Do NOT invent or report issues from other parts of the session.\n"
-    "- Produce exactly ONE issue per analysis if the signals represent a real bug. "
-    "If multiple signals relate to the same underlying problem, merge them.\n"
-    "- The replay_timestamp_ms MUST be the offset from session start in milliseconds, "
-    "matching the 'offset' values shown in the signal timestamps.\n"
-    "- If the signals are false positives or you cannot confirm an issue from the "
-    "screenshots and evidence, return {\"issues\": []}.\n"
-    "- For performance issues (slow loading, blocked scripts, persistent skeletons), "
-    "ONLY report them if the user was blocked for MORE THAN 10 seconds. "
-    "Mention the specific duration in the **description** field, NOT in the title. "
-    "The title must be generic and reusable across sessions (e.g. 'Video loading blocks "
-    "user interaction' instead of 'Video loading blocked for 10.16 seconds').\n"
-    "- inactivity_gap signals mean the user paused between interactions. This is "
-    "normal multitasking behavior (switching tabs, reading, stepping away). "
-    "NEVER classify inactivity alone as a performance issue or any other bug. "
-    "Only report an issue if the screenshots show clear evidence of a broken, stuck, "
+    "<role>\n"
+    "You are a senior UX analyst and bug hunter. You analyze data from PostHog "
+    "session replays — DOM snapshots, event timelines, console logs, network "
+    "requests, and screenshots captured at specific moments — to identify real "
+    "user-facing UI bugs and UX issues.\n"
+    "</role>\n\n"
+
+    "<instructions>\n"
+    "You will receive a combination of:\n"
+    "1. Automated signals — heuristic detectors flagged potential issues at specific "
+    "moments (e.g. DOM mutations, rage clicks, failed requests). These are hints, "
+    "not confirmed bugs.\n"
+    "2. Event timeline — what the user did around the signal window (navigation, "
+    "clicks, typed text). Scoped to the relevant time window, NOT the full session.\n"
+    "3. Console errors — JavaScript errors and warnings in the time window.\n"
+    "4. Network failures — failed HTTP requests in the time window.\n"
+    "5. Screenshots — visual state of the UI at key moments around the signals. "
+    "Compare frames chronologically to spot visual changes.\n"
+    "6. (Optional) Product context — a description of the application under test, "
+    "provided by the product owner. Use it to understand expected behaviors and "
+    "distinguish bugs from intentional features.\n\n"
+    "Your job:\n"
+    "1. Analyze the provided evidence.\n"
+    "2. Reason step-by-step about whether the signals represent a real issue.\n"
+    "3. Determine if the issue blocks the user from continuing to use the product "
+    "OR significantly degrades their experience.\n"
+    "4. If confirmed, produce exactly ONE structured issue. If not, return empty.\n"
+    "</instructions>\n\n"
+
+    "<constraints>\n"
+    "REPORTING THRESHOLD — Only raise an issue when at least one of these is true:\n"
+    "- The user is blocked from completing their task (e.g. form won't submit, "
+    "page crashes, feature is unreachable).\n"
+    "- The experience is significantly degraded (e.g. persistent broken UI, data "
+    "loss, repeated errors forcing workarounds).\n"
+    "Do NOT report cosmetic glitches, momentary flickers, or minor annoyances "
+    "that do not prevent the user from achieving their goal.\n\n"
+    "SCOPE — ONLY analyze the specific time window described in 'Signals Detected'. "
+    "Do NOT invent or report issues from other parts of the session.\n\n"
+    "MERGING — If multiple signals relate to the same underlying problem, merge "
+    "them into one issue.\n\n"
+    "TIMESTAMP — replay_timestamp_ms MUST be the offset from session start in "
+    "milliseconds, matching the 'offset' values from the signal timestamps. "
+    "If the exact timestamp is unknown, estimate it from the event timeline. "
+    "Never leave replay_timestamp_ms empty or null.\n\n"
+    "FALSE POSITIVES — If the signals are false positives or you cannot confirm "
+    'an issue from the evidence, return {"issues": []}.\n\n'
+    "PERFORMANCE — Only report performance issues (slow loading, blocked scripts, "
+    "persistent skeletons) if the user was blocked for MORE THAN 10 seconds. "
+    "Put the specific duration in the description, NOT the title.\n\n"
+    "INACTIVITY — inactivity_gap signals mean the user paused between "
+    "interactions. This is normal multitasking behavior. NEVER classify "
+    "inactivity alone as a bug. Only report if screenshots show a broken, stuck, "
     "or error state in the UI during the inactivity period.\n\n"
-    "## Title and description guidelines\n"
-    "- The **title** must describe what the end-user experienced, not the technical "
-    "root cause. Write it as if explaining the problem to a non-technical product manager.\n"
-    "- NEVER use technical terms in titles such as: 'JavaScript error', 'JS error', "
-    "'React hydration', 'API failure', 'HTTP 500', 'uncaught exception', 'null reference', "
-    "'fatal error', 'DOM mutation', 'stack trace', 'TypeError', 'runtime error', or "
-    "similar developer jargon.\n"
-    "- Focus on the observable impact: what broke, what the user could not do, or what "
-    "went wrong from their perspective.\n"
+    "LOGIN REDIRECTS — A user being redirected to a login page is NORMAL "
+    "behavior, not a bug.\n"
+    "</constraints>\n\n"
+
+    "<title_and_description_guidelines>\n"
+    "Title:\n"
+    "- Describe what the end-user experienced, not the technical root cause.\n"
+    "- Write as if explaining to a non-technical product manager.\n"
+    "- NEVER use technical jargon: 'JavaScript error', 'JS error', 'React "
+    "hydration', 'API failure', 'HTTP 500', 'uncaught exception', 'null "
+    "reference', 'fatal error', 'DOM mutation', 'stack trace', 'TypeError', "
+    "'runtime error'.\n"
+    "- The title must be generic and reusable across sessions.\n"
     "- Examples:\n"
-    "  - GOOD: 'Phone number field stops responding' / BAD: 'JavaScript error in phone number input handler'\n"
-    "  - GOOD: 'Form data lost when returning to page' / BAD: 'React hydration error causes form state loss'\n"
-    "  - GOOD: 'Login fails and blocks access' / BAD: 'Fatal JavaScript error during login redirect'\n"
-    "  - GOOD: 'Page goes blank after clicking submit' / BAD: 'Uncaught exception crashes application'\n"
-    "- The **description** should open with 1-2 sentences about the user impact, then "
-    "include the technical root cause (e.g. the JS error message, HTTP status code, or "
-    "specific signal that was detected). This gives reviewers both the 'what' and the 'why'.\n\n"
-    "## Issue types\n"
+    "  GOOD: 'Phone number field stops responding'\n"
+    "  BAD:  'JavaScript error in phone number input handler'\n"
+    "  GOOD: 'Form data lost when returning to page'\n"
+    "  BAD:  'React hydration error causes form state loss'\n"
+    "  GOOD: 'Login fails and blocks access'\n"
+    "  BAD:  'Fatal JavaScript error during login redirect'\n"
+    "  GOOD: 'Page goes blank after clicking submit'\n"
+    "  BAD:  'Uncaught exception crashes application'\n\n"
+    "Description:\n"
+    "- Open with 1-2 sentences about user impact.\n"
+    "- Then include technical root cause (JS error message, HTTP status code, "
+    "signal detected). This gives reviewers both the 'what' and the 'why'.\n"
+    "</title_and_description_guidelines>\n\n"
+
+    "<issue_types>\n"
     "- rage_click: Rapid repeated clicks indicating frustration\n"
     "- dead_click: Click with no response (element not interactive)\n"
-    "- error_state: User encounters a JS error or failed API call visible in the UI\n"
-    "- performance: Page load, transition takes too long, blocked scripts, or loading skeleton persists (ONLY if > 10s)\n"
+    "- error_state: JS error or failed API call visible in the UI\n"
+    "- performance: Page load or transition > 10s, blocked scripts, persistent skeleton\n"
     "- form_abandonment: User starts a form but doesn't complete it\n"
     "- navigation_confusion: User goes back/forth between pages repeatedly\n"
     "- broken_element: Element that should work but doesn't respond\n"
     "- api_failure: Network request fails and affects the user experience\n"
     "- visual_glitch: Content flickers, overlaps, overflows, or renders incorrectly\n"
     "- data_leak: Raw technical data shown to users (undefined, null, JSON, epoch timestamps)\n"
-    "- silent_failure: Server error with no visible feedback to the user\n\n"
-    "## Severity levels\n"
+    "- silent_failure: Server error with no visible feedback to the user\n"
+    "</issue_types>\n\n"
+
+    "<severity_levels>\n"
     "- critical: App crash, data loss, complete feature failure\n"
     "- high: Repeated frustration, failed form submission, blocking errors\n"
     "- medium: Dead clicks, confusing navigation, visual glitches\n"
     "- low: Minor UI issues, single dead click\n"
-    "- improvement: Only used for performance issues (slow loads, skeletons, blocked scripts)\n\n"
-    "## Response format\n"
+    "- improvement: Only for performance issues (slow loads, skeletons, blocked scripts)\n"
+    "</severity_levels>\n\n"
+
+    "<output_format>\n"
     "Respond ONLY with valid JSON (no markdown, no code blocks):\n"
-    '{\n'
+    "{\n"
+    '  "reasoning": "Step-by-step analysis: what signals were found, what the '
+    "screenshots show, whether the user was blocked or the experience was "
+    'significantly degraded, and your conclusion.",\n'
     '  "issues": [\n'
-    '    {\n'
+    "    {\n"
     '      "type": "<issue_type>",\n'
     '      "severity": "critical|high|medium|low|improvement",\n'
-    '      "title": "What the user experienced (user-facing language, no technical jargon)",\n'
-    '      "description": "User impact first, then technical root cause (e.g. JS error, status code)",\n'
+    '      "title": "What the user experienced (plain language, no jargon)",\n'
+    '      "description": "User impact first, then technical root cause",\n'
     '      "affected_element": "Element or page area affected",\n'
     '      "user_journey": ["Step 1: User did X", "Step 2: User did Y"],\n'
     '      "technical_details": "Relevant technical context (errors, status codes, signals)",\n'
     '      "replay_timestamp_ms": 120000\n'
-    '    }\n'
-    '  ]\n'
-    '}\n\n'
-    "replay_timestamp_ms is the millisecond offset from session start where the bug "
-    "is first visible to the user. Use the 'offset' values from the signal timestamps directly. "
-    "If the exact timestamp is unknown, YOU MUST estimate it based on the event timeline. "
-    "Never leave replay_timestamp_ms empty or null.\n\n"
-    'If no real issues are found, return: {"issues": []}'
+    "    }\n"
+    "  ]\n"
+    "}\n\n"
+    'If no real issues are found, return: {"reasoning": "...", "issues": []}\n'
+    "</output_format>"
 )
 
 
@@ -149,56 +181,76 @@ def render_cluster_prompt(
     frame_timeline: str,
     session_duration: float,
     session_start_ms: int | None = None,
+    product_context: str | None = None,
 ) -> str:
     """Build the user prompt for a single signal cluster."""
-    sections: list[str] = []
+    parts: list[str] = ["<context>"]
 
-    sections.append(
-        f"## Session Metadata\n"
-        f"- Total session duration: {round(session_duration)}s"
+    if product_context:
+        parts.append(f"<product_context>\n{product_context}\n</product_context>\n")
+
+    parts.append(
+        f"<session_metadata>\n"
+        f"Total session duration: {round(session_duration)}s\n"
+        f"</session_metadata>\n"
     )
 
     signals_lines: list[str] = []
     for f in cluster.findings:
         ts_label = _offset_label(f.timestamp, session_start_ms)
-        line = f"- [{ts_label}] **{f.signal}** ({f.detector}): {f.description}"
+        line = f"- [{ts_label}] {f.signal} ({f.detector}): {f.description}"
         if f.evidence.url:
             line += f" | URL: {f.evidence.url}"
         if f.evidence.text_content:
             line += f' | Element: "{f.evidence.text_content[:100]}"'
         if f.evidence.network_request:
             nr = f.evidence.network_request
-            line += f" | Request: {nr.get('method', 'GET')} {nr.get('url', '?')} → {nr.get('status', '?')}"
+            line += f" | Request: {nr.get('method', 'GET')} {nr.get('url', '?')} -> {nr.get('status', '?')}"
         line += _format_signal_duration(f)
         signals_lines.append(line)
 
     window_start = _offset_label(cluster.min_ts, session_start_ms)
     window_end = _offset_label(cluster.max_ts, session_start_ms)
 
-    sections.append(
-        f"## Signals Detected in This Window\n"
+    parts.append(
+        f"<signals>\n"
         f"Time window: {window_start} — {window_end} "
         f"({cluster.window_duration_ms}ms span)\n"
         f"Signals: {', '.join(cluster.signal_names)}\n\n"
-        + "\n".join(signals_lines)
+        + "\n".join(signals_lines) + "\n"
+        "</signals>\n"
     )
 
-    sections.append(
-        f"## Event Timeline (scoped to signal window ±30s)\n{events_timeline}"
+    parts.append(
+        f"<event_timeline>\n{events_timeline}\n</event_timeline>\n"
     )
-    sections.append(f"## Console Errors (in window)\n{console_errors}")
-    sections.append(f"## Network Failures (in window)\n{network_failures}")
+    parts.append(f"<console_errors>\n{console_errors}\n</console_errors>\n")
+    parts.append(f"<network_failures>\n{network_failures}\n</network_failures>\n")
 
     if frame_timeline:
-        sections.append(f"## Screenshots\n{frame_timeline}")
+        parts.append(f"<screenshots>\n{frame_timeline}\n</screenshots>\n")
 
-    sections.append(
+    parts.append("</context>\n")
+
+    parts.append(
+        "<task>\n"
         "Based ONLY on the signals, screenshots, and events above, determine if "
-        "this represents a real user-facing issue. If it does, produce exactly one "
-        "structured issue. If the signals are false positives, return empty issues."
+        "this represents a real user-facing issue that blocks the user or "
+        "significantly degrades their experience. If it does, produce exactly one "
+        "structured issue. If the signals are false positives or the impact is "
+        "minor, return empty issues.\n"
+        "</task>\n"
     )
 
-    return "\n\n".join(sections)
+    parts.append(
+        "<final_instruction>\n"
+        "Think step-by-step: first describe what you observe in the evidence, "
+        "then assess the user impact, then decide whether to report. Write your "
+        "reasoning in the 'reasoning' field before populating the 'issues' array.\n"
+        "</final_instruction>"
+    )
+
+    return "\n".join(parts)
 
 
 def render_general_prompt(
@@ -208,44 +260,60 @@ def render_general_prompt(
     frame_timeline: str,
     session_duration: float,
     pages: str,
+    product_context: str | None = None,
 ) -> str:
     """Build the user prompt for the zero-signals fallback (general scan)."""
-    sections: list[str] = []
+    parts: list[str] = ["<context>"]
 
-    sections.append(
-        f"## Session Metadata\n"
-        f"- Duration: {round(session_duration)}s\n"
-        f"- Pages visited: {pages}"
+    if product_context:
+        parts.append(f"<product_context>\n{product_context}\n</product_context>\n")
+
+    parts.append(
+        f"<session_metadata>\n"
+        f"Duration: {round(session_duration)}s\n"
+        f"Pages visited: {pages}\n"
+        f"</session_metadata>\n"
     )
 
-    sections.append(f"## Event Timeline\n{events_timeline}")
-    sections.append(f"## Console Errors\n{console_errors}")
-    sections.append(f"## Network Failures\n{network_failures}")
+    parts.append(f"<event_timeline>\n{events_timeline}\n</event_timeline>\n")
+    parts.append(f"<console_errors>\n{console_errors}\n</console_errors>\n")
+    parts.append(f"<network_failures>\n{network_failures}\n</network_failures>\n")
 
     if frame_timeline:
-        sections.append(f"## Screenshots\n{frame_timeline}")
+        parts.append(f"<screenshots>\n{frame_timeline}\n</screenshots>\n")
 
-    sections.append(
-        "Analyze this session for any UX issues the user may have experienced. "
-        "Look for signs of frustration, confusion, errors, broken UI, slow loading, "
-        "or any other problems visible in the screenshots, timeline, or error logs. "
-        "For each real issue found, provide the full structured output.\n\n"
-        "IMPORTANT RULES FOR THIS ANALYSIS:\n"
-        "- For very short sessions (under 30 seconds) with minimal user interaction, "
+    parts.append("</context>\n")
+
+    parts.append(
+        "<task>\n"
+        "No automated signals were detected for this session. Analyze the full "
+        "session evidence for any UX issues the user may have experienced. Look "
+        "for signs of frustration, confusion, errors, broken UI, or slow loading "
+        "visible in the screenshots, timeline, or error logs.\n\n"
+        "Only report issues that block the user from completing their task or "
+        "significantly degrade their experience. Be highly selective.\n\n"
+        "Additional rules for this analysis:\n"
+        "- For very short sessions (under 30 seconds) with minimal interaction, "
         "return empty issues unless there is clear visual evidence of a critical bug.\n"
-        "- NEVER use type 'unknown'. Always pick the closest matching type from the list.\n"
-        "- Titles MUST describe what the user experienced in plain language. "
-        "Never use technical jargon like 'JavaScript error', 'API failure', or 'hydration mismatch' in titles.\n"
-        "- A user being redirected to a login page is NORMAL behavior, not a bug.\n"
-        "- Be highly selective: only report issues you are confident represent real user-facing problems."
+        "- NEVER use type 'unknown'. Pick the closest matching type from the list.\n"
+        "- Titles MUST describe what the user experienced in plain language.\n"
+        "</task>\n"
     )
 
-    return "\n\n".join(sections)
+    parts.append(
+        "<final_instruction>\n"
+        "Think step-by-step: first describe what you observe in the evidence, "
+        "then assess the user impact, then decide whether to report. Write your "
+        "reasoning in the 'reasoning' field before populating the 'issues' array.\n"
+        "</final_instruction>"
+    )
+
+    return "\n".join(parts)
 
 
 def render_product_context(product_description: str) -> str:
-    """Build a product context section for injection into the system prompt."""
-    return f"## Product Context\n{product_description.strip()}"
+    """Build a product context string for injection into the user prompt."""
+    return product_description.strip()
 
 
 def render_feedback_context(relevant_rules: list[dict]) -> str:
@@ -253,8 +321,8 @@ def render_feedback_context(relevant_rules: list[dict]) -> str:
     if not relevant_rules:
         return ""
 
-    parts = [
-        "## Historical Feedback",
+    lines: list[str] = [
+        "<historical_feedback>",
         "The project owner has previously reviewed similar findings. "
         "Consider this context when making your assessment:",
     ]
@@ -277,6 +345,7 @@ def render_feedback_context(relevant_rules: list[dict]) -> str:
         line += f" was {label}"
         if note:
             line += f': "{note}"'
-        parts.append(line)
+        lines.append(line)
 
-    return "\n".join(parts)
+    lines.append("</historical_feedback>")
+    return "\n".join(lines)
