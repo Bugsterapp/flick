@@ -765,7 +765,12 @@ def _llm_issues_to_issue_dicts(
     all_network_requests: Optional[list[dict]] = None,
     session_start_ms: Optional[int] = None,
 ) -> list[dict]:
-    """Convert LLM-produced issue dicts into Issue-compatible dicts."""
+    """Convert LLM-produced issue dicts into Issue-compatible dicts.
+
+    ``replay_timestamp_ms`` is expected to be pre-stamped deterministically
+    by the analyzer layer (from cluster.min_ts or frame timestamps), not
+    produced by the LLM.
+    """
     results: list[dict] = []
     for issue_data in llm_issues:
         issue_type = issue_data.get("type", "unknown")
@@ -780,8 +785,17 @@ def _llm_issues_to_issue_dicts(
             logger.warning("Rejecting issue without descriptive title (type=%s)", issue_type)
             continue
         if replay_ts_ms is None:
-            logger.warning("Rejecting issue without replay_timestamp_ms: %s", title)
+            logger.warning("Rejecting issue without replay_timestamp_ms (not stamped by analyzer): %s", title)
             continue
+
+        grouping_key = (issue_data.get("grouping_key") or "").lower().strip()
+        page_pattern = issue_data.get("page_pattern") or ""
+        if not grouping_key and affected:
+            grouping_key = _derive_grouping_key(affected)
+        if not grouping_key:
+            grouping_key = "unknown_element"
+        if not page_pattern:
+            page_pattern = "/"
 
         tech = {
             "raw_analysis": issue_data.get("technical_details", ""),
@@ -796,7 +810,6 @@ def _llm_issues_to_issue_dicts(
             mins, secs = divmod(total_secs, 60)
             tech["replay_timestamp"] = f"{mins}m {secs}s"
 
-            # replay_ts_ms is relative to session start; rrweb timestamps are absolute epoch ms
             bug_epoch_ms = (session_start_ms or 0) + int(replay_ts_ms)
             window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
             window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
@@ -827,7 +840,7 @@ def _llm_issues_to_issue_dicts(
             "replay_embed_token": embed_token,
             "session_metadata": session_metadata,
             "fingerprint": _compute_fingerprint(
-                issue_type, issue_type, None, affected,
+                issue_type, grouping_key, page_pattern,
             ),
             "source": f"unified:{detection_source}",
             "braintrust_trace_id": braintrust_trace_id,
@@ -1147,6 +1160,7 @@ async def _process_single_recording(
                 pages=pages,
                 llm_client=llm_client,
                 product_context=memory.product_context_text if memory else None,
+                session_start_ms=session_start_ms,
             )
             if llm_issues:
                 detection_source = "unified_fallback"
@@ -1298,17 +1312,26 @@ def _normalize_group_title(title: str) -> str:
 
 def _compute_fingerprint(
     issue_type: str,
-    signal: str,
-    url: Optional[str],
-    affected_element: Optional[str],
+    grouping_key: str,
+    page_pattern: str,
 ) -> str:
     """Stable hash so the same logical bug across sessions shares a fingerprint."""
-    if issue_type == "performance":
-        return hashlib.sha256(b"performance|general").hexdigest()[:16]
-
-    normalized_url = _normalize_url(url)
-    parts = f"{issue_type}|{signal}|{normalized_url}|{affected_element or ''}"
+    normalized_type = issue_type.lower().strip()
+    normalized_key = grouping_key.lower().strip().replace(" ", "_")
+    normalized_page = _normalize_url(page_pattern) if page_pattern else ""
+    parts = f"{normalized_type}|{normalized_page}|{normalized_key}"
     return hashlib.sha256(parts.encode()).hexdigest()[:16]
+
+
+def _derive_grouping_key(affected_element: str) -> str:
+    """Best-effort grouping key from free-text affected_element."""
+    text = affected_element.lower().strip()
+    tokens = re.findall(r"[a-z]+", text)
+    if len(tokens) >= 2:
+        return f"{tokens[0]}_{tokens[1]}"
+    if tokens:
+        return f"{tokens[0]}_element"
+    return "unknown_element"
 
 
 def _parse_ts(value: Optional[str]) -> Optional[datetime]:
