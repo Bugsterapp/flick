@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     ANTHROPIC_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     LLM_PROVIDER: str = "gemini"
+    LLM_TIMEOUT_SECONDS: float = 120.0
     BRAINTRUST_API_KEY: str = ""
     ENABLE_HEURISTIC_USER_JOURNEY: bool = True
     SAVE_DEBUG_FRAMES: bool = False

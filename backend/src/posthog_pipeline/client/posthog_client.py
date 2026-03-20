@@ -223,6 +223,8 @@ class PipelinePostHogClient:
         self,
         session_id: str,
         event_names: Optional[list[str]] = None,
+        session_start: Optional[str] = None,
+        session_end: Optional[str] = None,
     ) -> list[SessionQueryEvent]:
         names = event_names or [
             "$exception",
@@ -237,11 +239,21 @@ class PipelinePostHogClient:
         ]
         quoted_events = ", ".join(f"'{_escape_hogql(name)}'" for name in names)
         sanitized_session_id = _escape_hogql(session_id)
+
+        time_bounds = ""
+        if session_start:
+            escaped_start = _escape_hogql(session_start)
+            time_bounds += f"AND timestamp >= toDateTime('{escaped_start}') - INTERVAL 1 HOUR "
+        if session_end:
+            escaped_end = _escape_hogql(session_end)
+            time_bounds += f"AND timestamp <= toDateTime('{escaped_end}') + INTERVAL 1 HOUR "
+
         query = (
             "SELECT timestamp, event, distinct_id, properties "
             "FROM events "
             f"WHERE properties.$session_id = '{sanitized_session_id}' "
             f"AND event IN ({quoted_events}) "
+            f"{time_bounds}"
             "ORDER BY timestamp "
             "LIMIT 1000"
         )
@@ -265,12 +277,19 @@ class PipelinePostHogClient:
 
     async def query_filtered_session_ids(
         self,
-        filters: SessionDiscoveryFilters,
+        filters: SessionDiscoveryFilters | None = None,
         date_from: str = "-7d",
         date_to: str | None = None,
         limit: int = 500,
+        min_completed_age_hours: int = 0,
+        exclude_session_ids: set[str] | None = None,
     ) -> list[str]:
-        """Use HogQL to find session IDs matching the given filters server-side."""
+        """Use HogQL to find completed, old-enough session IDs server-side.
+
+        Pushes age/completion, content filters, and exclusion of already-processed
+        sessions into a single ClickHouse query so the caller never needs to
+        paginate the REST list endpoint.
+        """
         conditions: list[str] = []
 
         date_from_clause = _date_from_to_hogql(date_from)
@@ -281,25 +300,45 @@ class PipelinePostHogClient:
             if date_to_clause:
                 conditions.append(f"start_time <= {date_to_clause}")
 
-        if filters.person_distinct_id:
-            escaped = _escape_hogql(filters.person_distinct_id)
-            conditions.append(f"distinct_id = '{escaped}'")
-        if filters.visited_url:
-            escaped = _escape_hogql_like(filters.visited_url)
-            conditions.append(f"first_url LIKE '%{escaped}%'")
-        if filters.min_duration_seconds and filters.min_duration_seconds > 0:
+        if filters:
+            if filters.person_distinct_id:
+                escaped = _escape_hogql(filters.person_distinct_id)
+                conditions.append(f"distinct_id = '{escaped}'")
+            if filters.visited_url:
+                escaped = _escape_hogql_like(filters.visited_url)
+                conditions.append(f"first_url LIKE '%{escaped}%'")
+            if filters.min_duration_seconds and filters.min_duration_seconds > 0:
+                conditions.append(
+                    f"active_milliseconds / 1000 >= {int(filters.min_duration_seconds)}"
+                )
+            if filters.has_console_errors:
+                conditions.append("console_error_count > 0")
+
+        if exclude_session_ids:
+            _MAX_INLINE_EXCLUDES = 500
+            exclude_list = list(exclude_session_ids)
+            if len(exclude_list) <= _MAX_INLINE_EXCLUDES:
+                quoted = ", ".join(f"'{_escape_hogql(sid)}'" for sid in exclude_list)
+                conditions.append(f"session_id NOT IN ({quoted})")
+            else:
+                for chunk_start in range(0, len(exclude_list), _MAX_INLINE_EXCLUDES):
+                    chunk = exclude_list[chunk_start : chunk_start + _MAX_INLINE_EXCLUDES]
+                    quoted = ", ".join(f"'{_escape_hogql(sid)}'" for sid in chunk)
+                    conditions.append(f"session_id NOT IN ({quoted})")
+
+        if min_completed_age_hours > 0:
             conditions.append(
-                f"active_milliseconds / 1000 >= {int(filters.min_duration_seconds)}"
+                f"end_time <= now() - INTERVAL {int(min_completed_age_hours)} HOUR"
             )
-        if filters.has_console_errors:
-            conditions.append("console_error_count > 0")
 
         where = " AND ".join(conditions) if conditions else "1=1"
         query = (
-            f"SELECT DISTINCT session_id "
+            f"SELECT session_id FROM ("
+            f"SELECT session_id, max(end_time) AS latest_end "
             f"FROM session_replay_events "
             f"WHERE {where} "
-            f"ORDER BY start_time DESC "
+            f"GROUP BY session_id"
+            f") ORDER BY latest_end DESC "
             f"LIMIT {int(limit)}"
         )
 

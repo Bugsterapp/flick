@@ -34,7 +34,12 @@ async def ingest_session_for_analysis(
     recording: SessionRecordingMetadata,
 ) -> SessionIngestionResult:
     blob_task = ingest_session_blobs(client=client, session_id=recording.id)
-    query_task = fetch_session_events(client=client, session_id=recording.id)
+    query_task = fetch_session_events(
+        client=client,
+        session_id=recording.id,
+        session_start=recording.start_time,
+        session_end=recording.end_time,
+    )
     blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
 
     blob_failed = isinstance(blob_result, BaseException)
