@@ -450,6 +450,13 @@ async def run_agent_analysis(
             )
             break
 
+        if not response.candidates:
+            logger.warning(
+                "Session %s: agent response has no candidates on turn %d, ending loop",
+                session_id, turn + 1,
+            )
+            break
+
         model_content = response.candidates[0].content
         contents.append(model_content)
 
@@ -541,7 +548,7 @@ async def run_agent_analysis(
         contents.append(types.Content(role="tool", parts=tool_parts))
 
         if terminal_result is not None:
-            return _filter_valid_issues(terminal_result)
+            return _filter_valid_issues(terminal_result, session_start_ms)
 
     logger.info(
         "Session %s: agent exhausted %d turns without terminal call",
@@ -562,8 +569,17 @@ _VALID_TYPES = frozenset({
 _VALID_SEVERITIES = frozenset({"critical", "high", "medium", "low"})
 
 
-def _filter_valid_issues(raw_issues: list[dict]) -> list[dict]:
-    """Drop malformed issues and normalise fields."""
+def _filter_valid_issues(
+    raw_issues: list[dict],
+    session_start_ms: int | None,
+) -> list[dict]:
+    """Drop malformed issues and normalise fields.
+
+    Converts ``evidence_timestamp_ms`` (absolute epoch from the agent) to
+    ``replay_timestamp_ms`` (relative offset from session start) so
+    ``_llm_issues_to_issue_dicts`` can correctly window console/network
+    entries around the bug moment.
+    """
     valid: list[dict] = []
     for issue in raw_issues:
         title = (issue.get("title") or "").strip()
@@ -578,6 +594,12 @@ def _filter_valid_issues(raw_issues: list[dict]) -> list[dict]:
         if severity not in _VALID_SEVERITIES:
             severity = "medium"
 
+        evidence_epoch = issue.get("evidence_timestamp_ms")
+        if evidence_epoch is not None and session_start_ms:
+            replay_ts_ms = max(0, int(evidence_epoch) - session_start_ms)
+        else:
+            replay_ts_ms = evidence_epoch
+
         valid.append({
             "type": issue_type,
             "severity": severity,
@@ -586,7 +608,7 @@ def _filter_valid_issues(raw_issues: list[dict]) -> list[dict]:
             "affected_element": issue.get("affected_element"),
             "grouping_key": issue.get("grouping_key"),
             "page_pattern": issue.get("page_pattern"),
-            "replay_timestamp_ms": issue.get("evidence_timestamp_ms"),
+            "replay_timestamp_ms": replay_ts_ms,
             "user_journey": issue.get("user_journey", []),
         })
     return valid

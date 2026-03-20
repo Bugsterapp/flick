@@ -1080,9 +1080,17 @@ async def _process_single_recording(
 
         elif detection_mode == "llm_only":
             # --- LLM-only analysis path ---
-            # Skips extraction, detectors, and frame capture entirely;
-            # sends the raw event timeline + console + network to the LLM.
+            # Skips detectors and frame capture, but extracts streams so
+            # console/network data is attached to raised issues.
             from src.posthog_pipeline.verification.unified_analyzer import analyze_llm_only
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
 
             pages = ", ".join([
                 e.get("properties", {}).get("$current_url", "")
@@ -1119,12 +1127,20 @@ async def _process_single_recording(
 
             update_run_progress(
                 run_id=run_id,
-                phase="phase2_agent_briefing",
-                message=f"Phase 2: building agent briefing {session_index}/{session_total}",
+                phase="phase2_agent_extraction",
+                message=f"Phase 2: extracting streams + building briefing {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
 
             briefing = build_session_briefing(
                 events=events,
