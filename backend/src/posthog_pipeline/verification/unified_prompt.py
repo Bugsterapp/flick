@@ -473,6 +473,40 @@ EVENT_ANALYSIS_SYSTEM_PROMPT = (
 )
 
 
+def _format_event_properties(props: dict, max_properties: int = 15) -> str:
+    """Extract only business-relevant properties from a PostHog event.
+
+    Strips internal PostHog tracking fields ($-prefixed), $set/$set_once blobs,
+    and other SDK metadata that waste LLM tokens.
+    """
+    if not props:
+        return "none"
+
+    _ALWAYS_SKIP = frozenset({
+        "$set", "$set_once", "$feature_flag_payloads", "$feature_flag_errors",
+        "$session_recording_remote_config", "$transformations_succeeded",
+        "$raw_user_agent", "$sdk_debug_replay_full_snapshots",
+    })
+
+    relevant: dict[str, str] = {}
+    for k, v in props.items():
+        if k in _ALWAYS_SKIP:
+            continue
+        if k.startswith("$"):
+            continue
+        if v is None or v == "" or v == "None":
+            continue
+        if isinstance(v, (dict, list)):
+            continue
+        relevant[k] = str(v)[:200]
+
+    if not relevant:
+        return "none"
+
+    items = list(relevant.items())[:max_properties]
+    return ", ".join(f"{k}={v}" for k, v in items)
+
+
 def render_event_analysis_prompt(
     event_name: str,
     event_ts_label: str,
@@ -496,7 +530,7 @@ def render_event_analysis_prompt(
             f"<investigation_context>\n{investigation_context}\n</investigation_context>\n"
         )
 
-    props_str = ", ".join(f"{k}={v}" for k, v in event_properties.items()) if event_properties else "none"
+    props_str = _format_event_properties(event_properties)
     parts.append(
         f"<event_info>\n"
         f"Event name: {event_name}\n"
