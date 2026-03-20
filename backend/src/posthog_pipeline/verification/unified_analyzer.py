@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 _CLUSTER_CONTEXT_WINDOW_MS = 30_000
 
-_CONTEXT_ONLY_SIGNALS = frozenset({"inactivity_gap"})
+_CONTEXT_ONLY_SIGNALS = frozenset({"inactivity_gap", "form_validation_error"})
 
 
 @traced
@@ -270,6 +270,7 @@ async def analyze_event_impact(
     *,
     investigation_context: str | None = None,
     product_context: str | None = None,
+    session_id: str | None = None,
 ) -> list[dict]:
     """Analyze the impact of a specific event by comparing before/after screenshots."""
     system = EVENT_ANALYSIS_SYSTEM_PROMPT
@@ -291,7 +292,7 @@ async def analyze_event_impact(
 
     sorted_frames = sorted(frames, key=lambda f: f.timestamp)
     frame_timeline = _build_event_frame_timeline(sorted_frames, event_ts)
-    images = _dedup_images(sorted_frames)
+    images = [f.screenshot_bytes for f in sorted_frames]
 
     event_ts_label = (
         f"{(event_ts - session_start_ms) / 1000:.1f}s into session"
@@ -322,6 +323,10 @@ async def analyze_event_impact(
         investigation_context=investigation_context,
         product_context=product_context,
     )
+
+    debug_dir = _prepare_debug_dir(session_id)
+    if debug_dir:
+        _save_debug_artifacts(debug_dir, 0, images, prompt, system)
 
     try:
         timeout = settings.LLM_TIMEOUT_SECONDS
@@ -815,10 +820,22 @@ def _save_debug_artifacts(
         logger.warning("Failed to save debug artifacts for cluster %d", cluster_idx)
 
 
+def _strip_markdown_fences(text: str) -> str:
+    """Remove markdown code fences (```json ... ```) that LLMs often wrap around JSON."""
+    text = text.strip()
+    if text.startswith("```"):
+        first_nl = text.find("\n")
+        text = text[first_nl + 1:] if first_nl != -1 else text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    return text.strip()
+
+
 def _parse_issues(response: str) -> list[dict]:
     """Extract the issues array from an LLM JSON response."""
+    text = _strip_markdown_fences(response)
     try:
-        parsed = json.loads(response)
+        parsed = json.loads(text)
         if isinstance(parsed, list):
             return parsed
         if isinstance(parsed, dict):
@@ -826,5 +843,5 @@ def _parse_issues(response: str) -> list[dict]:
             return issues if isinstance(issues, list) else []
         return []
     except json.JSONDecodeError:
-        logger.warning("Failed to parse LLM response as JSON: %s", response[:300])
+        logger.warning("Failed to parse LLM response as JSON: %s", text[:300])
         return []
