@@ -559,6 +559,31 @@ export const pendingIssues = {
     ),
 };
 
+export const videoApi = {
+  start: (projectId: string, sessionId: string) =>
+    requestBackend<{
+      status: string;
+      message: string;
+      session_id: string;
+      video_url: string | null;
+      error: string | null;
+    }>(`/api/projects/${projectId}/sessions/${sessionId}/video`, {
+      method: "POST",
+    }),
+
+  status: (projectId: string, sessionId: string) =>
+    requestBackend<{
+      status: string;
+      message: string;
+      session_id: string;
+      video_url: string | null;
+      error: string | null;
+    }>(`/api/projects/${projectId}/sessions/${sessionId}/video/status`),
+
+  downloadUrl: (projectId: string, sessionId: string) =>
+    `${API_BASE}/api/projects/${projectId}/sessions/${sessionId}/video/download`,
+};
+
 export const auditLogs = {
   list: async (projectId: string, params?: Record<string, string>) => {
     const qs = new URLSearchParams();
