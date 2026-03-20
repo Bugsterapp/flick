@@ -63,7 +63,12 @@ SYSTEM_PROMPT = (
     "completed required fields. NEVER classify standard form validation as a "
     "bug. Only report if the validation itself is broken (e.g. valid data "
     "rejected, error message makes no sense, form cannot be submitted even "
-    "when correctly filled out).\n"
+    "when correctly filled out). A disabled or non-responsive submit/continue "
+    "button while required form fields are empty or invalid is NORMAL "
+    "behavior, not a bug — even if there are console errors occurring in the "
+    "background. Only report a submit button as broken if the user has "
+    "correctly filled in all visible required fields and the button still "
+    "does not work.\n"
     "</constraints>\n\n"
 
     "<title_and_description_guidelines>\n"
