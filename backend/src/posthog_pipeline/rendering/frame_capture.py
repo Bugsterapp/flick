@@ -74,6 +74,8 @@ def _event_ts(event: dict, default: int = 0) -> int:
 _CLUSTER_FRAME_OFFSETS_MS = (-4000, -2000, 0, 2000, 4000)
 _MAX_CLUSTER_FRAMES = len(_CLUSTER_FRAME_OFFSETS_MS)
 
+_EVENT_FRAME_OFFSETS_MS = (-10000, -8000, -6000, -4000, -2000, 0, 2000, 4000, 6000, 8000, 10000)
+
 
 async def capture_cluster_frames(
     blob_events: list[ParsedBlobEvent],
@@ -159,6 +161,78 @@ async def capture_cluster_frames(
         prepared.by_window, deduped_tasks, first_ts, viewport,
     )
     return _tasks_to_frames(deduped_tasks, screenshots)
+
+
+async def capture_event_frames(
+    blob_events: list[ParsedBlobEvent],
+    event_ts: int,
+    viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
+) -> list[CapturedFrame]:
+    """Capture screenshots around a specific event timestamp.
+
+    Returns a flat list of 10 frames at fixed offsets from ``event_ts``:
+    -30s, -20s, -12s, -6s, -2s, +2s, +6s, +12s, +20s, +30s
+    (clamped to the recording bounds).
+    """
+    prepared = _prepare_events_by_window(blob_events)
+    if prepared is None:
+        return []
+
+    first_ts = prepared.first_ts
+    last_ts = prepared.last_ts
+
+    if event_ts < first_ts or event_ts > last_ts:
+        logger.warning(
+            "capture_event_frames: event_ts=%d is outside rrweb range [%d, %d], "
+            "clamping to session bounds",
+            event_ts, first_ts, last_ts,
+        )
+        event_ts = max(first_ts, min(last_ts, event_ts))
+
+    tasks: list[_CaptureTask] = []
+    for i, offset_ms in enumerate(_EVENT_FRAME_OFFSETS_MS):
+        cap_ts = max(first_ts, min(last_ts, event_ts + offset_ms))
+        relative_sec = offset_ms / 1000
+        if offset_ms < 0:
+            label = f"T{relative_sec:+.0f}s"
+        elif offset_ms == 0:
+            label = "T+0s_EVENT"
+        else:
+            label = f"T{relative_sec:+.0f}s"
+
+        if tasks and abs(cap_ts - tasks[-1].target_ts) < _DEDUP_THRESHOLD_MS:
+            tasks[-1].assignments.append((0, label, relative_sec))
+        else:
+            tasks.append(
+                _CaptureTask(
+                    target_ts=cap_ts,
+                    assignments=[(0, label, relative_sec)],
+                )
+            )
+
+    logger.info(
+        "capture_event_frames: event_ts=%d, %d unique render tasks",
+        event_ts, len(tasks),
+    )
+
+    screenshots = await _dispatch_render(
+        prepared.by_window, tasks, first_ts, viewport,
+    )
+
+    frames: list[CapturedFrame] = []
+    for task, screenshot in zip(tasks, screenshots):
+        if screenshot is None:
+            continue
+        for _, label, relative_sec in task.assignments:
+            frames.append(CapturedFrame(
+                signal_index=0,
+                offset_label=label,
+                timestamp=task.target_ts,
+                relative_sec=relative_sec,
+                screenshot_bytes=screenshot,
+            ))
+    frames.sort(key=lambda f: f.timestamp)
+    return frames
 
 
 def _build_capture_plan(

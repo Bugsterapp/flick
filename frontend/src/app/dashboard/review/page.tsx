@@ -355,6 +355,17 @@ export default function ReviewPage() {
                       )}
                     </div>
                   )}
+                  {item.technical_details?.braintrust_trace_url && (
+                    <a
+                      href={item.technical_details.braintrust_trace_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-1.5 text-dark-600/40 hover:text-amber-600 transition-colors"
+                      title="View Braintrust trace"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                   {item.replay_url && (
                     <a
                       href={

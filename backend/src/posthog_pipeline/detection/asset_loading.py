@@ -89,13 +89,18 @@ def _check_failed_asset_requests(
     network: list[NetworkRequest],
     findings: list[Finding],
 ) -> None:
+    """Only detect failed font loads with real HTTP errors (4xx/5xx).
+
+    Image failures are skipped entirely (too noisy in rrweb recordings).
+    Status 0 is skipped for all asset types (browser-level block, not a
+    server error).
+    """
     seen_urls: set[str] = set()
 
     for req in network:
-        if not _is_asset_url(req.url):
+        if not _is_font_url(req.url):
             continue
-        is_failed = (req.status is not None and (req.status >= 400 or req.status == 0))
-        if not is_failed:
+        if req.status is None or req.status < 400:
             continue
         if _is_tracking_url(req.url):
             continue
@@ -103,14 +108,13 @@ def _check_failed_asset_requests(
             continue
         seen_urls.add(req.url)
 
-        asset_type = "font" if _is_font_url(req.url) else "image"
         findings.append(
             Finding(
                 detector="asset_loading",
-                severity="high" if asset_type == "font" else "medium",
+                severity="high",
                 category="visual",
-                signal=f"failed_{asset_type}_load",
-                description=f"Failed to load {asset_type}: {req.url[:150]} (status {req.status})",
+                signal="failed_font_load",
+                description=f"Failed to load font: {req.url[:150]} (status {req.status})",
                 timestamp=req.timestamp,
                 evidence=FindingEvidence(
                     url=req.url,

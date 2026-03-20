@@ -56,6 +56,7 @@ class SessionDiscoveryFilters(BaseModel):
     visited_url: Optional[str] = None
     min_duration_seconds: Optional[int] = None
     has_console_errors: Optional[bool] = None
+    custom_event: Optional[str] = None
 
     def is_empty(self) -> bool:
         return not any([
@@ -63,6 +64,7 @@ class SessionDiscoveryFilters(BaseModel):
             self.visited_url,
             self.min_duration_seconds,
             self.has_console_errors,
+            self.custom_event,
         ])
 
 

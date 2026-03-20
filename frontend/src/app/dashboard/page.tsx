@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { issueGroups as groupsApi, analysis as analysisApi } from "@/lib/api";
+import { issueGroups as groupsApi, analysis as analysisApi, projects as projectsApi, videoApi } from "@/lib/api";
 import type { AnalysisFilters } from "@/lib/use-analysis-filters";
 import { IssueTableRow } from "@/components/IssueGroupCard";
 import {
@@ -19,6 +19,11 @@ import {
   X,
   Users,
   Filter,
+  Microscope,
+  Video,
+  Download,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 
 function phaseLabel(phase?: string): string {
@@ -92,6 +97,23 @@ function DashboardContent() {
   const sortRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
+  const [showInvestigateModal, setShowInvestigateModal] = useState(false);
+  const [investigateEventName, setInvestigateEventName] = useState("");
+  const [investigateContext, setInvestigateContext] = useState("");
+  const [investigateSessionCount, setInvestigateSessionCount] = useState(10);
+  const [showEventDropdown, setShowEventDropdown] = useState(false);
+  const eventDropdownRef = useRef<HTMLDivElement>(null);
+
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [videoSessionId, setVideoSessionId] = useState("");
+  const [videoStatus, setVideoStatus] = useState<{
+    status: string;
+    message: string;
+    video_url: string | null;
+    error: string | null;
+  } | null>(null);
+  const videoPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
   // URL-synced state
   const statusFilter = (searchParams.get("view") as IssueTab) || "open";
   const sortBy = (searchParams.get("sort") as SortBy) || "last_seen";
@@ -138,6 +160,37 @@ function DashboardContent() {
     },
   });
 
+  const debouncedEventSearch = useDebounce(investigateEventName, 300);
+  const { data: eventDefinitions, isLoading: eventsLoading } = useQuery({
+    queryKey: ["posthog-event-definitions", project?.id, debouncedEventSearch],
+    queryFn: () =>
+      projectsApi.getPostHogEventDefinitions(
+        project.id,
+        debouncedEventSearch || undefined,
+        50,
+      ),
+    enabled: !!project?.id && isAuthenticated && showInvestigateModal,
+    staleTime: 60_000,
+  });
+
+  const filteredEvents = useMemo(() => {
+    const events = eventDefinitions?.events ?? [];
+    if (!investigateEventName.trim()) return events;
+    const q = investigateEventName.toLowerCase();
+    return events.filter((e) => e.name.toLowerCase().includes(q));
+  }, [eventDefinitions, investigateEventName]);
+
+  useEffect(() => {
+    if (!showEventDropdown) return;
+    function handleClick(e: MouseEvent) {
+      if (eventDropdownRef.current && !eventDropdownRef.current.contains(e.target as Node)) {
+        setShowEventDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [showEventDropdown]);
+
   const latestRun = runs[0];
   const isRunning = latestRun?.status === "running";
 
@@ -158,6 +211,66 @@ function DashboardContent() {
       setTimeout(() => setToast(""), 6000);
     },
   });
+
+  const startInvestigation = useMutation({
+    mutationFn: () =>
+      analysisApi.startEventInvestigation(
+        project.id,
+        investigateEventName,
+        investigateContext || undefined,
+        investigateSessionCount,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
+      setShowInvestigateModal(false);
+      setInvestigateEventName("");
+      setInvestigateContext("");
+      setInvestigateSessionCount(10);
+    },
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && detail?.remaining_seconds != null) {
+        const mins = Math.floor(detail.remaining_seconds / 60);
+        const secs = detail.remaining_seconds % 60;
+        setToast(`Analysis in progress. Try again in ${mins}m ${secs}s.`);
+      } else {
+        setToast(`Error: ${err.message || "Failed to start investigation"}`);
+      }
+      setTimeout(() => setToast(""), 6000);
+    },
+  });
+
+  const startVideoReconstruction = useMutation({
+    mutationFn: () => videoApi.start(project.id, videoSessionId.trim()),
+    onSuccess: (data) => {
+      setVideoStatus(data);
+      if (data.status === "completed") return;
+      if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+      videoPollingRef.current = setInterval(async () => {
+        try {
+          const s = await videoApi.status(project.id, videoSessionId.trim());
+          setVideoStatus(s);
+          if (s.status === "completed" || s.status === "failed") {
+            if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+            videoPollingRef.current = null;
+          }
+        } catch {
+          if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+          videoPollingRef.current = null;
+        }
+      }, 3000);
+    },
+    onError: (err: any) => {
+      setToast(`Error: ${err.message || "Failed to start video reconstruction"}`);
+      setTimeout(() => setToast(""), 6000);
+    },
+  });
+
+  useEffect(() => {
+    return () => {
+      if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+    };
+  }, []);
 
   // Build API params from URL state
   const params: Record<string, string> = useMemo(() => {
@@ -247,6 +360,266 @@ function DashboardContent() {
         </div>
       )}
 
+      {showInvestigateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10">
+              <div className="flex items-center gap-2">
+                <Microscope className="h-4 w-4 text-dark-600" />
+                <h2 className="text-sm font-semibold text-dark-900">Investigate Event</h2>
+              </div>
+              <button
+                onClick={() => setShowInvestigateModal(false)}
+                className="p-1 rounded-lg text-dark-600/50 hover:text-dark-900 hover:bg-vanilla-100 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <div ref={eventDropdownRef} className="relative">
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  PostHog Event Name *
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={investigateEventName}
+                    onChange={(e) => {
+                      setInvestigateEventName(e.target.value);
+                      setShowEventDropdown(true);
+                    }}
+                    onFocus={() => setShowEventDropdown(true)}
+                    placeholder="Search or type an event name..."
+                    className="w-full px-3 py-2 pr-8 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                    autoFocus
+                  />
+                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-dark-400 pointer-events-none" />
+                </div>
+                {showEventDropdown && (
+                  <div className="absolute z-10 mt-1 w-full bg-white border border-dark-900/10 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                    {eventsLoading ? (
+                      <div className="flex items-center justify-center py-4">
+                        <Loader2 className="h-4 w-4 animate-spin text-dark-400" />
+                      </div>
+                    ) : filteredEvents.length > 0 ? (
+                      filteredEvents.map((ev) => (
+                        <button
+                          key={ev.name}
+                          type="button"
+                          onClick={() => {
+                            setInvestigateEventName(ev.name);
+                            setShowEventDropdown(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-sm hover:bg-vanilla-100 transition-colors first:rounded-t-xl last:rounded-b-xl ${
+                            ev.name === investigateEventName ? "bg-sky-50 text-sky-700" : "text-dark-900"
+                          }`}
+                        >
+                          <span className="font-mono text-xs">{ev.name}</span>
+                          {ev.last_seen_at && (
+                            <span className="ml-2 text-[10px] text-dark-400">
+                              {new Date(ev.last_seen_at).toLocaleDateString()}
+                            </span>
+                          )}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-3 py-3 text-xs text-dark-400 text-center">
+                        {investigateEventName.trim()
+                          ? "No matching events — you can still use this name"
+                          : "No custom events found"}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  What to look for
+                </label>
+                <textarea
+                  value={investigateContext}
+                  onChange={(e) => setInvestigateContext(e.target.value)}
+                  placeholder="Check if the credit balance updates correctly after the user completes a purchase"
+                  rows={3}
+                  className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all resize-none"
+                />
+                <p className="text-[10px] text-dark-400 mt-1">
+                  Optional. Tells the AI what specific behavior to analyze in the before/after screenshots.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  Sessions to analyze
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={investigateSessionCount}
+                  onChange={(e) => setInvestigateSessionCount(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+                  className="w-20 px-3 py-2 border border-dark-900/10 rounded-xl text-sm font-mono text-dark-900 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-dark-900/10 bg-vanilla-50">
+              <button
+                onClick={() => setShowInvestigateModal(false)}
+                className="px-3 py-1.5 text-xs font-medium text-dark-600 rounded-lg hover:bg-vanilla-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => startInvestigation.mutate()}
+                disabled={!investigateEventName.trim() || startInvestigation.isPending}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-sky-500 disabled:opacity-50 transition-colors"
+              >
+                {startInvestigation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Microscope className="h-3.5 w-3.5" />
+                )}
+                Start Investigation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showVideoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10">
+              <div className="flex items-center gap-2">
+                <Video className="h-4 w-4 text-dark-600" />
+                <h2 className="text-sm font-semibold text-dark-900">Record Session Video</h2>
+              </div>
+              <button
+                onClick={() => {
+                  setShowVideoModal(false);
+                  setVideoStatus(null);
+                  setVideoSessionId("");
+                  if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+                }}
+                className="p-1 rounded-lg text-dark-600/50 hover:text-dark-900 hover:bg-vanilla-100 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  PostHog Session ID *
+                </label>
+                <input
+                  type="text"
+                  value={videoSessionId}
+                  onChange={(e) => setVideoSessionId(e.target.value)}
+                  placeholder="e.g. 019cd8f8-ce6e-7e09-803a-0ed8c2a7841e"
+                  className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm font-mono text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                  autoFocus
+                  disabled={videoStatus?.status === "ingesting" || videoStatus?.status === "recording"}
+                />
+                <p className="text-[10px] text-dark-400 mt-1">
+                  Reconstructs the full session replay as a downloadable WebM video.
+                </p>
+              </div>
+
+              {videoStatus && (
+                <div className={`rounded-xl px-4 py-3 text-sm ${
+                  videoStatus.status === "completed"
+                    ? "bg-emerald-50 border border-emerald-200"
+                    : videoStatus.status === "failed"
+                    ? "bg-red-50 border border-red-200"
+                    : "bg-sky-50 border border-sky-200"
+                }`}>
+                  <div className="flex items-center gap-2">
+                    {(videoStatus.status === "ingesting" || videoStatus.status === "recording" || videoStatus.status === "queued") && (
+                      <Loader2 className="h-4 w-4 animate-spin text-sky-500 shrink-0" />
+                    )}
+                    {videoStatus.status === "completed" && (
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                    )}
+                    {videoStatus.status === "failed" && (
+                      <AlertCircle className="h-4 w-4 text-red-500 shrink-0" />
+                    )}
+                    <span className={`text-xs font-medium ${
+                      videoStatus.status === "completed"
+                        ? "text-emerald-700"
+                        : videoStatus.status === "failed"
+                        ? "text-red-700"
+                        : "text-sky-700"
+                    }`}>
+                      {videoStatus.message}
+                    </span>
+                  </div>
+                  {videoStatus.status === "completed" && videoStatus.video_url && (
+                    <button
+                      onClick={async () => {
+                        try {
+                          const { getAccessToken } = await import("@/lib/auth");
+                          const token = await getAccessToken();
+                          const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+                          const res = await fetch(`${base}${videoStatus.video_url}`, {
+                            headers: { Authorization: `Bearer ${token}` },
+                          });
+                          if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+                          const blob = await res.blob();
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `session_${videoSessionId.trim()}.webm`;
+                          document.body.appendChild(a);
+                          a.click();
+                          a.remove();
+                          URL.revokeObjectURL(url);
+                        } catch (err: any) {
+                          setToast(`Download failed: ${err.message}`);
+                          setTimeout(() => setToast(""), 6000);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 mt-2 px-3 py-1.5 text-xs font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition-colors"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download Video
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-dark-900/10 bg-vanilla-50">
+              <button
+                onClick={() => {
+                  setShowVideoModal(false);
+                  setVideoStatus(null);
+                  setVideoSessionId("");
+                  if (videoPollingRef.current) clearInterval(videoPollingRef.current);
+                }}
+                className="px-3 py-1.5 text-xs font-medium text-dark-600 rounded-lg hover:bg-vanilla-100 transition-colors"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => startVideoReconstruction.mutate()}
+                disabled={
+                  !videoSessionId.trim() ||
+                  startVideoReconstruction.isPending ||
+                  videoStatus?.status === "ingesting" ||
+                  videoStatus?.status === "recording"
+                }
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-sky-500 disabled:opacity-50 transition-colors"
+              >
+                {startVideoReconstruction.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Video className="h-3.5 w-3.5" />
+                )}
+                Reconstruct Video
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-6 md:px-10 py-5 bg-white border-b border-dark-900/10">
         <div>
@@ -317,6 +690,20 @@ function DashboardContent() {
                     Analyze
                   </button>
                 </div>
+                <button
+                  onClick={() => setShowInvestigateModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-dark-900/10 rounded-lg text-dark-700 bg-white hover:bg-vanilla-100 transition-colors"
+                >
+                  <Microscope className="h-3.5 w-3.5" />
+                  Investigate Event
+                </button>
+                <button
+                  onClick={() => setShowVideoModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-dark-900/10 rounded-lg text-dark-700 bg-white hover:bg-vanilla-100 transition-colors"
+                >
+                  <Video className="h-3.5 w-3.5" />
+                  Record Session
+                </button>
               </div>
             )
           )}

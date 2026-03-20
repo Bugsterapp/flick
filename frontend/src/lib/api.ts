@@ -104,6 +104,21 @@ export const projects = {
       method: "DELETE",
       body: JSON.stringify({ confirm_name: confirmName }),
     }),
+
+  getPostHogEventDefinitions: (projectId: string, search?: string, limit?: number) => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (limit) params.set("limit", String(limit));
+    const qs = params.toString();
+    return requestBackend<{
+      events: Array<{
+        name: string;
+        description: string | null;
+        last_seen_at: string | null;
+        tags: string[];
+      }>;
+    }>(`/api/projects/${projectId}/posthog/event-definitions${qs ? `?${qs}` : ""}`);
+  },
 };
 
 export const projectMembers = {
@@ -359,6 +374,21 @@ export const analysis = {
       }),
     }),
 
+  startEventInvestigation: (
+    projectId: string,
+    eventName: string,
+    investigationContext?: string,
+    sessionCount?: number,
+  ) =>
+    requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        session_count: sessionCount ?? 10,
+        custom_event: eventName,
+        ...(investigationContext ? { investigation_context: investigationContext } : {}),
+      }),
+    }),
+
   runs: (projectId: string) =>
     requestBackend<any[]>(`/api/projects/${projectId}/analysis/runs`),
 
@@ -549,6 +579,31 @@ export const pendingIssues = {
       `/api/projects/${projectId}/pending-issues/${id}/enable-replay-embed`,
       { method: "POST" },
     ),
+};
+
+export const videoApi = {
+  start: (projectId: string, sessionId: string) =>
+    requestBackend<{
+      status: string;
+      message: string;
+      session_id: string;
+      video_url: string | null;
+      error: string | null;
+    }>(`/api/projects/${projectId}/sessions/${sessionId}/video`, {
+      method: "POST",
+    }),
+
+  status: (projectId: string, sessionId: string) =>
+    requestBackend<{
+      status: string;
+      message: string;
+      session_id: string;
+      video_url: string | null;
+      error: string | null;
+    }>(`/api/projects/${projectId}/sessions/${sessionId}/video/status`),
+
+  downloadUrl: (projectId: string, sessionId: string) =>
+    `${API_BASE}/api/projects/${projectId}/sessions/${sessionId}/video/download`,
 };
 
 export const auditLogs = {

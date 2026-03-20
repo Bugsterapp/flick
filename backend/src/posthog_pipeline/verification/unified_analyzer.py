@@ -20,8 +20,10 @@ from src.posthog_pipeline.filtering.feedback_filter import (
 )
 from src.posthog_pipeline.rendering.frame_capture import CapturedFrame
 from src.posthog_pipeline.verification.unified_prompt import (
+    EVENT_ANALYSIS_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     render_cluster_prompt,
+    render_event_analysis_prompt,
     render_feedback_context,
     render_general_prompt,
 )
@@ -31,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 _CLUSTER_CONTEXT_WINDOW_MS = 30_000
 
-_CONTEXT_ONLY_SIGNALS = frozenset({"inactivity_gap"})
+_CONTEXT_ONLY_SIGNALS = frozenset({"inactivity_gap", "form_validation_error"})
 
 
 @traced
@@ -54,7 +56,7 @@ async def analyze_clusters(
     concurrently via ``asyncio.gather`` so the total wall-clock time
     is bounded by the slowest cluster, not the sum.
     """
-    system = _build_system_prompt(product_context)
+    system = SYSTEM_PROMPT
     debug_dir = _prepare_debug_dir(session_id)
 
     tasks: list[asyncio.Task] = []
@@ -77,6 +79,7 @@ async def analyze_clusters(
                 session_start_ms=session_start_ms,
                 llm_client=llm_client,
                 system=system,
+                product_context=product_context,
                 feedback_rules=feedback_rules,
                 debug_dir=debug_dir,
             )
@@ -106,8 +109,9 @@ async def _analyze_single_cluster(
     session_start_ms: int | None,
     llm_client: Any,
     system: str,
-    feedback_rules: list[FeedbackRuleDTO] | None,
-    debug_dir: Path | None,
+    product_context: str | None = None,
+    feedback_rules: list[FeedbackRuleDTO] | None = None,
+    debug_dir: Path | None = None,
 ) -> list[dict]:
     """Analyze a single cluster against the LLM. Safe to run concurrently."""
     scoped_events = _scope_events_to_cluster(
@@ -139,6 +143,7 @@ async def _analyze_single_cluster(
         frame_timeline=frame_timeline,
         session_duration=session_duration,
         session_start_ms=session_start_ms,
+        product_context=product_context,
     )
 
     if feedback_rules:
@@ -165,7 +170,8 @@ async def _analyze_single_cluster(
             )
 
         issues = _parse_issues(response)
-        return _filter_issues_by_window(issues, cluster, session_start_ms)
+        _stamp_deterministic_timestamp(issues, cluster, session_start_ms)
+        return issues
     except asyncio.TimeoutError:
         logger.warning(
             "LLM call timed out after %.0fs for cluster %d [%s] — skipping",
@@ -193,13 +199,15 @@ async def analyze_general(
     llm_client: Any,
     *,
     product_context: str | None = None,
+    session_start_ms: int | None = None,
 ) -> list[dict]:
     """Zero-signals fallback: general LLM scan with navigation screenshots."""
-    system = _build_system_prompt(product_context)
+    system = SYSTEM_PROMPT
 
     sorted_frames = sorted(frames, key=lambda f: f.timestamp)
     frame_timeline = _build_frame_timeline(sorted_frames)
-    images = _dedup_images(sorted_frames)
+    deduped_frames = _dedup_frames(sorted_frames)
+    images = [f.screenshot_bytes for f in deduped_frames]
 
     current_span().log(
         metadata={
@@ -216,6 +224,7 @@ async def analyze_general(
         frame_timeline=frame_timeline,
         session_duration=session_duration,
         pages=pages,
+        product_context=product_context,
     )
 
     try:
@@ -233,7 +242,9 @@ async def analyze_general(
                 timeout=timeout,
             )
 
-        return _parse_issues(response)
+        issues = _parse_issues(response)
+        _stamp_fallback_timestamp(issues, deduped_frames, session_start_ms)
+        return issues
     except asyncio.TimeoutError:
         logger.warning(
             "General analysis LLM call timed out after %.0fs — skipping",
@@ -243,6 +254,110 @@ async def analyze_general(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception("General analysis fallback failed")
+        return []
+
+
+@traced
+async def analyze_event_impact(
+    frames: list[CapturedFrame],
+    event_name: str,
+    event_ts: int,
+    event_properties: dict,
+    raw_events: list[dict] | None,
+    session_duration: float,
+    session_start_ms: int | None,
+    llm_client: Any,
+    *,
+    investigation_context: str | None = None,
+    product_context: str | None = None,
+    session_id: str | None = None,
+) -> list[dict]:
+    """Analyze the impact of a specific event by comparing before/after screenshots."""
+    system = EVENT_ANALYSIS_SYSTEM_PROMPT
+
+    _EVENT_CONTEXT_WINDOW_MS = 60_000
+
+    scoped_events: list[dict] = []
+    if raw_events:
+        window_start = event_ts - _EVENT_CONTEXT_WINDOW_MS
+        window_end = event_ts + _EVENT_CONTEXT_WINDOW_MS
+        for ev in raw_events:
+            ems = _event_epoch_ms(ev)
+            if ems is not None and window_start <= ems <= window_end:
+                scoped_events.append(ev)
+
+    events_timeline = _format_events_timeline(scoped_events, session_start_ms)
+    console_errors = _extract_console_errors(scoped_events)
+    network_failures = _extract_network_failures(scoped_events)
+
+    sorted_frames = sorted(frames, key=lambda f: f.timestamp)
+    frame_timeline = _build_event_frame_timeline(sorted_frames, event_ts)
+    images = [f.screenshot_bytes for f in sorted_frames]
+
+    event_ts_label = (
+        f"{(event_ts - session_start_ms) / 1000:.1f}s into session"
+        if session_start_ms
+        else f"epoch {event_ts}"
+    )
+
+    current_span().log(
+        metadata={
+            "event_name": event_name,
+            "event_ts": event_ts,
+            "frame_count": len(frames),
+            "has_images": bool(images),
+            "investigation_context": investigation_context,
+        },
+        tags=["event-centric"],
+    )
+
+    prompt = render_event_analysis_prompt(
+        event_name=event_name,
+        event_ts_label=event_ts_label,
+        event_properties=event_properties,
+        events_timeline=events_timeline,
+        console_errors=console_errors,
+        network_failures=network_failures,
+        frame_timeline=frame_timeline,
+        session_duration=session_duration,
+        investigation_context=investigation_context,
+        product_context=product_context,
+    )
+
+    debug_dir = _prepare_debug_dir(session_id)
+    if debug_dir:
+        _save_debug_artifacts(debug_dir, 0, images, prompt, system)
+
+    try:
+        timeout = settings.LLM_TIMEOUT_SECONDS
+        if images:
+            response = await asyncio.wait_for(
+                llm_client.generate_with_images(
+                    prompt=prompt, images=images, system=system,
+                ),
+                timeout=timeout,
+            )
+        else:
+            response = await asyncio.wait_for(
+                llm_client.generate(prompt),
+                timeout=timeout,
+            )
+
+        issues = _parse_issues(response)
+        if session_start_ms is not None:
+            offset_ms = max(0, event_ts - session_start_ms)
+            for issue in issues:
+                issue["replay_timestamp_ms"] = offset_ms
+        return issues
+    except asyncio.TimeoutError:
+        logger.warning(
+            "Event analysis LLM call timed out after %.0fs for event '%s'",
+            settings.LLM_TIMEOUT_SECONDS, event_name,
+        )
+        return []
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Event-centric analysis failed for event '%s'", event_name)
         return []
 
 
@@ -394,46 +509,59 @@ def _extract_network_failures(events: list[dict]) -> str:
 # Issue validation and dedup
 # ---------------------------------------------------------------------------
 
-def _filter_issues_by_window(
+def _stamp_deterministic_timestamp(
     issues: list[dict],
     cluster: SignalCluster,
     session_start_ms: int | None,
-) -> list[dict]:
-    """Reject issues whose replay_timestamp_ms falls outside the cluster window."""
+) -> None:
+    """Overwrite replay_timestamp_ms on every issue with the cluster's earliest signal.
+
+    This ensures the timestamp is fully deterministic (derived from rrweb
+    event timestamps) and never depends on LLM output.
+    """
     if session_start_ms is None:
-        return issues
-
-    tolerance_ms = _CLUSTER_CONTEXT_WINDOW_MS
-    window_start_offset = max(0, cluster.min_ts - session_start_ms - tolerance_ms)
-    window_end_offset = cluster.max_ts - session_start_ms + tolerance_ms
-
-    kept: list[dict] = []
+        return
+    offset_ms = max(0, cluster.min_ts - session_start_ms)
     for issue in issues:
-        ts = issue.get("replay_timestamp_ms")
-        if ts is None:
-            kept.append(issue)
-            continue
-        if window_start_offset <= ts <= window_end_offset:
-            kept.append(issue)
-        else:
-            logger.info(
-                "Rejected out-of-window issue '%s' (ts=%dms, window=%d-%d)",
-                issue.get("title", "?"), ts, window_start_offset, window_end_offset,
-            )
+        issue["replay_timestamp_ms"] = offset_ms
 
-    return kept
+
+def _stamp_fallback_timestamp(
+    issues: list[dict],
+    deduped_frames: list[CapturedFrame],
+    session_start_ms: int | None,
+) -> None:
+    """Resolve screenshot_index from LLM output to a deterministic frame timestamp.
+
+    Falls back to the first frame's timestamp when the index is missing or
+    out of range.
+    """
+    if session_start_ms is None or not deduped_frames:
+        return
+    for issue in issues:
+        idx = issue.pop("screenshot_index", None)
+        if isinstance(idx, int) and 1 <= idx <= len(deduped_frames):
+            frame = deduped_frames[idx - 1]
+        else:
+            frame = deduped_frames[0]
+        issue["replay_timestamp_ms"] = max(0, frame.timestamp - session_start_ms)
 
 
 def _dedup_issues(issues: list[dict]) -> list[dict]:
-    """Deduplicate issues by (type, affected_element). Keep earliest."""
+    """Deduplicate issues by (type, grouping_key). Keep earliest."""
     if not issues:
         return []
 
     groups: dict[tuple[str, str], list[dict]] = {}
     for issue in issues:
+        dedup_field = (
+            issue.get("grouping_key")
+            or issue.get("affected_element")
+            or ""
+        )
         key = (
             issue.get("type", "unknown"),
-            (issue.get("affected_element") or "").lower().strip(),
+            dedup_field.lower().strip(),
         )
         groups.setdefault(key, []).append(issue)
 
@@ -558,12 +686,6 @@ def _consolidate_issues(
 # Frame / prompt helpers
 # ---------------------------------------------------------------------------
 
-def _build_system_prompt(product_context: str | None) -> str:
-    if product_context:
-        return SYSTEM_PROMPT + "\n\n" + product_context
-    return SYSTEM_PROMPT
-
-
 def _build_frame_timeline(frames: list[CapturedFrame]) -> str:
     if not frames:
         return ""
@@ -583,6 +705,34 @@ def _build_frame_timeline(frames: list[CapturedFrame]) -> str:
     return "\n".join(lines)
 
 
+def _build_event_frame_timeline(
+    frames: list[CapturedFrame],
+    event_ts: int,
+) -> str:
+    """Build a frame timeline labeled as BEFORE/AFTER relative to the target event."""
+    if not frames:
+        return ""
+
+    seen_hashes: set[str] = set()
+    img_num = 0
+    lines = ["SCREENSHOTS (in chronological order, relative to the target event):"]
+    for frame in frames:
+        h = hashlib.md5(frame.screenshot_bytes).hexdigest()
+        if h not in seen_hashes:
+            seen_hashes.add(h)
+            img_num += 1
+            offset_sec = (frame.timestamp - event_ts) / 1000
+            if offset_sec < 0:
+                phase = "BEFORE"
+            else:
+                phase = "AFTER"
+            lines.append(
+                f"  Image {img_num}: {frame.offset_label} — "
+                f"{phase} event ({offset_sec:+.0f}s)"
+            )
+    return "\n".join(lines)
+
+
 def _dedup_images(frames: list[CapturedFrame]) -> list[bytes]:
     seen: set[str] = set()
     unique: list[bytes] = []
@@ -591,6 +741,18 @@ def _dedup_images(frames: list[CapturedFrame]) -> list[bytes]:
         if h not in seen:
             seen.add(h)
             unique.append(frame.screenshot_bytes)
+    return unique
+
+
+def _dedup_frames(frames: list[CapturedFrame]) -> list[CapturedFrame]:
+    """Return unique frames (by content hash) preserving the CapturedFrame metadata."""
+    seen: set[str] = set()
+    unique: list[CapturedFrame] = []
+    for frame in frames:
+        h = hashlib.md5(frame.screenshot_bytes).hexdigest()
+        if h not in seen:
+            seen.add(h)
+            unique.append(frame)
     return unique
 
 
@@ -658,10 +820,22 @@ def _save_debug_artifacts(
         logger.warning("Failed to save debug artifacts for cluster %d", cluster_idx)
 
 
+def _strip_markdown_fences(text: str) -> str:
+    """Remove markdown code fences (```json ... ```) that LLMs often wrap around JSON."""
+    text = text.strip()
+    if text.startswith("```"):
+        first_nl = text.find("\n")
+        text = text[first_nl + 1:] if first_nl != -1 else text[3:]
+    if text.endswith("```"):
+        text = text[:-3]
+    return text.strip()
+
+
 def _parse_issues(response: str) -> list[dict]:
     """Extract the issues array from an LLM JSON response."""
+    text = _strip_markdown_fences(response)
     try:
-        parsed = json.loads(response)
+        parsed = json.loads(text)
         if isinstance(parsed, list):
             return parsed
         if isinstance(parsed, dict):
@@ -669,5 +843,5 @@ def _parse_issues(response: str) -> list[dict]:
             return issues if isinstance(issues, list) else []
         return []
     except json.JSONDecodeError:
-        logger.warning("Failed to parse LLM response as JSON: %s", response[:300])
+        logger.warning("Failed to parse LLM response as JSON: %s", text[:300])
         return []

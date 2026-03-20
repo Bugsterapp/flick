@@ -313,6 +313,16 @@ class PipelinePostHogClient:
                 )
             if filters.has_console_errors:
                 conditions.append("console_error_count > 0")
+            if filters.custom_event:
+                escaped_event = _escape_hogql(filters.custom_event)
+                conditions.append(
+                    f"session_id IN ("
+                    f"SELECT DISTINCT properties.$session_id "
+                    f"FROM events "
+                    f"WHERE event = '{escaped_event}' "
+                    f"AND properties.$session_id IS NOT NULL"
+                    f")"
+                )
 
         if exclude_session_ids:
             _MAX_INLINE_EXCLUDES = 500

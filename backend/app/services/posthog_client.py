@@ -1,8 +1,12 @@
+import logging
+
 import httpx
 import sentry_sdk
 from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+
+logger = logging.getLogger(__name__)
 
 
 class PostHogClient:
@@ -84,3 +88,52 @@ class PostHogClient:
         """Fetch query-backed event stream used by the analyzer pipeline."""
         events = await self.pipeline_client.query_session_events(session_id)
         return [event.model_dump(mode="json") for event in events]
+
+    async def get_event_definitions(
+        self, search: str | None = None, limit: int = 50
+    ) -> list[dict]:
+        """Fetch custom event names sorted by most recently seen.
+
+        Uses a HogQL query against the ``/query/`` endpoint (which works
+        reliably with both environment and project IDs) instead of the
+        ``event_definitions`` REST endpoint which is project-scoped only.
+        """
+        from src.posthog_pipeline.client.posthog_client import _escape_hogql
+
+        search_clause = ""
+        if search:
+            escaped = _escape_hogql(search)
+            search_clause = f"AND event ILIKE '%{escaped}%' "
+
+        query = (
+            "SELECT event, max(timestamp) AS last_seen_at "
+            "FROM events "
+            "WHERE event NOT LIKE '$%%' "
+            f"{search_clause}"
+            "GROUP BY event "
+            "ORDER BY last_seen_at DESC "
+            f"LIMIT {int(limit)}"
+        )
+
+        resp = await self.pipeline_client._request_with_retry(
+            "POST",
+            f"{self.base_url}/query/",
+            label="get_event_definitions",
+            timeout=30.0,
+            json={
+                "query": {"kind": "HogQLQuery", "query": query},
+                "name": "custom_event_definitions",
+            },
+        )
+
+        data = resp.json()
+        results: list[dict] = []
+        for row in data.get("results", []):
+            if isinstance(row, list) and len(row) >= 2:
+                results.append({
+                    "name": row[0],
+                    "description": None,
+                    "last_seen_at": row[1],
+                    "tags": [],
+                })
+        return results
