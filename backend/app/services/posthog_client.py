@@ -92,41 +92,48 @@ class PostHogClient:
     async def get_event_definitions(
         self, search: str | None = None, limit: int = 50
     ) -> list[dict]:
-        """Fetch custom event definitions sorted by most recently seen.
+        """Fetch custom event names sorted by most recently seen.
 
-        Calls PostHog's /api/projects/ event_definitions endpoint (not
-        /api/environments/), paginates through all pages, strips built-in
-        $-prefixed events, sorts by last_seen_at descending, and returns
-        the top ``limit`` results.
+        Uses a HogQL query against the ``/query/`` endpoint (which works
+        reliably with both environment and project IDs) instead of the
+        ``event_definitions`` REST endpoint which is project-scoped only.
         """
-        url = f"{self.host}/api/projects/{self.project_id}/event_definitions/"
-        params: dict = {"limit": 100}
+        from src.posthog_pipeline.client.posthog_client import _escape_hogql
+
+        search_clause = ""
         if search:
-            params["search"] = search
+            escaped = _escape_hogql(search)
+            search_clause = f"AND event ILIKE '%{escaped}%' "
 
-        all_events: list[dict] = []
-        async with httpx.AsyncClient(headers=self.headers, timeout=30.0) as client:
-            while url:
-                resp = await client.get(url, params=params)
-                resp.raise_for_status()
-                data = resp.json()
-                for ev in data.get("results", []):
-                    name = ev.get("name", "")
-                    if name and not name.startswith("$"):
-                        all_events.append(ev)
-                url = data.get("next")
-                params = {}
+        query = (
+            "SELECT event, max(timestamp) AS last_seen_at "
+            "FROM events "
+            "WHERE event NOT LIKE '$%%' "
+            f"{search_clause}"
+            "GROUP BY event "
+            "ORDER BY last_seen_at DESC "
+            f"LIMIT {int(limit)}"
+        )
 
-        def _sort_key(ev: dict) -> str:
-            return ev.get("last_seen_at") or ""
+        resp = await self.pipeline_client._request_with_retry(
+            "POST",
+            f"{self.base_url}/query/",
+            label="get_event_definitions",
+            timeout=30.0,
+            json={
+                "query": {"kind": "HogQLQuery", "query": query},
+                "name": "custom_event_definitions",
+            },
+        )
 
-        all_events.sort(key=_sort_key, reverse=True)
-        return [
-            {
-                "name": ev["name"],
-                "description": ev.get("description") or None,
-                "last_seen_at": ev.get("last_seen_at"),
-                "tags": ev.get("tags") or [],
-            }
-            for ev in all_events[:limit]
-        ]
+        data = resp.json()
+        results: list[dict] = []
+        for row in data.get("results", []):
+            if isinstance(row, list) and len(row) >= 2:
+                results.append({
+                    "name": row[0],
+                    "description": None,
+                    "last_seen_at": row[1],
+                    "tags": [],
+                })
+        return results
