@@ -530,14 +530,16 @@ def render_event_analysis_prompt(
             f"<investigation_context>\n{investigation_context}\n</investigation_context>\n"
         )
 
-    props_str = _format_event_properties(event_properties)
-    parts.append(
+    current_url = event_properties.get("$current_url", "") if event_properties else ""
+    event_info = (
         f"<event_info>\n"
         f"Event name: {event_name}\n"
         f"Timestamp: {event_ts_label}\n"
-        f"Properties: {props_str}\n"
-        f"</event_info>\n"
     )
+    if current_url:
+        event_info += f"Page: {current_url}\n"
+    event_info += "</event_info>\n"
+    parts.append(event_info)
 
     parts.append(
         f"<session_metadata>\n"
