@@ -149,114 +149,99 @@ flick/
 
 ## How It Works
 
-1. **Session Fetching** — The backend queries PostHog's API for recent session recordings, prioritizing those with frustration signals (rage clicks, dead clicks, errors)
+1. **Session Discovery** — Queries PostHog for recent completed sessions, filtering by duration, activity, and console errors. Excludes already-processed sessions.
 
-2. **Two-Pass Detection:**
-   - **Deterministic pass** — Identifies clear signals: rage clicks, console errors, network failures, slow page loads
-   - **AI pass** — Sends the session event timeline to Claude for deeper analysis, catching subtler issues like navigation confusion and form abandonment
+2. **Ingestion** — Fetches rrweb snapshot blobs (DOM snapshots, incremental mutations) and PostHog query events (pageviews, clicks, rage clicks, exceptions, network requests) in parallel.
 
-3. **Issue Storage** — Detected issues are stored with full context: type, severity, description, affected elements, user journey steps, and technical details
+3. **Extraction** — Parses blob events into typed streams: DOM snapshots, navigation, interactions, network requests, console logs, errors, mutation log, and node registry.
 
-4. **Replay Embedding** — The backend uses PostHog's sharing API to generate embed tokens, allowing session replays to be viewed directly in the issue detail page
+4. **Detection** — 15 heuristic detectors run in parallel to produce findings: content overflow, data transformation errors, redirect loops, payload bloat, waterfall delays, asset loading failures, error DOM mutations, skeleton persistence, DOM flicker, silent failures, inactivity gaps, form state corruption, error page text, uncaught exceptions, and PostHog event signals.
 
-## API Endpoints
+5. **Visual Verification** — Findings are clustered by time proximity, screenshots are captured via Playwright + rrweb Replayer, and an LLM (Gemini) analyzes screenshots + context to confirm or dismiss each finding.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/auth/me` | Return current Supabase user |
-| GET | `/api/projects` | List projects |
-| POST | `/api/projects` | Create project |
-| GET | `/api/projects/{id}/issues` | List issues (with filters) |
-| GET | `/api/projects/{id}/issues/{issue_id}` | Get issue detail |
-| PATCH | `/api/projects/{id}/issues/{issue_id}` | Update issue status |
-| GET | `/api/projects/{id}/issues/stats` | Issue statistics |
-| POST | `/api/projects/{id}/analysis/start` | Start analysis run |
-| GET | `/api/projects/{id}/analysis/runs` | List analysis runs |
-| GET | `/api/projects/{id}/integrations` | List integrations |
-| PUT | `/api/projects/{id}/integrations/{type}` | Save integration config |
-| POST | `/api/projects/{id}/integrations/linear/send` | Send to Linear (pass `issue_id` in body) |
-| POST | `/api/projects/{id}/integrations/slack/send` | Send to Slack (pass `issue_id` in body) |
+6. **Issue Persistence** — Confirmed issues are deduplicated via fingerprinting, grouped across sessions, auto-escalated by frequency, and stored with console/network context around the bug moment.
+
+## Detection Modes
+
+| Mode | Description |
+|------|-------------|
+| `unified` (default) | Full pipeline: extraction → 15 detectors → clustering → screenshots → LLM verification |
+| `llm_only` | Skips detectors; sends event timeline directly to LLM |
+| `agentic` | LLM agent with Gemini function calling; reads timeline, takes targeted screenshots, loops up to 3 times |
+| `event_centric` | Investigates a specific custom event with before/after screenshots |
 
 ## Environment Variables
 
 ### Backend
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATABASE_URL` | — | Supabase Postgres connection string |
-| `SUPABASE_URL` | — | Supabase project URL |
-| `SUPABASE_PUBLISHABLE_KEY` | — | Used to validate bearer tokens via Supabase Auth |
-| `ANTHROPIC_API_KEY` | — | Required for AI analysis |
-| `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://frontend:3000` | Comma-separated frontend origins allowed to call the API |
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | Yes | Supabase Postgres connection string |
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | Yes | Validates bearer tokens via Supabase Auth |
+| `GEMINI_API_KEY` | Yes | Google Gemini API key for AI analysis |
+| `LLM_PROVIDER` | No | `gemini` (default) or `anthropic` |
+| `ANTHROPIC_API_KEY` | No | Required if `LLM_PROVIDER=anthropic` |
+| `BRAINTRUST_API_KEY` | No | Enables Braintrust tracing for LLM calls |
+| `CORS_ALLOW_ORIGINS` | No | Comma-separated origins (default: `http://localhost:3000`) |
 
 ### Frontend
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend API URL (privileged operations) |
-| `NEXT_PUBLIC_SUPABASE_URL` | — | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — | Supabase publishable client key (`sb_publishable_...`) |
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `NEXT_PUBLIC_API_URL` | No | Backend API URL (default: `http://localhost:8000`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes | Supabase publishable key |
 
 ## Development
 
-To run services individually for development:
+The recommended way to run locally is via the CLI:
 
-**Backend:**
 ```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+./flick start
 ```
 
-**Frontend:**
+To run services individually:
+
 ```bash
+# Backend
+cd backend
+uv venv .venv
+uv pip install -r requirements.txt --python .venv/bin/python
+.venv/bin/uvicorn app.main:app --reload --port 8000
+
+# Frontend
 cd frontend
 bun install
 bun run dev
 ```
 
-**Database (optional local fallback):**
+### Database
+
+Apply migrations via the Supabase SQL editor or CLI:
+
 ```bash
-docker compose --profile local-db up postgres
+# Initial schema
+db/supabase/migrations/001_supabase_auth_db.sql
 ```
 
-**Guard against legacy key names:**
+## Deployment
+
+### Backend (GCP Cloud Run)
+
 ```bash
-./check-no-legacy-supabase-keys.sh
+./flick deploy                # Build + push + deploy
+./flick deploy --skip-build   # Re-deploy existing image
 ```
 
-### Supabase schema setup
+### Frontend (Vercel)
 
-Apply the migration in `db/supabase/migrations/001_supabase_auth_db.sql` using the Supabase SQL editor or CLI before first run.
-
-## Deploy frontend to Vercel (Bun runtime)
-
-1. Set the Vercel project **Root Directory** to `frontend`.
-2. Keep Bun runtime enabled via `frontend/vercel.json` (`bunVersion: "1.x"`).
-3. Set frontend env var in Vercel:
-   - `NEXT_PUBLIC_API_URL=https://<your-backend-domain>`
-   - `NEXT_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co`
+1. Set Vercel **Root Directory** to `frontend`
+2. Set environment variables:
+   - `NEXT_PUBLIC_API_URL=https://<backend-domain>`
+   - `NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
-4. Configure backend CORS in the backend deployment:
-   - `CORS_ALLOW_ORIGINS=https://<your-vercel-domain>,https://<your-preview-domain>`
-5. Set backend Supabase env vars in deployment:
-   - `SUPABASE_URL=https://<your-project-ref>.supabase.co`
-   - `SUPABASE_PUBLISHABLE_KEY=sb_publishable_...`
-
-If your backend is deployed separately, make sure both `NEXT_PUBLIC_API_URL` and `CORS_ALLOW_ORIGINS` are updated together whenever the frontend domain changes.
-
-## Issue Types Detected
-
-| Type | Description |
-|------|-------------|
-| Rage Click | Rapid repeated clicks on the same element |
-| Dead Click | Click with no page response |
-| Error State | User encounters JS error or failed API call |
-| Slow Page | Page load exceeding 3 seconds |
-| Form Abandonment | User starts a form but doesn't submit |
-| Navigation Confusion | User goes back and forth between pages |
-| Broken Element | Click on element that should be interactive but isn't |
-| API Failure | Network request returns 4xx/5xx |
+3. Update backend `CORS_ALLOW_ORIGINS` to include the Vercel domain
 
 ## License
 
