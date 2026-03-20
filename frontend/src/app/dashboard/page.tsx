@@ -91,6 +91,7 @@ function DashboardContent() {
   const [toast, setToast] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
+  const [detectionMode, setDetectionMode] = useState<"unified" | "llm_only">("unified");
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userSearch, setUserSearch] = useState("");
@@ -195,7 +196,7 @@ function DashboardContent() {
   const isRunning = latestRun?.status === "running";
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess, undefined, undefined, hasAnalysisFilters ? analysisFilters : undefined),
+    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode, hasAnalysisFilters ? analysisFilters : undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
@@ -668,6 +669,14 @@ function DashboardContent() {
                   />
                   <span className="text-xs text-dark-600">Force</span>
                 </label>
+                <select
+                  value={detectionMode}
+                  onChange={(e) => setDetectionMode(e.target.value as "unified" | "llm_only")}
+                  className="px-2 py-1.5 text-xs font-medium text-dark-700 bg-white border border-dark-900/10 rounded-lg outline-none focus:ring-1 focus:ring-dark-900/20 cursor-pointer"
+                >
+                  <option value="unified">Unified</option>
+                  <option value="llm_only">LLM Only</option>
+                </select>
                 <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
                   <input
                     type="number"
