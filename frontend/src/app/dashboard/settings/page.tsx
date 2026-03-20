@@ -372,12 +372,12 @@ function ProjectMembersSection({ projectId }: { projectId: string }) {
               if (error) setError("");
             }}
             placeholder="teammate@example.com"
-            className="flex-1 px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+            className="flex-1 px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-[border-color,box-shadow] duration-200 ease-out"
           />
           <button
             onClick={() => addMember.mutate()}
             disabled={!email.trim() || addMember.isPending}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-dark-700 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-dark-700 disabled:opacity-50 transition-[background-color,transform] duration-200 ease-out active:scale-[0.97]"
           >
             {addMember.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <User className="h-4 w-4" />}
             Add User
@@ -422,7 +422,7 @@ function ProjectMembersSection({ projectId }: { projectId: string }) {
                 <button
                   onClick={() => removeMember.mutate(member.email)}
                   disabled={removeMember.isPending}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-colors shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 transition-[background-color,transform] duration-200 ease-out active:scale-[0.97] shrink-0"
                 >
                   {removeMember.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                   Remove
@@ -556,7 +556,7 @@ function AnalysisFiltersSection({ projectId }: { projectId: string }) {
               type="text"
               value={draft.visited_url ?? ""}
               onChange={(e) => setDraft({ ...draft, visited_url: e.target.value })}
-              placeholder="app.dapta.ai, /checkout, etc."
+              placeholder="yourdomain.com, /checkout, etc."
               className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
             />
           </div>
