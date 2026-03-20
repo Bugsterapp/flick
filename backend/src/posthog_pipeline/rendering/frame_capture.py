@@ -74,7 +74,7 @@ def _event_ts(event: dict, default: int = 0) -> int:
 _CLUSTER_FRAME_OFFSETS_MS = (-4000, -2000, 0, 2000, 4000)
 _MAX_CLUSTER_FRAMES = len(_CLUSTER_FRAME_OFFSETS_MS)
 
-_EVENT_FRAME_OFFSETS_MS = (-30000, -20000, -12000, -6000, -2000, 2000, 6000, 12000, 20000, 30000)
+_EVENT_FRAME_OFFSETS_MS = (-10000, -8000, -6000, -4000, -2000, 0, 2000, 4000, 6000, 8000, 10000)
 
 
 async def capture_cluster_frames(
@@ -194,9 +194,11 @@ async def capture_event_frames(
         cap_ts = max(first_ts, min(last_ts, event_ts + offset_ms))
         relative_sec = offset_ms / 1000
         if offset_ms < 0:
-            label = f"BEFORE-{sum(1 for o in _EVENT_FRAME_OFFSETS_MS if o < 0) - i}"
+            label = f"T{relative_sec:+.0f}s"
+        elif offset_ms == 0:
+            label = "T+0s_EVENT"
         else:
-            label = f"AFTER-{i - sum(1 for o in _EVENT_FRAME_OFFSETS_MS if o < 0) + 1}"
+            label = f"T{relative_sec:+.0f}s"
 
         if tasks and abs(cap_ts - tasks[-1].target_ts) < _DEDUP_THRESHOLD_MS:
             tasks[-1].assignments.append((0, label, relative_sec))
