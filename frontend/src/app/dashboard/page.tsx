@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
@@ -710,6 +711,7 @@ function DashboardContent() {
       </div>
 
       {/* Toolbar: Search + Filters + Sort */}
+      {!(allGroups.length === 0 && !hasActiveFilters && !isLoading) && (
       <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
         {/* Search */}
         <div className="relative flex-1 max-w-sm">
@@ -855,6 +857,7 @@ function DashboardContent() {
           )}
         </div>
       </div>
+      )}
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-6 md:p-10">
@@ -871,11 +874,43 @@ function DashboardContent() {
               </div>
             </div>
         ) : allGroups.length === 0 && !hasActiveFilters ? (
-          <div className="h-full flex items-center justify-center min-h-[300px] pb-20">
-            <div className="text-center max-w-sm mx-auto">
-              <p className="text-sm text-dark-600 leading-relaxed">
-                Issues will appear here once an analysis has been run.
-              </p>
+          <div className="h-full flex items-center justify-center min-h-[400px] pb-20">
+            <div className="text-center max-w-md mx-auto space-y-5">
+              <div className="relative mx-auto w-16 h-16 flex items-center justify-center -rotate-45">
+                <motion.img
+                  src="/chamaleon-footprint.svg"
+                  className="absolute w-16 h-auto object-contain"
+                  style={{
+                    clipPath: "inset(0 50% 0 0)",
+                    filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                    y: -2,
+                    x: 2,
+                  }}
+                  animate={{ opacity: [0, 1, 1, 0, 0] }}
+                  transition={{ duration: 2, repeat: Infinity, times: [0, 0.1, 0.4, 0.5, 1], ease: "linear" }}
+                />
+                <motion.img
+                  src="/chamaleon-footprint.svg"
+                  className="absolute w-16 h-auto object-contain"
+                  style={{
+                    clipPath: "inset(0 0 0 50%)",
+                    filter: "drop-shadow(0 2px 4px rgba(5,139,255,0.15))",
+                    y: 10,
+                    x: -10,
+                  }}
+                  animate={{ opacity: [0, 0, 1, 1, 0] }}
+                  transition={{ duration: 2, repeat: Infinity, times: [0, 0.5, 0.6, 0.9, 1], ease: "linear" }}
+                />
+              </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-dark-800">
+                  Welcome to the beta!
+                </p>
+                <p className="text-sm text-dark-500 leading-relaxed">
+                  The Bugster team is reviewing your setup and will begin analyzing sessions shortly.
+                  Once bugs are detected and approved, they&apos;ll show up right here. We&apos;ll notify you when your first issues land.
+                </p>
+              </div>
             </div>
           </div>
         ) : allGroups.length === 0 && hasActiveFilters ? (

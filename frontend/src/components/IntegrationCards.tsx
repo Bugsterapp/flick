@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { integrations as intApi } from "@/lib/api";
 import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search, RefreshCw } from "lucide-react";
 
@@ -171,12 +171,15 @@ function ChannelDropdown({
   onChange,
   onRefresh,
   isRefreshing,
+  autoOpenSignal = 0,
 }: {
   channels: Channel[];
   value: string;
   onChange: (ch: Channel) => void;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  /** Increment after Slack OAuth to open the picker for channel selection. */
+  autoOpenSignal?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
@@ -223,6 +226,10 @@ function ChannelDropdown({
   useEffect(() => {
     if (open && inputRef.current) inputRef.current.focus();
   }, [open]);
+
+  useEffect(() => {
+    if (autoOpenSignal > 0) setOpen(true);
+  }, [autoOpenSignal]);
 
   return (
     <div ref={containerRef} className="relative max-w-sm">
@@ -322,9 +329,12 @@ function ChannelDropdown({
 
 export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const [redirecting, setRedirecting] = useState(false);
   const [toast, setToast] = useState("");
+  const [channelPickerSignal, setChannelPickerSignal] = useState(0);
+  const slackConnectOpenPickerRef = useRef(false);
 
   const { data: integrations, isLoading, isError } = useQuery({
     queryKey: ["integrations", projectId],
@@ -339,11 +349,31 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
 
   useEffect(() => {
     if (searchParams.get("slack") === "connected") {
-      setToast("Slack connected successfully!");
-      const timer = setTimeout(() => setToast(""), 4000);
+      slackConnectOpenPickerRef.current = true;
+      setToast("Slack connected — pick a channel below.");
+      const timer = setTimeout(() => setToast(""), 5000);
       return () => clearTimeout(timer);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!existing) {
+      slackConnectOpenPickerRef.current = false;
+    }
+  }, [existing]);
+
+  useEffect(() => {
+    if (!slackConnectOpenPickerRef.current) return;
+    if (!existing) return;
+    if (channels.length === 0) {
+      slackConnectOpenPickerRef.current = false;
+      router.replace("/dashboard/integrations", { scroll: false });
+      return;
+    }
+    slackConnectOpenPickerRef.current = false;
+    setChannelPickerSignal((n) => n + 1);
+    router.replace("/dashboard/integrations", { scroll: false });
+  }, [existing, channels.length, router]);
 
   const updateConfig = useMutation({
     mutationFn: (patch: Record<string, any>) =>
@@ -420,6 +450,7 @@ export function SlackIntegrationOAuth({ projectId }: { projectId: string }) {
               <ChannelDropdown
                 channels={channels}
                 value={config.channel_id || ""}
+                autoOpenSignal={channelPickerSignal}
                 onChange={(ch) => {
                   updateConfig.mutate({
                     channel_id: ch.id,

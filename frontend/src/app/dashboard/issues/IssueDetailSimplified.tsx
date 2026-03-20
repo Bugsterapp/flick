@@ -1,12 +1,19 @@
 "use client";
 
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
-import { issueGroups as groupsApi, issues as issuesApi, integrations as intApi } from "@/lib/api";
+import { useDashboardAuth } from "@/lib/dashboard-auth-context";
+import {
+  issueGroups as groupsApi,
+  issues as issuesApi,
+  integrations as intApi,
+  pendingIssues as pendingApi,
+} from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
+import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
-import { formatReplayTimestamp } from "@/lib/utils";
+import { formatReplayTimestamp, resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import {
   ArrowLeft,
   ExternalLink,
@@ -17,6 +24,8 @@ import {
   ChevronRight,
   MessageSquare,
   CheckCircle2,
+  XCircle,
+  X,
   Send,
   Trash2,
   ChevronDown,
@@ -28,7 +37,7 @@ import {
   Terminal,
   Wifi,
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
 function timeAgo(dateStr: string): string {
   const d = new Date(dateStr);
@@ -43,6 +52,36 @@ function timeAgo(dateStr: string): string {
   if (diffDays < 30) return `${diffDays}d ago`;
   const diffMonths = Math.floor(diffDays / 30);
   return `${diffMonths}mo ago`;
+}
+
+/** Map pending review API row → issue-group shape for shared detail UI */
+function pendingIssueAsGroup(p: Record<string, any>) {
+  return {
+    id: p.id,
+    title: p.title,
+    type: p.type,
+    description: p.description,
+    severity: p.severity,
+    affected_element: p.affected_element,
+    status: "open",
+    feedback: null,
+    linear_issue_id: null,
+    review_status: p.review_status,
+    rejection_reason: p.rejection_reason,
+  };
+}
+
+function pendingIssueAsOccurrence(p: Record<string, any>) {
+  return {
+    id: p.id,
+    session_id: p.session_id,
+    created_at: p.created_at,
+    replay_url: p.replay_url,
+    replay_embed_token: p.replay_embed_token,
+    technical_details: p.technical_details,
+    user_journey: p.user_journey,
+    session_metadata: (p.session_metadata ?? {}) as Record<string, unknown>,
+  };
 }
 
 const LEVEL_STYLES: Record<string, { badge: string; row: string }> = {
@@ -176,12 +215,57 @@ function NetworkRequestsList({
   );
 }
 
+const VISIBLE_USERS = 3;
+
+function AffectedUsersSection({ users }: { users: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const hasOverflow = users.length > VISIBLE_USERS;
+  const visible = expanded ? users : users.slice(0, VISIBLE_USERS);
+  const hiddenCount = users.length - VISIBLE_USERS;
+
+  return (
+    <section>
+      <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3 flex items-center gap-2">
+        <User className="h-4 w-4 text-dark-600/50" />
+        Affected Users
+        <span className="text-dark-600/40 font-normal text-xs ml-1">({users.length})</span>
+      </h2>
+      <ul className="space-y-1">
+        {visible.map((user) => (
+          <li
+            key={user}
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-vanilla-100 border border-dark-900/5 text-xs text-dark-900"
+          >
+            <span className="w-5 h-5 rounded-full bg-dark-900/8 flex items-center justify-center text-[10px] font-semibold text-dark-600 uppercase shrink-0">
+              {user[0]}
+            </span>
+            <span className="min-w-0 break-all">{user}</span>
+          </li>
+        ))}
+      </ul>
+      {hasOverflow && (
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          className="mt-2 text-xs font-medium text-dark-600/60 hover:text-dark-900 transition-colors"
+        >
+          {expanded ? "Show less" : `+${hiddenCount} more`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export function IssueDetailSimplifiedInner() {
   const { id } = useParams();
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const project = useProject();
   const queryClient = useQueryClient();
+  const { isAdmin } = useDashboardAuth();
+  const reviewMode = pathname?.startsWith("/dashboard/review/") ?? false;
+
   const occurrenceParam = searchParams.get("occurrence");
 
   const [selectedOcc, setSelectedOcc] = useState<any>(null);
@@ -189,23 +273,52 @@ export function IssueDetailSimplifiedInner() {
   const [iframeError, setIframeError] = useState(false);
   const [iframeKey, setIframeKey] = useState(0);
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
+  const [reviewToast, setReviewToast] = useState("");
   const [showStatusMenu, setShowStatusMenu] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
   const [stepsCopied, setStepsCopied] = useState(false);
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
+  const [includedPendingIds, setIncludedPendingIds] = useState<Set<string>>(new Set());
   const statusRef = useRef<HTMLDivElement>(null);
   const embedFixAttempted = useRef<string | null>(null);
 
-  const { data: group, isLoading } = useQuery({
+  const { data: pendingBundle, isLoading: pendingLoading } = useQuery({
+    queryKey: ["pending-issue-bundle", project?.id, id],
+    queryFn: () => pendingApi.bundle(project.id, id as string),
+    enabled: !!project?.id && !!id && reviewMode,
+  });
+
+  const { data: group, isLoading: groupLoading } = useQuery({
     queryKey: ["issue-group", project?.id, id],
     queryFn: () => groupsApi.get(project.id, id as string),
-    enabled: !!project?.id && !!id,
+    enabled: !!project?.id && !!id && !reviewMode,
   });
 
   const { data: occurrences = [] } = useQuery({
     queryKey: ["issue-group-occurrences", project?.id, id],
     queryFn: () => groupsApi.occurrences(project.id, id as string),
-    enabled: !!project?.id && !!id && !!group,
+    enabled: !!project?.id && !!id && !reviewMode && !!group,
   });
+
+  const isLoading = reviewMode ? pendingLoading : groupLoading;
+  const groupFromPending = useMemo(() => {
+    if (!pendingBundle?.sessions?.length) return null;
+    const first = pendingBundle.sessions[0] as Record<string, unknown>;
+    return {
+      ...pendingIssueAsGroup(first),
+      session_count: pendingBundle.session_count as number,
+    };
+  }, [pendingBundle]);
+  const occurrencesFromPending = useMemo(
+    () =>
+      (pendingBundle?.sessions ?? []).map((s: Record<string, unknown>) =>
+        pendingIssueAsOccurrence(s),
+      ),
+    [pendingBundle],
+  );
+  const displayGroup = reviewMode ? groupFromPending : group;
+  const displayOccurrences = reviewMode ? occurrencesFromPending : occurrences;
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["integrations", project?.id],
@@ -214,6 +327,26 @@ export function IssueDetailSimplifiedInner() {
   });
 
   useEffect(() => {
+    if (!reviewMode) return;
+    if (!pendingBundle?.sessions?.length) return;
+    const sessions = pendingBundle.sessions as Record<string, unknown>[];
+    if (occurrenceParam) {
+      const found = sessions.find((s) => s.id === occurrenceParam);
+      if (found) {
+        setSelectedOcc(pendingIssueAsOccurrence(found));
+        return;
+      }
+    }
+    setSelectedOcc((prev: { id?: string } | null) => {
+      if (prev?.id && sessions.some((s) => s.id === prev.id)) {
+        return pendingIssueAsOccurrence(sessions.find((s) => s.id === prev.id)!);
+      }
+      return pendingIssueAsOccurrence(sessions[0]);
+    });
+  }, [reviewMode, pendingBundle, occurrenceParam]);
+
+  useEffect(() => {
+    if (reviewMode) return;
     if (occurrences.length === 0) return;
     if (occurrenceParam) {
       const found = occurrences.find((o: any) => o.id === occurrenceParam);
@@ -223,12 +356,19 @@ export function IssueDetailSimplifiedInner() {
       }
     }
     if (!selectedOcc) setSelectedOcc(occurrences[0]);
-  }, [occurrences, occurrenceParam, selectedOcc]);
+  }, [reviewMode, occurrences, occurrenceParam, selectedOcc]);
 
   const enableEmbed = useMutation({
-    mutationFn: (issueId: string) => issuesApi.enableReplayEmbed(project.id, issueId),
+    mutationFn: (issueId: string) =>
+      reviewMode
+        ? pendingApi.enableReplayEmbed(project.id, issueId)
+        : issuesApi.enableReplayEmbed(project.id, issueId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["issue-group-occurrences", project?.id, id] });
+      if (reviewMode) {
+        queryClient.invalidateQueries({ queryKey: ["pending-issue-bundle", project?.id, id] });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ["issue-group-occurrences", project?.id, id] });
+      }
     },
   });
 
@@ -302,6 +442,59 @@ export function IssueDetailSimplifiedInner() {
     },
   });
 
+  const invalidateReviewQueries = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["pending-issue-bundle", project?.id, id] });
+    queryClient.invalidateQueries({ queryKey: ["pending-issues", project?.id] });
+    queryClient.invalidateQueries({ queryKey: ["pending-issues-grouped", project?.id] });
+    queryClient.invalidateQueries({ queryKey: ["pending-issues-stats", project?.id] });
+  }, [queryClient, project?.id, id]);
+
+  const bundleSessionIdsKey = useMemo(() => {
+    const sessions = pendingBundle?.sessions as { id: string }[] | undefined;
+    if (!sessions?.length) return "";
+    return [...sessions.map((s) => s.id)].sort().join(",");
+  }, [pendingBundle?.sessions]);
+
+  useEffect(() => {
+    if (!reviewMode || !pendingBundle?.sessions?.length) return;
+    setIncludedPendingIds(
+      new Set((pendingBundle.sessions as { id: string }[]).map((s) => s.id)),
+    );
+  }, [reviewMode, bundleSessionIdsKey, pendingBundle?.sessions?.length]);
+
+  const approveMut = useMutation({
+    mutationFn: () =>
+      pendingApi.approveBundle(project.id, id as string, {
+        pending_issue_ids: Array.from(includedPendingIds),
+      }),
+    onSuccess: () => {
+      invalidateReviewQueries();
+      setReviewToast("Issue approved and published");
+      setTimeout(() => setReviewToast(""), 4000);
+      router.push("/dashboard/review");
+    },
+    onError: (err: any) => {
+      setReviewToast(`Error: ${err.message}`);
+      setTimeout(() => setReviewToast(""), 4000);
+    },
+  });
+
+  const rejectMut = useMutation({
+    mutationFn: (reason?: string) => pendingApi.rejectBundle(project.id, id as string, reason),
+    onSuccess: () => {
+      invalidateReviewQueries();
+      setReviewToast("Issue rejected");
+      setShowRejectModal(false);
+      setRejectReason("");
+      setTimeout(() => setReviewToast(""), 4000);
+      router.push("/dashboard/review");
+    },
+    onError: (err: any) => {
+      setReviewToast(`Error: ${err.message}`);
+      setTimeout(() => setReviewToast(""), 4000);
+    },
+  });
+
   useEffect(() => {
     function isTyping() {
       const el = document.activeElement;
@@ -311,6 +504,13 @@ export function IssueDetailSimplifiedInner() {
     }
     function handleKeyDown(e: KeyboardEvent) {
       if (isTyping()) return;
+      if (reviewMode) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          router.push("/dashboard/review");
+        }
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         router.push("/dashboard");
@@ -327,7 +527,7 @@ export function IssueDetailSimplifiedInner() {
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [router, updateGroup]);
+  }, [router, updateGroup, reviewMode]);
 
   function copyStepsToClipboard() {
     if (!selectedOcc?.user_journey) return;
@@ -349,7 +549,7 @@ export function IssueDetailSimplifiedInner() {
     }
   }
 
-  if (isLoading || !group) {
+  if (isLoading || !displayGroup) {
     return (
       <div className="min-h-screen flex flex-col bg-vanilla-100">
         <div className="flex items-center h-16 px-6 border-b border-dark-900/10 bg-white shrink-0">
@@ -360,24 +560,35 @@ export function IssueDetailSimplifiedInner() {
     );
   }
 
-  const isLinearConfigured = integrations.some((i: any) => i.type === "linear");
   const isSlackConfigured = integrations.some((i: any) => i.type === "slack");
-  const isSentToLinear = !!group.linear_issue_id;
 
-  const replayUrl = selectedOcc?.replay_url || group.sample_replay_url;
+  const sampleReplayUrl = !reviewMode && group ? group.sample_replay_url : undefined;
+  const replayUrl = selectedOcc?.replay_url || sampleReplayUrl;
   const replayEmbedToken = selectedOcc?.replay_embed_token;
   const replayTimestampMs: number | undefined = selectedOcc?.technical_details?.replay_timestamp_ms;
   const replaySeekUrl =
     replayUrl && replayTimestampMs != null
-      ? `${replayUrl}?t=${Math.floor(replayTimestampMs / 1000)}`
+      ? `${replayUrl.split("?")[0]}?t=${Math.floor(replayTimestampMs / 1000)}`
       : replayUrl;
+  const posthogAppReplayUrl = resolvePosthogOpenReplayUrl({
+    replayUrl,
+    posthogHost: project?.posthog_host,
+    posthogProjectId: project?.posthog_project_id,
+    sessionId: selectedOcc?.session_id,
+    seekToSeconds: replayTimestampMs != null ? replayTimestampMs / 1000 : undefined,
+  });
+  /** Review tab: open PostHog embed URL in new tab; board: full PostHog app */
+  const posthogExternalUrl = reviewMode ? replaySeekUrl || replayUrl || null : posthogAppReplayUrl;
 
-  const currentIdx = occurrences.findIndex((o: any) => o.id === selectedOcc?.id);
+  const currentIdx = displayOccurrences.findIndex((o: any) => o.id === selectedOcc?.id);
   const affectedUsersList = Array.from(
-    new Set(occurrences.map((o: any) => o.session_metadata?.person || o.session_id))
-  ).filter(Boolean);
+    new Set(displayOccurrences.map((o: any) => o.session_metadata?.person || o.session_id))
+  ).filter(Boolean) as string[];
 
-  const isResolved = group.status === "resolved" || group.feedback === "false_positive" || group.feedback === "not_relevant";
+  const isResolved =
+    displayGroup.status === "resolved" ||
+    displayGroup.feedback === "false_positive" ||
+    displayGroup.feedback === "not_relevant";
   const statusLabel = isResolved ? "Resolved" : "Open";
   const statusColor = isResolved
     ? "bg-green-100 text-green-700 border border-green-200"
@@ -403,25 +614,144 @@ export function IssueDetailSimplifiedInner() {
         </div>
       )}
 
+      {reviewToast && (
+        <div className="fixed top-4 right-4 z-50 bg-gray-900 text-white px-4 py-2 rounded-lg text-sm shadow-lg">
+          {reviewToast}
+        </div>
+      )}
+
+      {showRejectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+          <div className="bg-white rounded-xl border border-dark-900/10 shadow-2xl p-6 w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-dark-900">Reject Issue</h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRejectModal(false);
+                  setRejectReason("");
+                }}
+                className="text-dark-600/40 hover:text-dark-900 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Reason for rejection (optional)..."
+              rows={3}
+              className="w-full px-3 py-2 border border-dark-900/10 rounded-lg text-sm text-dark-900 outline-none focus:ring-2 focus:ring-red-400 placeholder:text-dark-600/40 resize-none"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRejectModal(false);
+                  setRejectReason("");
+                }}
+                className="px-4 py-2 text-sm font-medium text-dark-600 hover:text-dark-900 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => rejectMut.mutate(rejectReason || undefined)}
+                disabled={rejectMut.isPending}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-red-500 text-white text-sm font-semibold rounded-lg hover:bg-red-600 disabled:opacity-50 transition-colors"
+              >
+                {rejectMut.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between h-16 px-6 border-b border-dark-900/10 bg-white shrink-0 z-10">
         <div className="flex items-center gap-4 min-w-0">
           <button
-            onClick={() => router.push("/dashboard")}
+            onClick={() => router.push(reviewMode ? "/dashboard/review" : "/dashboard")}
             className="flex items-center gap-1.5 text-sm font-medium text-dark-600 hover:text-dark-900 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">Back to board</span>
+            <span className="hidden sm:inline">{reviewMode ? "Back to review" : "Back to board"}</span>
           </button>
           <div className="w-px h-4 bg-dark-900/10" />
           <div className="flex items-center gap-3 min-w-0">
-            <SeverityBadge severity={group.severity} />
-            <h1 className="text-sm font-semibold text-dark-900 truncate max-w-lg" title={group.title}>
-              {group.title}
+            <SeverityBadge severity={displayGroup.severity} />
+            {reviewMode && (displayGroup as { type?: string }).type && (
+              <TypeBadge type={(displayGroup as { type: string }).type} />
+            )}
+            <h1 className="text-sm font-semibold text-dark-900 truncate max-w-lg" title={displayGroup.title}>
+              {displayGroup.title}
             </h1>
+            {reviewMode &&
+              (displayGroup as { session_count?: number }).session_count != null &&
+              (displayGroup as { session_count: number }).session_count > 1 && (
+                <span className="text-[10px] font-mono font-semibold text-dark-600/70 px-2 py-0.5 rounded-md bg-dark-900/5 shrink-0">
+                  {(displayGroup as { session_count: number }).session_count} sessions
+                </span>
+              )}
+            {reviewMode && (displayGroup as { review_status?: string }).review_status && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold uppercase tracking-wider shrink-0 ${
+                  (displayGroup as { review_status: string }).review_status === "pending"
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : (displayGroup as { review_status: string }).review_status === "approved"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-red-50 border-red-200 text-red-700"
+                }`}
+              >
+                {(displayGroup as { review_status: string }).review_status === "pending" && "Pending"}
+                {(displayGroup as { review_status: string }).review_status === "approved" && (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" /> Approved
+                  </>
+                )}
+                {(displayGroup as { review_status: string }).review_status === "rejected" && (
+                  <>
+                    <XCircle className="h-3 w-3" /> Rejected
+                  </>
+                )}
+              </span>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {reviewMode && (displayGroup as { review_status?: string }).review_status === "pending" && (
+            <>
+              <button
+                type="button"
+                onClick={() => approveMut.mutate()}
+                disabled={approveMut.isPending || includedPendingIds.size === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-50 transition-colors"
+                title={
+                  includedPendingIds.size === 0
+                    ? "Select at least one session to approve"
+                    : undefined
+                }
+              >
+                {approveMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                Approve
+                {displayOccurrences.length > 1 && (
+                  <span className="opacity-90">({includedPendingIds.size})</span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRejectModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-red-200 text-red-600 bg-white hover:bg-red-50 transition-colors"
+              >
+                <XCircle className="h-3.5 w-3.5" />
+                Reject
+              </button>
+              <div className="w-px h-4 bg-dark-900/10" />
+            </>
+          )}
+          {!reviewMode && (
+            <>
           <div className="relative" ref={statusRef}>
             <button
               onClick={() => setShowStatusMenu(!showStatusMenu)}
@@ -495,25 +825,56 @@ export function IssueDetailSimplifiedInner() {
           >
             <Trash2 className="h-4 w-4" />
           </button>
+            </>
+          )}
         </div>
       </div>
 
       <div className="flex-1 flex overflow-hidden">
         <div className="flex-[6] p-6 lg:p-10 flex flex-col overflow-y-auto">
           <div className="w-full bg-white border border-dark-900/10 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-            <div className="flex items-center justify-between px-5 py-3 border-b border-dark-900/10 bg-[#FAFAFA]">
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-semibold text-dark-900">
-                  Session {currentIdx + 1} of {occurrences.length}
+            <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-dark-900/10 bg-[#FAFAFA]">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-sm font-semibold text-dark-900 shrink-0">
+                  Session {currentIdx + 1} of {displayOccurrences.length}
                 </span>
                 {selectedOcc && (
-                  <span className="text-xs text-dark-600/60 font-mono flex items-center gap-2">
-                    <User className="h-3 w-3" />
+                  <span className="text-xs text-dark-600/60 font-mono flex items-center gap-2 min-w-0 truncate">
+                    <User className="h-3 w-3 shrink-0" />
                     {occMeta.person || selectedOcc.session_id?.slice(0, 16) || "Anonymous"}
                     {selectedOcc.created_at && ` · ${timeAgo(selectedOcc.created_at)}`}
                   </span>
                 )}
               </div>
+              {reviewMode &&
+                (displayGroup as { review_status?: string }).review_status === "pending" &&
+                selectedOcc?.id && (
+                  <label className="flex items-center gap-2 shrink-0 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includedPendingIds.has(selectedOcc.id)}
+                      onChange={() => {
+                        const pid = selectedOcc.id as string;
+                        setIncludedPendingIds((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(pid)) next.delete(pid);
+                          else next.add(pid);
+                          return next;
+                        });
+                      }}
+                      className="rounded border-dark-900/20 text-emerald-600 focus:ring-emerald-500"
+                    />
+                    <span className="text-xs font-medium text-dark-600 whitespace-nowrap">
+                      Include in approval
+                      {displayOccurrences.length > 1 && (
+                        <span className="font-normal text-dark-600/50">
+                          {" "}
+                          ({includedPendingIds.size}/{displayOccurrences.length})
+                        </span>
+                      )}
+                    </span>
+                  </label>
+                )}
             </div>
             <div className="w-full bg-[#1A1A1A] aspect-video relative flex flex-col">
               {replayEmbedToken && replayUrl && !iframeError ? (
@@ -548,12 +909,12 @@ export function IssueDetailSimplifiedInner() {
                     {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
                   </p>
                   <a
-                    href={replayUrl}
+                    href={posthogExternalUrl ?? replayUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
                   >
-                    Watch in PostHog
+                    {reviewMode ? "See in PostHog" : "Watch in PostHog"}
                     <ExternalLink className="h-4 w-4" />
                   </a>
                 </div>
@@ -585,23 +946,23 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
-                {replayUrl && (
+                {posthogExternalUrl && (
                   <a
-                    href={replayUrl}
+                    href={posthogExternalUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-500 hover:text-sky-600 transition-colors"
-                    title="Open PostHog Replay"
+                    title={reviewMode ? "Open PostHog embed in new tab" : "Open in PostHog (full replay)"}
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">PostHog</span>
+                    <span className="hidden sm:inline">{reviewMode ? "See in PostHog" : "PostHog"}</span>
                   </a>
                 )}
                 <div className="w-px h-4 bg-dark-900/10" />
-                {occurrences.length > 1 && (
+                {displayOccurrences.length > 1 && (
                   <div className="flex items-center gap-1">
                     <button
-                      onClick={() => currentIdx > 0 && setSelectedOcc(occurrences[currentIdx - 1])}
+                      onClick={() => currentIdx > 0 && setSelectedOcc(displayOccurrences[currentIdx - 1])}
                       disabled={currentIdx <= 0}
                       className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
                       title="Previous Session"
@@ -610,9 +971,10 @@ export function IssueDetailSimplifiedInner() {
                     </button>
                     <button
                       onClick={() =>
-                        currentIdx < occurrences.length - 1 && setSelectedOcc(occurrences[currentIdx + 1])
+                        currentIdx < displayOccurrences.length - 1 &&
+                        setSelectedOcc(displayOccurrences[currentIdx + 1])
                       }
-                      disabled={currentIdx >= occurrences.length - 1}
+                      disabled={currentIdx >= displayOccurrences.length - 1}
                       className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
                       title="Next Session"
                     >
@@ -720,31 +1082,24 @@ export function IssueDetailSimplifiedInner() {
                 Issue Details
               </h2>
               <p className="text-base text-dark-600 leading-relaxed">
-                {group.description || group.affected_element || "No detailed description provided."}
+                {displayGroup.description || displayGroup.affected_element || "No detailed description provided."}
               </p>
             </section>
+            {reviewMode &&
+              (displayGroup as { review_status?: string; rejection_reason?: string }).review_status ===
+                "rejected" &&
+              (displayGroup as { rejection_reason?: string }).rejection_reason && (
+                <section>
+                  <h2 className="text-sm font-mono font-bold text-red-600 uppercase tracking-wider mb-3">
+                    Rejection Reason
+                  </h2>
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-700">
+                    {(displayGroup as { rejection_reason: string }).rejection_reason}
+                  </div>
+                </section>
+              )}
             {affectedUsersList.length > 0 && (
-              <section>
-                <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-                  <User className="h-4 w-4 text-dark-600/50" />
-                  Affected Users
-                </h2>
-                <div className="flex flex-wrap gap-2">
-                  {affectedUsersList.slice(0, 10).map((user: any) => (
-                    <span
-                      key={user}
-                      className="inline-flex items-center px-2.5 py-1 rounded-md bg-vanilla-100 border border-dark-900/5 text-xs font-mono text-dark-900"
-                    >
-                      {user}
-                    </span>
-                  ))}
-                  {affectedUsersList.length > 10 && (
-                    <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono text-dark-600/50">
-                      +{affectedUsersList.length - 10} more
-                    </span>
-                  )}
-                </div>
-              </section>
+              <AffectedUsersSection users={affectedUsersList} />
             )}
             {selectedOcc?.user_journey && selectedOcc.user_journey.length > 0 && (
               <section>

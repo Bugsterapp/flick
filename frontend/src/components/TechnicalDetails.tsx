@@ -117,9 +117,12 @@ interface ChainItem {
 function EvidenceSection({
   evidence,
   replayUrl,
+  replayOpenUrl,
 }: {
   evidence: Evidence;
   replayUrl?: string;
+  /** Full PostHog app URL (preferred over embed replayUrl for external links). */
+  replayOpenUrl?: string;
 }) {
   const networkReq = evidence.network_request;
   const chain = (networkReq?.chain ?? []) as ChainItem[];
@@ -214,9 +217,9 @@ function EvidenceSection({
         </div>
       )}
 
-      {hasScreenshot && replayUrl && (
+      {hasScreenshot && (replayOpenUrl ?? replayUrl) && (
         <a
-          href={replayUrl}
+          href={replayOpenUrl ?? replayUrl}
           target="_blank"
           rel="noreferrer"
           className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 hover:underline mt-1"
@@ -232,9 +235,11 @@ function EvidenceSection({
 export function TechnicalDetails({
   details,
   replayUrl,
+  replayOpenUrl,
 }: {
   details: Details;
   replayUrl?: string;
+  replayOpenUrl?: string;
 }) {
   const source = typeof details.source === "string" ? details.source : undefined;
   const evidence = details.evidence as Evidence | undefined;
@@ -263,7 +268,7 @@ export function TechnicalDetails({
       )}
 
       {evidence && (
-        <EvidenceSection evidence={evidence} replayUrl={replayUrl} />
+        <EvidenceSection evidence={evidence} replayUrl={replayUrl} replayOpenUrl={replayOpenUrl} />
       )}
 
       <Section

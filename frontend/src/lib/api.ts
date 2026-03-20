@@ -528,16 +528,38 @@ export const pendingIssues = {
       `/api/projects/${projectId}/pending-issues/?review_status=${reviewStatus ?? "pending"}`,
     ),
 
+  /** Grouped by fingerprint (same shape as issue board). */
+  grouped: (projectId: string, reviewStatus?: string) =>
+    requestBackend<any[]>(
+      `/api/projects/${projectId}/pending-issues/grouped?review_status=${reviewStatus ?? "pending"}`,
+    ),
+
   get: (projectId: string, id: string) =>
     requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}`),
+
+  /** All sessions in the same fingerprint + review_status as this pending row. */
+  bundle: (projectId: string, id: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/bundle/${id}`),
 
   approve: (projectId: string, id: string) =>
     requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}/approve`, {
       method: "POST",
     }),
 
+  approveBundle: (projectId: string, id: string, body: { pending_issue_ids: string[] }) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/bundle/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
   reject: (projectId: string, id: string, reason?: string) =>
     requestBackend<any>(`/api/projects/${projectId}/pending-issues/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason || null }),
+    }),
+
+  rejectBundle: (projectId: string, id: string, reason?: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/pending-issues/bundle/${id}/reject`, {
       method: "POST",
       body: JSON.stringify({ reason: reason || null }),
     }),

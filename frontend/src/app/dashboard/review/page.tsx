@@ -8,6 +8,7 @@ import { pendingIssues as pendingApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import Link from "next/link";
+import { resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import {
   CheckCircle2,
   XCircle,
@@ -41,8 +42,8 @@ export default function ReviewPage() {
   const [rejectReason, setRejectReason] = useState("");
 
   const { data: items = [], isLoading } = useQuery({
-    queryKey: ["pending-issues", project?.id, tab],
-    queryFn: () => pendingApi.list(project.id, tab),
+    queryKey: ["pending-issues-grouped", project?.id, tab],
+    queryFn: () => pendingApi.grouped(project.id, tab),
     enabled: !!project?.id,
   });
 
@@ -54,6 +55,7 @@ export default function ReviewPage() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["pending-issues", project?.id] });
+    queryClient.invalidateQueries({ queryKey: ["pending-issues-grouped", project?.id] });
     queryClient.invalidateQueries({ queryKey: ["pending-issues-stats", project?.id] });
   };
 
@@ -63,14 +65,23 @@ export default function ReviewPage() {
   };
 
   const approveMut = useMutation({
-    mutationFn: (id: string) => pendingApi.approve(project.id, id),
-    onSuccess: () => { invalidate(); showToast("Issue approved"); },
+    mutationFn: ({
+      canonicalId,
+      pendingIds,
+    }: {
+      canonicalId: string;
+      pendingIds: string[];
+    }) => pendingApi.approveBundle(project.id, canonicalId, { pending_issue_ids: pendingIds }),
+    onSuccess: () => {
+      invalidate();
+      showToast("Issue approved");
+    },
     onError: (err: any) => showToast(`Error: ${err.message}`),
   });
 
   const rejectMut = useMutation({
     mutationFn: ({ id, reason }: { id: string; reason?: string }) =>
-      pendingApi.reject(project.id, id, reason),
+      pendingApi.rejectBundle(project.id, id, reason),
     onSuccess: () => {
       invalidate();
       showToast("Issue rejected");
@@ -243,23 +254,24 @@ export default function ReviewPage() {
       ) : (
         <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
           {/* Table header */}
-          <div className="grid grid-cols-[1fr_200px_120px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA] min-w-[900px]">
+          <div className="grid grid-cols-[1fr_88px_200px_120px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA] min-w-[960px]">
             <div className="text-xs font-medium text-dark-600">Issue</div>
+            <div className="text-xs font-medium text-dark-600 text-center">Sessions</div>
             <div className="text-xs font-medium text-dark-600">Tags</div>
             <div className="text-xs font-medium text-dark-600 text-right">Detected</div>
             <div className="text-xs font-medium text-dark-600 text-right min-w-[220px]">Actions</div>
           </div>
 
-          <div className="divide-y divide-dark-900/10 min-w-[900px]">
+          <div className="divide-y divide-dark-900/10 min-w-[960px]">
             {items.map((item: any) => (
               <div
-                key={item.id}
-                className="grid grid-cols-[1fr_200px_120px_auto] gap-4 p-4 items-center hover:bg-vanilla-50 transition-colors group"
+                key={item.canonical_pending_id}
+                className="grid grid-cols-[1fr_88px_200px_120px_auto] gap-4 p-4 items-center hover:bg-vanilla-50 transition-colors group"
               >
                 {/* Issue info */}
                 <div className="min-w-0">
                   <Link
-                    href={`/dashboard/review/${item.id}`}
+                    href={`/dashboard/review/${item.canonical_pending_id}`}
                     className="text-sm font-medium text-dark-900 hover:text-sky-600 transition-colors line-clamp-1"
                   >
                     {item.title}
@@ -269,6 +281,12 @@ export default function ReviewPage() {
                       {item.affected_element}
                     </p>
                   )}
+                </div>
+
+                <div className="text-center">
+                  <span className="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-md bg-dark-900/5 text-xs font-mono font-semibold text-dark-800">
+                    {item.session_count ?? 1}
+                  </span>
                 </div>
 
                 {/* Tags */}
@@ -289,12 +307,21 @@ export default function ReviewPage() {
                   {tab === "pending" ? (
                     <>
                       <button
-                        onClick={() => approveMut.mutate(item.id)}
-                        disabled={approveMut.isPending && approveMut.variables === item.id}
+                        onClick={() =>
+                          approveMut.mutate({
+                            canonicalId: item.canonical_pending_id,
+                            pendingIds: item.pending_ids ?? [item.canonical_pending_id],
+                          })
+                        }
+                        disabled={
+                          approveMut.isPending &&
+                          approveMut.variables?.canonicalId === item.canonical_pending_id
+                        }
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white text-xs font-semibold rounded-lg hover:bg-emerald-600 disabled:opacity-50 transition-colors"
-                        title="Approve"
+                        title="Approve all sessions in this group"
                       >
-                        {approveMut.isPending && approveMut.variables === item.id ? (
+                        {approveMut.isPending &&
+                        approveMut.variables?.canonicalId === item.canonical_pending_id ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         ) : (
                           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -302,9 +329,9 @@ export default function ReviewPage() {
                         Approve
                       </button>
                       <button
-                        onClick={() => setRejectingId(item.id)}
+                        onClick={() => setRejectingId(item.canonical_pending_id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white text-red-500 border border-red-200 text-xs font-semibold rounded-lg hover:bg-red-50 transition-colors"
-                        title="Reject"
+                        title="Reject entire group (all sessions)"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Reject
@@ -341,11 +368,19 @@ export default function ReviewPage() {
                   )}
                   {item.replay_url && (
                     <a
-                      href={item.replay_url}
+                      href={
+                        resolvePosthogOpenReplayUrl({
+                          replayUrl: item.replay_url,
+                          posthogHost: project?.posthog_host,
+                          posthogProjectId: project?.posthog_project_id,
+                          sessionId: item.session_id ?? undefined,
+                          seekToSeconds: undefined,
+                        }) ?? item.replay_url
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 text-dark-600/40 hover:text-sky-500 transition-colors"
-                      title="View replay"
+                      title="Open in PostHog (full replay)"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>

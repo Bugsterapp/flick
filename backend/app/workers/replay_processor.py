@@ -712,65 +712,9 @@ async def _upsert_issue_group(
     issue_dict: dict,
     recording: SessionRecordingMetadata,
 ) -> None:
-    """Create or update an IssueGroup row for the given issue occurrence."""
-    fingerprint = issue_dict.get("fingerprint")
-    if not fingerprint:
-        return
-
-    project_id = issue.project_id
-    now = datetime.now(timezone.utc)
-    person_label = _person_display(recording)
-    occurrence_count = (issue_dict.get("technical_details") or {}).get("occurrence_count", 1)
-
-    result = await db.execute(
-        select(IssueGroup).where(
-            IssueGroup.project_id == project_id,
-            IssueGroup.fingerprint == fingerprint,
-        )
-    )
-    group = result.scalar_one_or_none()
-
-    if group:
-        group.last_seen = now
-        group.occurrence_count = (group.occurrence_count or 0) + occurrence_count
-        group.session_count = (group.session_count or 0) + 1
-        group.sample_replay_url = issue_dict.get("replay_url") or group.sample_replay_url
-
-        users: list = group.affected_users or []
-        if person_label and person_label not in users:
-            users = users + [person_label]
-            group.affected_users = users
-
-        samples: list = group.sample_session_ids or []
-        sid = issue_dict.get("session_id")
-        if sid and sid not in samples:
-            samples = (samples + [sid])[-10:]
-            group.sample_session_ids = samples
-
-        group.severity = _auto_escalate(group.severity, group.session_count)
-    else:
-        group = IssueGroup(
-            project_id=project_id,
-            fingerprint=fingerprint,
-            type=issue_dict.get("type", "unknown"),
-            severity=issue_dict.get("severity", "medium"),
-            title=_normalize_group_title(issue_dict.get("title", ""))[:500],
-            description=issue_dict.get("description"),
-            affected_element=issue_dict.get("affected_element"),
-            first_seen=now,
-            last_seen=now,
-            occurrence_count=occurrence_count,
-            session_count=1,
-            affected_users=[person_label] if person_label else [],
-            sample_session_ids=[issue_dict["session_id"]],
-            sample_replay_url=issue_dict.get("replay_url"),
-            status="open",
-            source=issue_dict.get("source"),
-        )
-        db.add(group)
-        await db.flush()
-
-    issue.group_id = group.id
+    """Delegate to the extracted lightweight module."""
+    from app.services.issue_group_upsert import upsert_issue_group
+    await upsert_issue_group(db, issue, issue_dict, recording)
 
 
 _CONTEXT_WINDOW_BEFORE_MS = 30_000  # 30s before bug moment
