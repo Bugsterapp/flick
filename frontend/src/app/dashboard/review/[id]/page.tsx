@@ -313,6 +313,18 @@ export default function PendingIssueDetailPage() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
+                {issue.technical_details?.braintrust_trace_url && (
+                  <a
+                    href={issue.technical_details.braintrust_trace_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-amber-600 hover:text-amber-700 transition-colors"
+                    title="Open Braintrust Trace"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Braintrust</span>
+                  </a>
+                )}
                 {issue.replay_url && (
                   <a
                     href={issue.replay_url}
