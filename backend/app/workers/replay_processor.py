@@ -1077,21 +1077,36 @@ async def _process_single_recording(
 
         if detection_mode == "event_centric" and custom_event:
             # --- Event-centric analysis path ---
-            target_event = None
             target_event_ts: int | None = None
             target_event_props: dict = {}
-            for ev in (events or []):
-                if ev.get("event") == custom_event:
-                    ts_str = ev.get("timestamp", "")
-                    if ts_str:
-                        try:
-                            dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
-                            target_event_ts = int(dt.timestamp() * 1000)
-                            target_event_props = ev.get("properties", {})
-                            target_event = ev
-                        except (ValueError, TypeError):
-                            pass
-                    break
+
+            # The standard ingestion only fetches built-in PostHog events,
+            # so query specifically for the custom event.
+            try:
+                custom_events = await retrieval_client.query_session_events(
+                    session_id=session_id,
+                    event_names=[custom_event],
+                    session_start=recording.start_time,
+                    session_end=recording.end_time,
+                )
+                if custom_events:
+                    first = custom_events[0]
+                    ts_str = first.timestamp
+                    try:
+                        dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+                        target_event_ts = int(dt.timestamp() * 1000)
+                        target_event_props = first.properties or {}
+                    except (ValueError, TypeError):
+                        pass
+                    logger.info(
+                        "Session %s: found %d occurrences of '%s', using first at ts=%s",
+                        session_id, len(custom_events), custom_event, ts_str,
+                    )
+            except Exception as e:
+                logger.warning(
+                    "Session %s: failed to query custom event '%s': %s",
+                    session_id, custom_event, e,
+                )
 
             if target_event_ts is None:
                 logger.warning(
