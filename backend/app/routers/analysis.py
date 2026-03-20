@@ -37,6 +37,8 @@ class AnalysisRequest(BaseModel):
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
     filters: Optional[AnalysisFilters] = None
+    custom_event: Optional[str] = None
+    investigation_context: Optional[str] = None
 
 
 class AnalysisRunResponse(BaseModel):
@@ -146,7 +148,17 @@ async def start_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
+    detection_mode = req.detection_mode
+    custom_event = req.custom_event
+    investigation_context = req.investigation_context
+
+    if custom_event:
+        detection_mode = "event_centric"
+
     filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
+    if custom_event:
+        filters_dict = filters_dict or {}
+        filters_dict["custom_event"] = custom_event
 
     try:
         if is_cloud_tasks_enabled():
@@ -156,8 +168,10 @@ async def start_analysis(
                 session_count=requested_count,
                 force_reprocess=req.force_reprocess,
                 session_ids=session_ids,
-                detection_mode=req.detection_mode,
+                detection_mode=detection_mode,
                 filters=filters_dict,
+                custom_event=custom_event,
+                investigation_context=investigation_context,
             )
         else:
             from app.workers.replay_processor import process_replays
@@ -168,8 +182,10 @@ async def start_analysis(
                 session_count=requested_count,
                 force_reprocess=req.force_reprocess,
                 session_ids=session_ids,
-                detection_mode=req.detection_mode,
+                detection_mode=detection_mode,
                 filters=filters_dict,
+                custom_event=custom_event,
+                investigation_context=investigation_context,
             )
     except Exception as exc:
         await mark_run_failed(str(run.id), error_message=repr(exc))

@@ -91,6 +91,8 @@ class ProcessSessionRequest(BaseModel):
     run_id: str
     session_id: str
     detection_mode: str = "unified"
+    custom_event: Optional[str] = None
+    investigation_context: Optional[str] = None
 
 
 class DiscoverAndEnqueueRequest(BaseModel):
@@ -101,6 +103,8 @@ class DiscoverAndEnqueueRequest(BaseModel):
     session_ids: Optional[list[str]] = None
     detection_mode: str = "unified"
     filters: Optional[dict] = None
+    custom_event: Optional[str] = None
+    investigation_context: Optional[str] = None
 
 
 class ArchiveDeleteRequest(BaseModel):
@@ -126,6 +130,8 @@ async def process_session(req: ProcessSessionRequest):
         run_id=req.run_id,
         session_id=req.session_id,
         detection_mode=req.detection_mode,
+        custom_event=req.custom_event,
+        investigation_context=req.investigation_context,
     )
     return {"status": "ok"}
 
@@ -148,6 +154,8 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         session_ids=req.session_ids,
         detection_mode=req.detection_mode,
         filters=req.filters,
+        custom_event=req.custom_event,
+        investigation_context=req.investigation_context,
     )
     return {"status": "ok"}
 

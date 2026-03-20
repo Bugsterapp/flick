@@ -176,6 +176,8 @@ async def process_single_session(
     run_id: str,
     session_id: str,
     detection_mode: str = "unified",
+    custom_event: Optional[str] = None,
+    investigation_context: Optional[str] = None,
 ) -> None:
     """Process one session end-to-end. Called by the /internal/process-session endpoint."""
     from app.services.analysis_progress import try_complete_run
@@ -219,6 +221,8 @@ async def process_single_session(
             project_id=project.id,
             detection_mode=detection_mode,
             memory=memory,
+            custom_event=custom_event,
+            investigation_context=investigation_context,
         )
 
         async def _do_persist(db):
@@ -263,6 +267,8 @@ async def discover_and_enqueue(
     session_ids: Optional[list[str]] = None,
     detection_mode: str = "unified",
     filters: Optional[dict] = None,
+    custom_event: Optional[str] = None,
+    investigation_context: Optional[str] = None,
 ) -> None:
     """Discover sessions for a run and enqueue Cloud Tasks for each one."""
     from app.services.cloud_tasks import enqueue_process_session
@@ -337,6 +343,8 @@ async def discover_and_enqueue(
                     run_id=run_id,
                     session_id=rec.id,
                     detection_mode=detection_mode,
+                    custom_event=custom_event,
+                    investigation_context=investigation_context,
                 )
                 enqueued += 1
 
@@ -364,6 +372,8 @@ async def process_replays(
     session_ids: Optional[list[str]] = None,
     detection_mode: str = "unified",
     filters: Optional[dict] = None,
+    custom_event: Optional[str] = None,
+    investigation_context: Optional[str] = None,
 ):
     """Background task: fetch recordings from PostHog, analyze them, save issues.
 
@@ -481,6 +491,8 @@ async def process_replays(
                         project_id=project.id,
                         detection_mode=detection_mode,
                         memory=memory,
+                        custom_event=custom_event,
+                        investigation_context=investigation_context,
                     )
                     for idx, rec in enumerate(batch)
                 ]
@@ -860,16 +872,20 @@ async def _process_single_recording(
     project_id: uuid.UUID,
     detection_mode: str = "unified",
     memory: Optional[ProjectMemory] = None,
+    custom_event: Optional[str] = None,
+    investigation_context: Optional[str] = None,
 ) -> SessionResult:
     """Process a single recording through the unified detection pipeline."""
     from app.services.llm_client import create_llm_client
     from src.posthog_pipeline.detection.clustering import cluster_findings, select_top_clusters
     from src.posthog_pipeline.rendering.frame_capture import (
         capture_cluster_frames,
+        capture_event_frames,
         capture_navigation_frames,
     )
     from src.posthog_pipeline.verification.unified_analyzer import (
         analyze_clusters,
+        analyze_event_impact,
         analyze_general,
     )
 
@@ -1059,7 +1075,86 @@ async def _process_single_recording(
         llm_issues: list[dict] = []
         detection_source = "none"
 
-        if all_findings:
+        if detection_mode == "event_centric" and custom_event:
+            # --- Event-centric analysis path ---
+            target_event = None
+            target_event_ts: int | None = None
+            target_event_props: dict = {}
+            for ev in (events or []):
+                if ev.get("event") == custom_event:
+                    ts_str = ev.get("timestamp", "")
+                    if ts_str:
+                        try:
+                            dt = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+                            target_event_ts = int(dt.timestamp() * 1000)
+                            target_event_props = ev.get("properties", {})
+                            target_event = ev
+                        except (ValueError, TypeError):
+                            pass
+                    break
+
+            if target_event_ts is None:
+                logger.warning(
+                    "Session %s: custom event '%s' not found in session events, skipping",
+                    session_id, custom_event,
+                )
+                elapsed = int((time.monotonic() - t_start) * 1000)
+                return SessionResult(
+                    session_id=session_id,
+                    status="skipped",
+                    duration_ms=elapsed,
+                    detection_source="event_not_found",
+                )
+
+            logger.info(
+                "Session %s: event-centric analysis for '%s' at ts=%d",
+                session_id, custom_event, target_event_ts,
+            )
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase4_event_capture",
+                message=f"Phase 4: capturing frames around '{custom_event}' event {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            try:
+                if parity_capture_enabled:
+                    event_frames = await capture_event_frames(
+                        ingestion_result.blob_events, target_event_ts,
+                    )
+                else:
+                    event_frames = []
+            except Exception as e:
+                sentry_sdk.capture_exception(e)
+                logger.exception("Session %s: event frame capture failed", session_id)
+                event_frames = []
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase5_event_analysis",
+                message=f"Phase 5: event impact analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            llm_issues = await analyze_event_impact(
+                frames=event_frames,
+                event_name=custom_event,
+                event_ts=target_event_ts,
+                event_properties=target_event_props,
+                raw_events=events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+                llm_client=llm_client,
+                investigation_context=investigation_context,
+                product_context=memory.product_context_text if memory else None,
+            )
+            if llm_issues:
+                detection_source = "event_centric"
+
+        elif all_findings:
             # --- Main path: signal-guided analysis ---
             clusters = await asyncio.to_thread(
                 lambda: cluster_findings(all_findings, session_start_ms=session_start_ms),
