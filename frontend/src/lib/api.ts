@@ -367,7 +367,7 @@ export const analysis = {
         session_count: sessionCount ?? 10,
         force_reprocess: forceReprocess || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
-        detection_mode: "unified",
+        detection_mode: detectionMode ?? "unified",
         ...(filters && Object.values(filters).some((v) => v != null && v !== "" && v !== false)
           ? { filters }
           : {}),

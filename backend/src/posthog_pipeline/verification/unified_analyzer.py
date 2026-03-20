@@ -21,11 +21,13 @@ from src.posthog_pipeline.filtering.feedback_filter import (
 from src.posthog_pipeline.rendering.frame_capture import CapturedFrame
 from src.posthog_pipeline.verification.unified_prompt import (
     EVENT_ANALYSIS_SYSTEM_PROMPT,
+    LLM_ONLY_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     render_cluster_prompt,
     render_event_analysis_prompt,
     render_feedback_context,
     render_general_prompt,
+    render_llm_only_prompt,
 )
 from app.services.llm_client import traced, current_span
 
@@ -359,6 +361,77 @@ async def analyze_event_impact(
         sentry_sdk.capture_exception(e)
         logger.exception("Event-centric analysis failed for event '%s'", event_name)
         return []
+
+
+@traced
+async def analyze_llm_only(
+    raw_events: list[dict] | None,
+    session_duration: float,
+    session_start_ms: int | None,
+    pages: str,
+    llm_client: Any,
+    *,
+    product_context: str | None = None,
+) -> list[dict]:
+    """Text-only LLM analysis: no detectors, no extraction, no screenshots.
+
+    Formats the full session event timeline, console errors, and network
+    failures and sends them to the LLM in a single call.
+    """
+    events = raw_events or []
+    events_timeline = _format_events_timeline(events, session_start_ms)
+    console_errors = _extract_console_errors(events)
+    network_failures = _extract_network_failures(events)
+
+    current_span().log(
+        metadata={
+            "event_count": len(events),
+            "session_duration": session_duration,
+        },
+        tags=["llm-only"],
+    )
+
+    prompt = render_llm_only_prompt(
+        events_timeline=events_timeline,
+        console_errors=console_errors,
+        network_failures=network_failures,
+        session_duration=session_duration,
+        pages=pages,
+        product_context=product_context,
+    )
+
+    try:
+        timeout = settings.LLM_TIMEOUT_SECONDS
+        response = await asyncio.wait_for(
+            llm_client.generate(prompt, system=LLM_ONLY_SYSTEM_PROMPT),
+            timeout=timeout,
+        )
+
+        issues = _parse_issues(response)
+        _stamp_llm_only_timestamp(issues)
+        issues = _dedup_issues(issues)
+        issues = _consolidate_issues(issues)
+        return issues
+    except asyncio.TimeoutError:
+        logger.warning(
+            "LLM-only analysis timed out after %.0fs — skipping",
+            settings.LLM_TIMEOUT_SECONDS,
+        )
+        return []
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("LLM-only analysis failed")
+        return []
+
+
+def _stamp_llm_only_timestamp(issues: list[dict]) -> None:
+    """Convert replay_timestamp_seconds from LLM output to replay_timestamp_ms."""
+    for issue in issues:
+        ts_seconds = issue.pop("replay_timestamp_seconds", None)
+        if isinstance(ts_seconds, (int, float)) and ts_seconds >= 0:
+            issue["replay_timestamp_ms"] = int(ts_seconds * 1000)
+        else:
+            issue["replay_timestamp_ms"] = 0
 
 
 # ---------------------------------------------------------------------------

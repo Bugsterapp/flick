@@ -1078,6 +1078,84 @@ async def _process_single_recording(
             if llm_issues:
                 detection_source = "event_centric"
 
+        elif detection_mode == "llm_only":
+            # --- LLM-only analysis path ---
+            # Skips extraction, detectors, and frame capture entirely;
+            # sends the raw event timeline + console + network to the LLM.
+            from src.posthog_pipeline.verification.unified_analyzer import analyze_llm_only
+
+            pages = ", ".join([
+                e.get("properties", {}).get("$current_url", "")
+                for e in (events or []) if e.get("event") == "$pageview"
+            ][:10]) or "Unknown"
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_llm_analysis",
+                message=f"Phase 2: LLM-only analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+            llm_issues = await analyze_llm_only(
+                raw_events=events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+                pages=pages,
+                llm_client=llm_client,
+                product_context=memory.product_context_text if memory else None,
+            )
+            if llm_issues:
+                detection_source = "llm_only"
+
+        elif detection_mode == "agentic":
+            # --- Agentic analysis path ---
+            # Skips heuristic detectors; the LLM reads the event timeline
+            # and uses function-calling tools to take screenshots.
+            from src.posthog_pipeline.verification.agent_analyzer import (
+                build_session_briefing,
+                run_agent_analysis,
+            )
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_agent_briefing",
+                message=f"Phase 2: building agent briefing {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
+            briefing = build_session_briefing(
+                events=events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+            )
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase3_agent_loop",
+                message=f"Phase 3: agentic analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
+            from app.config import settings as _settings
+            from google.genai import Client as _GenAIClient
+            _agent_client = _GenAIClient(api_key=_settings.GEMINI_API_KEY)
+
+            llm_issues = await run_agent_analysis(
+                gemini_client=_agent_client,
+                briefing=briefing,
+                blob_events=ingestion_result.blob_events,
+                session_start_ms=session_start_ms,
+                product_context=memory.product_context_text if memory else None,
+                session_id=session_id,
+            )
+            if llm_issues:
+                detection_source = "agentic"
+
         else:
             # --- Signal-guided analysis path ---
             # Phase 2: Extract typed streams
