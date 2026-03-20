@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import httpx
@@ -15,6 +15,7 @@ from app.models.project_credential import ProjectCredential
 from app.auth import AuthUser, get_current_user, is_admin, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_archive_and_delete
+from app.routers.integrations import get_valid_posthog_token
 from app.services.project_access import (
     count_project_members,
     get_auth_user_id_by_email,
@@ -322,3 +323,57 @@ async def delete_project(
         )
 
     return {"ok": True, "status": "deleting"}
+
+
+@router.get("/{project_id}/posthog/event-definitions")
+async def list_posthog_event_definitions(
+    project_id: str,
+    search: Optional[str] = None,
+    limit: int = Query(default=50, ge=1, le=200),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return the top N most recently seen custom events from PostHog."""
+    project = await get_project_for_user_or_admin(db, project_id, user)
+
+    cred_result = await db.execute(
+        select(ProjectCredential).where(
+            ProjectCredential.project_id == project.id
+        )
+    )
+    credentials = cred_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="PostHog credentials not found for this project",
+        )
+
+    oauth_token = await get_valid_posthog_token(project.id, db)
+    api_key = oauth_token or credentials.posthog_api_key
+
+    client = PostHogClient(
+        api_key=api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+
+    try:
+        events = await client.get_event_definitions(search=search, limit=limit)
+    except httpx.HTTPStatusError as e:
+        code = e.response.status_code
+        if code in (401, 403):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="PostHog rejected the request — check API key permissions (event_definition:read scope required).",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"PostHog API error (HTTP {code})",
+        )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not reach PostHog — check the host URL.",
+        )
+
+    return {"events": events}

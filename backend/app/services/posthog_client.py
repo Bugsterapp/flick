@@ -1,8 +1,12 @@
+import logging
+
 import httpx
 import sentry_sdk
 from typing import Optional
 
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+
+logger = logging.getLogger(__name__)
 
 
 class PostHogClient:
@@ -84,3 +88,45 @@ class PostHogClient:
         """Fetch query-backed event stream used by the analyzer pipeline."""
         events = await self.pipeline_client.query_session_events(session_id)
         return [event.model_dump(mode="json") for event in events]
+
+    async def get_event_definitions(
+        self, search: str | None = None, limit: int = 50
+    ) -> list[dict]:
+        """Fetch custom event definitions sorted by most recently seen.
+
+        Calls PostHog's /api/projects/ event_definitions endpoint (not
+        /api/environments/), paginates through all pages, strips built-in
+        $-prefixed events, sorts by last_seen_at descending, and returns
+        the top ``limit`` results.
+        """
+        url = f"{self.host}/api/projects/{self.project_id}/event_definitions/"
+        params: dict = {"limit": 100}
+        if search:
+            params["search"] = search
+
+        all_events: list[dict] = []
+        async with httpx.AsyncClient(headers=self.headers, timeout=30.0) as client:
+            while url:
+                resp = await client.get(url, params=params)
+                resp.raise_for_status()
+                data = resp.json()
+                for ev in data.get("results", []):
+                    name = ev.get("name", "")
+                    if name and not name.startswith("$"):
+                        all_events.append(ev)
+                url = data.get("next")
+                params = {}
+
+        def _sort_key(ev: dict) -> str:
+            return ev.get("last_seen_at") or ""
+
+        all_events.sort(key=_sort_key, reverse=True)
+        return [
+            {
+                "name": ev["name"],
+                "description": ev.get("description") or None,
+                "last_seen_at": ev.get("last_seen_at"),
+                "tags": ev.get("tags") or [],
+            }
+            for ev in all_events[:limit]
+        ]
