@@ -54,7 +54,7 @@ async def analyze_clusters(
     concurrently via ``asyncio.gather`` so the total wall-clock time
     is bounded by the slowest cluster, not the sum.
     """
-    system = _build_system_prompt(product_context)
+    system = SYSTEM_PROMPT
     debug_dir = _prepare_debug_dir(session_id)
 
     tasks: list[asyncio.Task] = []
@@ -77,6 +77,7 @@ async def analyze_clusters(
                 session_start_ms=session_start_ms,
                 llm_client=llm_client,
                 system=system,
+                product_context=product_context,
                 feedback_rules=feedback_rules,
                 debug_dir=debug_dir,
             )
@@ -106,8 +107,9 @@ async def _analyze_single_cluster(
     session_start_ms: int | None,
     llm_client: Any,
     system: str,
-    feedback_rules: list[FeedbackRuleDTO] | None,
-    debug_dir: Path | None,
+    product_context: str | None = None,
+    feedback_rules: list[FeedbackRuleDTO] | None = None,
+    debug_dir: Path | None = None,
 ) -> list[dict]:
     """Analyze a single cluster against the LLM. Safe to run concurrently."""
     scoped_events = _scope_events_to_cluster(
@@ -139,6 +141,7 @@ async def _analyze_single_cluster(
         frame_timeline=frame_timeline,
         session_duration=session_duration,
         session_start_ms=session_start_ms,
+        product_context=product_context,
     )
 
     if feedback_rules:
@@ -195,7 +198,7 @@ async def analyze_general(
     product_context: str | None = None,
 ) -> list[dict]:
     """Zero-signals fallback: general LLM scan with navigation screenshots."""
-    system = _build_system_prompt(product_context)
+    system = SYSTEM_PROMPT
 
     sorted_frames = sorted(frames, key=lambda f: f.timestamp)
     frame_timeline = _build_frame_timeline(sorted_frames)
@@ -216,6 +219,7 @@ async def analyze_general(
         frame_timeline=frame_timeline,
         session_duration=session_duration,
         pages=pages,
+        product_context=product_context,
     )
 
     try:
@@ -557,12 +561,6 @@ def _consolidate_issues(
 # ---------------------------------------------------------------------------
 # Frame / prompt helpers
 # ---------------------------------------------------------------------------
-
-def _build_system_prompt(product_context: str | None) -> str:
-    if product_context:
-        return SYSTEM_PROMPT + "\n\n" + product_context
-    return SYSTEM_PROMPT
-
 
 def _build_frame_timeline(frames: list[CapturedFrame]) -> str:
     if not frames:
