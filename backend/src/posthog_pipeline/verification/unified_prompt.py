@@ -44,10 +44,8 @@ SYSTEM_PROMPT = (
     "Do NOT invent or report issues from other parts of the session.\n\n"
     "MERGING — If multiple signals relate to the same underlying problem, merge "
     "them into one issue.\n\n"
-    "TIMESTAMP — replay_timestamp_ms MUST be the offset from session start in "
-    "milliseconds, matching the 'offset' values from the signal timestamps. "
-    "If the exact timestamp is unknown, estimate it from the event timeline. "
-    "Never leave replay_timestamp_ms empty or null.\n\n"
+    "TIMESTAMP — Do NOT include replay_timestamp_ms. The timestamp is computed "
+    "automatically from the signal data.\n\n"
     "FALSE POSITIVES — If the signals are false positives or you cannot confirm "
     'an issue from the evidence, return {"issues": []}.\n\n'
     "PERFORMANCE — Only report performance issues (slow loading, blocked scripts, "
@@ -107,6 +105,46 @@ SYSTEM_PROMPT = (
     "- improvement: Only for performance issues (slow loads, skeletons, blocked scripts)\n"
     "</severity_levels>\n\n"
 
+    "<grouping_fields>\n"
+    "These fields determine how identical bugs are grouped across different user "
+    "sessions. Two sessions with the same bug MUST produce identical values.\n\n"
+    "grouping_key — Identifies the specific UI component affected.\n"
+    "Format: exactly 2 tokens joined by underscore: {purpose}_{element_type}\n"
+    "- First token: the component's PURPOSE or ROLE (what it does)\n"
+    "- Second token: the UI ELEMENT TYPE, chosen from this list:\n"
+    "  button, input, form, modal, table, image, link, dropdown, menu, card,\n"
+    "  page, display, player, loader, list, panel, header, footer, sidebar,\n"
+    "  banner, toast, dialog, tab, chart, avatar, icon, toggle, checkbox,\n"
+    "  slider, tooltip, accordion, carousel, stepper, breadcrumb, pagination,\n"
+    "  upload, editor, calendar, picker, notification, section\n\n"
+    "Rules:\n"
+    "- ALWAYS exactly 2 snake_case tokens. No more, no less.\n"
+    "- Do NOT include the issue type, page URL, severity, or error details.\n"
+    "- Do NOT use verbs or adjectives.\n\n"
+    "page_pattern — URL path where the bug occurs.\n"
+    "Replace dynamic segments (IDs, UUIDs, numeric IDs, slugs) with *.\n"
+    "If the URL is unknown, use /\n\n"
+    "Examples:\n"
+    "Signal: rage_click on 'Submit Order' button at /checkout/payment\n"
+    "grouping_key: submit_button\n"
+    "page_pattern: /checkout/payment\n\n"
+    "Signal: dead_click on search bar at /dashboard\n"
+    "grouping_key: search_input\n"
+    "page_pattern: /dashboard\n\n"
+    "Signal: skeleton_persistence on product listing at /products/abc123/details\n"
+    "grouping_key: product_list\n"
+    "page_pattern: /products/*/details\n\n"
+    "Signal: oversized_response on data table at /admin/users\n"
+    "grouping_key: data_table\n"
+    "page_pattern: /admin/users\n\n"
+    "Signal: dom_text_undefined in price area at /cart\n"
+    "grouping_key: price_display\n"
+    "page_pattern: /cart\n\n"
+    "Signal: error_state on login form at /auth/login\n"
+    "grouping_key: login_form\n"
+    "page_pattern: /auth/login\n"
+    "</grouping_fields>\n\n"
+
     "<output_format>\n"
     "Respond ONLY with valid JSON (no markdown, no code blocks):\n"
     "{\n"
@@ -117,12 +155,13 @@ SYSTEM_PROMPT = (
     "    {\n"
     '      "type": "<issue_type>",\n'
     '      "severity": "critical|high|medium|low|improvement",\n'
+    '      "grouping_key": "purpose_element",\n'
+    '      "page_pattern": "/path/with/*/for/dynamic/segments",\n'
     '      "title": "What the user experienced (plain language, no jargon)",\n'
     '      "description": "User impact first, then technical root cause",\n'
     '      "affected_element": "Element or page area affected",\n'
     '      "user_journey": ["Step 1: User did X", "Step 2: User did Y"],\n'
-    '      "technical_details": "Relevant technical context (errors, status codes, signals)",\n'
-    '      "replay_timestamp_ms": 120000\n'
+    '      "technical_details": "Relevant technical context (errors, status codes, signals)"\n'
     "    }\n"
     "  ]\n"
     "}\n\n"
@@ -297,6 +336,11 @@ def render_general_prompt(
         "return empty issues unless there is clear visual evidence of a critical bug.\n"
         "- NEVER use type 'unknown'. Pick the closest matching type from the list.\n"
         "- Titles MUST describe what the user experienced in plain language.\n"
+        "- You MUST include grouping_key and page_pattern for every issue. "
+        "See the <grouping_fields> section in the system instructions for the exact format.\n"
+        "- You MUST include screenshot_index (1-based) indicating which screenshot "
+        "best shows the issue. For example, if Image 2 shows the problem, set "
+        "screenshot_index to 2.\n"
         "</task>\n"
     )
 
