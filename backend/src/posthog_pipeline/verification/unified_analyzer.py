@@ -20,8 +20,10 @@ from src.posthog_pipeline.filtering.feedback_filter import (
 )
 from src.posthog_pipeline.rendering.frame_capture import CapturedFrame
 from src.posthog_pipeline.verification.unified_prompt import (
+    EVENT_ANALYSIS_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     render_cluster_prompt,
+    render_event_analysis_prompt,
     render_feedback_context,
     render_general_prompt,
 )
@@ -252,6 +254,105 @@ async def analyze_general(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception("General analysis fallback failed")
+        return []
+
+
+@traced
+async def analyze_event_impact(
+    frames: list[CapturedFrame],
+    event_name: str,
+    event_ts: int,
+    event_properties: dict,
+    raw_events: list[dict] | None,
+    session_duration: float,
+    session_start_ms: int | None,
+    llm_client: Any,
+    *,
+    investigation_context: str | None = None,
+    product_context: str | None = None,
+) -> list[dict]:
+    """Analyze the impact of a specific event by comparing before/after screenshots."""
+    system = EVENT_ANALYSIS_SYSTEM_PROMPT
+
+    _EVENT_CONTEXT_WINDOW_MS = 60_000
+
+    scoped_events: list[dict] = []
+    if raw_events:
+        window_start = event_ts - _EVENT_CONTEXT_WINDOW_MS
+        window_end = event_ts + _EVENT_CONTEXT_WINDOW_MS
+        for ev in raw_events:
+            ems = _event_epoch_ms(ev)
+            if ems is not None and window_start <= ems <= window_end:
+                scoped_events.append(ev)
+
+    events_timeline = _format_events_timeline(scoped_events, session_start_ms)
+    console_errors = _extract_console_errors(scoped_events)
+    network_failures = _extract_network_failures(scoped_events)
+
+    sorted_frames = sorted(frames, key=lambda f: f.timestamp)
+    frame_timeline = _build_event_frame_timeline(sorted_frames, event_ts)
+    images = _dedup_images(sorted_frames)
+
+    event_ts_label = (
+        f"{(event_ts - session_start_ms) / 1000:.1f}s into session"
+        if session_start_ms
+        else f"epoch {event_ts}"
+    )
+
+    current_span().log(
+        metadata={
+            "event_name": event_name,
+            "event_ts": event_ts,
+            "frame_count": len(frames),
+            "has_images": bool(images),
+            "investigation_context": investigation_context,
+        },
+        tags=["event-centric"],
+    )
+
+    prompt = render_event_analysis_prompt(
+        event_name=event_name,
+        event_ts_label=event_ts_label,
+        event_properties=event_properties,
+        events_timeline=events_timeline,
+        console_errors=console_errors,
+        network_failures=network_failures,
+        frame_timeline=frame_timeline,
+        session_duration=session_duration,
+        investigation_context=investigation_context,
+        product_context=product_context,
+    )
+
+    try:
+        timeout = settings.LLM_TIMEOUT_SECONDS
+        if images:
+            response = await asyncio.wait_for(
+                llm_client.generate_with_images(
+                    prompt=prompt, images=images, system=system,
+                ),
+                timeout=timeout,
+            )
+        else:
+            response = await asyncio.wait_for(
+                llm_client.generate(prompt),
+                timeout=timeout,
+            )
+
+        issues = _parse_issues(response)
+        if session_start_ms is not None:
+            offset_ms = max(0, event_ts - session_start_ms)
+            for issue in issues:
+                issue["replay_timestamp_ms"] = offset_ms
+        return issues
+    except asyncio.TimeoutError:
+        logger.warning(
+            "Event analysis LLM call timed out after %.0fs for event '%s'",
+            settings.LLM_TIMEOUT_SECONDS, event_name,
+        )
+        return []
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Event-centric analysis failed for event '%s'", event_name)
         return []
 
 
@@ -595,6 +696,34 @@ def _build_frame_timeline(frames: list[CapturedFrame]) -> str:
             lines.append(
                 f"  Image {img_num}: {frame.offset_label} "
                 f"({frame.relative_sec:+.0f}s from cluster start)"
+            )
+    return "\n".join(lines)
+
+
+def _build_event_frame_timeline(
+    frames: list[CapturedFrame],
+    event_ts: int,
+) -> str:
+    """Build a frame timeline labeled as BEFORE/AFTER relative to the target event."""
+    if not frames:
+        return ""
+
+    seen_hashes: set[str] = set()
+    img_num = 0
+    lines = ["SCREENSHOTS (in chronological order, relative to the target event):"]
+    for frame in frames:
+        h = hashlib.md5(frame.screenshot_bytes).hexdigest()
+        if h not in seen_hashes:
+            seen_hashes.add(h)
+            img_num += 1
+            offset_sec = (frame.timestamp - event_ts) / 1000
+            if offset_sec < 0:
+                phase = "BEFORE"
+            else:
+                phase = "AFTER"
+            lines.append(
+                f"  Image {img_num}: {frame.offset_label} — "
+                f"{phase} event ({offset_sec:+.0f}s)"
             )
     return "\n".join(lines)
 
