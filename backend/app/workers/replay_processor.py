@@ -774,6 +774,8 @@ def _llm_issues_to_issue_dicts(
             "raw_analysis": issue_data.get("technical_details", ""),
             "blob_events_count": blob_events_count,
             "source": detection_source,
+            "console_logs": [],
+            "network_requests": [],
         }
         if braintrust_trace_url:
             tech["braintrust_trace_url"] = braintrust_trace_url
@@ -783,21 +785,51 @@ def _llm_issues_to_issue_dicts(
             mins, secs = divmod(total_secs, 60)
             tech["replay_timestamp"] = f"{mins}m {secs}s"
 
-            bug_epoch_ms = (session_start_ms or 0) + int(replay_ts_ms)
-            window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
-            window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
+            effective_start_ms = session_start_ms
+            if effective_start_ms is None:
+                all_timestamps = (
+                    [e["timestamp"] for e in (all_console_entries or []) if e.get("timestamp")]
+                    + [e["timestamp"] for e in (all_network_requests or []) if e.get("timestamp")]
+                )
+                if all_timestamps:
+                    effective_start_ms = min(all_timestamps)
+                    logger.info(
+                        "session_start_ms is None; inferred %d from earliest entry timestamp",
+                        effective_start_ms,
+                    )
 
-            if all_console_entries:
-                tech["console_logs"] = [
-                    e for e in all_console_entries
-                    if window_start <= e["timestamp"] <= window_end
-                ][:_MAX_CONTEXT_ENTRIES]
+            if effective_start_ms is not None:
+                bug_epoch_ms = effective_start_ms + int(replay_ts_ms)
+                window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
+                window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
 
-            if all_network_requests:
-                tech["network_requests"] = [
-                    e for e in all_network_requests
-                    if window_start <= e["timestamp"] <= window_end
-                ][:_MAX_CONTEXT_ENTRIES]
+                if all_console_entries:
+                    tech["console_logs"] = [
+                        e for e in all_console_entries
+                        if window_start <= e["timestamp"] <= window_end
+                    ][:_MAX_CONTEXT_ENTRIES]
+
+                if all_network_requests:
+                    tech["network_requests"] = [
+                        e for e in all_network_requests
+                        if window_start <= e["timestamp"] <= window_end
+                    ][:_MAX_CONTEXT_ENTRIES]
+
+                logger.info(
+                    "Issue '%s': window [%d, %d] — %d/%d console, %d/%d network survived filter",
+                    title[:60], window_start, window_end,
+                    len(tech["console_logs"]), len(all_console_entries or []),
+                    len(tech["network_requests"]), len(all_network_requests or []),
+                )
+            else:
+                logger.warning(
+                    "Cannot compute context window (no session_start_ms, no entry timestamps); "
+                    "including all entries for issue: %s", title,
+                )
+                if all_console_entries:
+                    tech["console_logs"] = all_console_entries[:_MAX_CONTEXT_ENTRIES]
+                if all_network_requests:
+                    tech["network_requests"] = all_network_requests[:_MAX_CONTEXT_ENTRIES]
 
         results.append({
             "project_id": project_id,
@@ -1034,6 +1066,14 @@ async def _process_single_recording(
                 session_id, custom_event, target_event_ts,
             )
 
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
+
             update_run_progress(
                 run_id=run_id,
                 phase="phase2_event_capture",
@@ -1084,6 +1124,15 @@ async def _process_single_recording(
             # console/network data is attached to raised issues.
             from src.posthog_pipeline.verification.unified_analyzer import analyze_llm_only
 
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_llm_analysis",
+                message=f"Phase 2: extracting streams + LLM-only analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
             streams = await asyncio.to_thread(
                 extract_all_streams,
                 ingestion_result.blob_events,
@@ -1096,15 +1145,6 @@ async def _process_single_recording(
                 e.get("properties", {}).get("$current_url", "")
                 for e in (events or []) if e.get("event") == "$pageview"
             ][:10]) or "Unknown"
-
-            update_run_progress(
-                run_id=run_id,
-                phase="phase2_llm_analysis",
-                message=f"Phase 2: LLM-only analysis {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
             llm_issues = await analyze_llm_only(
                 raw_events=events,
                 session_duration=session_duration,
@@ -1333,6 +1373,12 @@ async def _process_single_recording(
                 )
                 if llm_issues:
                     detection_source = "unified_fallback"
+
+        logger.info(
+            "Session %s: context data — %d console entries, %d network requests, session_start_ms=%s",
+            session_id, len(all_console_entries), len(all_network_requests),
+            session_start_ms,
+        )
 
         # Convert LLM issues to issue dicts
         issue_dicts = _llm_issues_to_issue_dicts(
