@@ -18,6 +18,7 @@ import {
   X,
   Users,
   Filter,
+  Microscope,
 } from "lucide-react";
 
 function phaseLabel(phase?: string): string {
@@ -91,6 +92,11 @@ function DashboardContent() {
   const sortRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
+  const [showInvestigateModal, setShowInvestigateModal] = useState(false);
+  const [investigateEventName, setInvestigateEventName] = useState("");
+  const [investigateContext, setInvestigateContext] = useState("");
+  const [investigateSessionCount, setInvestigateSessionCount] = useState(10);
+
   // URL-synced state
   const statusFilter = (searchParams.get("view") as IssueTab) || "open";
   const sortBy = (searchParams.get("sort") as SortBy) || "last_seen";
@@ -153,6 +159,34 @@ function DashboardContent() {
         setToast(`Analysis in progress. Try again in ${mins}m ${secs}s.`);
       } else {
         setToast(`Error: ${err.message || "Failed to start analysis"}`);
+      }
+      setTimeout(() => setToast(""), 6000);
+    },
+  });
+
+  const startInvestigation = useMutation({
+    mutationFn: () =>
+      analysisApi.startEventInvestigation(
+        project.id,
+        investigateEventName,
+        investigateContext || undefined,
+        investigateSessionCount,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
+      setShowInvestigateModal(false);
+      setInvestigateEventName("");
+      setInvestigateContext("");
+      setInvestigateSessionCount(10);
+    },
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && detail?.remaining_seconds != null) {
+        const mins = Math.floor(detail.remaining_seconds / 60);
+        const secs = detail.remaining_seconds % 60;
+        setToast(`Analysis in progress. Try again in ${mins}m ${secs}s.`);
+      } else {
+        setToast(`Error: ${err.message || "Failed to start investigation"}`);
       }
       setTimeout(() => setToast(""), 6000);
     },
@@ -246,6 +280,88 @@ function DashboardContent() {
         </div>
       )}
 
+      {showInvestigateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md mx-4 overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-dark-900/10">
+              <div className="flex items-center gap-2">
+                <Microscope className="h-4 w-4 text-dark-600" />
+                <h2 className="text-sm font-semibold text-dark-900">Investigate Event</h2>
+              </div>
+              <button
+                onClick={() => setShowInvestigateModal(false)}
+                className="p-1 rounded-lg text-dark-600/50 hover:text-dark-900 hover:bg-vanilla-100 transition-colors"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="px-6 py-5 space-y-4">
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  PostHog Event Name *
+                </label>
+                <input
+                  type="text"
+                  value={investigateEventName}
+                  onChange={(e) => setInvestigateEventName(e.target.value)}
+                  placeholder="paid_onboarding_started"
+                  className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  What to look for
+                </label>
+                <textarea
+                  value={investigateContext}
+                  onChange={(e) => setInvestigateContext(e.target.value)}
+                  placeholder="Check if the credit balance updates correctly after the user completes a purchase"
+                  rows={3}
+                  className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all resize-none"
+                />
+                <p className="text-[10px] text-dark-400 mt-1">
+                  Optional. Tells the AI what specific behavior to analyze in the before/after screenshots.
+                </p>
+              </div>
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
+                  Sessions to analyze
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={investigateSessionCount}
+                  onChange={(e) => setInvestigateSessionCount(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+                  className="w-20 px-3 py-2 border border-dark-900/10 rounded-xl text-sm font-mono text-dark-900 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-dark-900/10 bg-vanilla-50">
+              <button
+                onClick={() => setShowInvestigateModal(false)}
+                className="px-3 py-1.5 text-xs font-medium text-dark-600 rounded-lg hover:bg-vanilla-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => startInvestigation.mutate()}
+                disabled={!investigateEventName.trim() || startInvestigation.isPending}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-sky-500 disabled:opacity-50 transition-colors"
+              >
+                {startInvestigation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Microscope className="h-3.5 w-3.5" />
+                )}
+                Start Investigation
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header */}
       <div className="shrink-0 flex items-center justify-between px-6 md:px-10 py-5 bg-white border-b border-dark-900/10">
         <div>
@@ -316,6 +432,13 @@ function DashboardContent() {
                     Analyze
                   </button>
                 </div>
+                <button
+                  onClick={() => setShowInvestigateModal(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-dark-900/10 rounded-lg text-dark-700 bg-white hover:bg-vanilla-100 transition-colors"
+                >
+                  <Microscope className="h-3.5 w-3.5" />
+                  Investigate Event
+                </button>
               </div>
             )
           )}

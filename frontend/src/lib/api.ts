@@ -359,6 +359,21 @@ export const analysis = {
       }),
     }),
 
+  startEventInvestigation: (
+    projectId: string,
+    eventName: string,
+    investigationContext?: string,
+    sessionCount?: number,
+  ) =>
+    requestBackend<any>(`/api/projects/${projectId}/analysis/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        session_count: sessionCount ?? 10,
+        custom_event: eventName,
+        ...(investigationContext ? { investigation_context: investigationContext } : {}),
+      }),
+    }),
+
   runs: (projectId: string) =>
     requestBackend<any[]>(`/api/projects/${projectId}/analysis/runs`),
 
