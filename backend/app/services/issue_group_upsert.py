@@ -118,7 +118,7 @@ async def upsert_issue_group(
             occurrence_count=occurrence_count,
             session_count=1,
             affected_users=[person_label] if person_label else [],
-            sample_session_ids=[issue_dict["session_id"]],
+            sample_session_ids=[issue_dict["session_id"]] if issue_dict.get("session_id") else [],
             sample_replay_url=issue_dict.get("replay_url"),
             status="open",
             source=issue_dict.get("source"),
