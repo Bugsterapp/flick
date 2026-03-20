@@ -1,139 +1,150 @@
-# flick — PostHog Session Replay AI Analyzer
+# Flick — Automated UX Bug Detection from PostHog Session Replays
 
-Automatically detect UX issues from PostHog session replays using AI analysis. View detected issues alongside embedded replay videos, then send them to Linear or Slack.
+Automatically find bugs in web applications by analyzing PostHog session replay data — without anyone having to watch a single replay. PostHog records user sessions as DOM snapshots (via rrweb). Flick pulls those snapshots, parses raw DOM state, network requests, navigation events, and console logs, then runs heuristic detectors and AI analysis to surface actionable issues with direct links to the exact moment in the replay where the bug occurred.
 
 ## Features
 
 - **AI-Powered Issue Detection** — Analyzes PostHog session replays to find rage clicks, dead clicks, error states, slow pages, form abandonment, navigation confusion, broken elements, and API failures
+- **15 Heuristic Detectors** — Content overflow, data transformation errors, redirect loops, payload bloat, waterfall delays, asset loading failures, skeleton persistence, DOM flicker, silent failures, and more
+- **Agentic Analysis** — LLM agent with Gemini function calling that reads session timelines and takes targeted screenshots to visually verify bugs
 - **Embedded Replay Viewer** — View the PostHog session replay directly alongside the issue details
-- **Severity Classification** — Issues are classified as critical, high, medium, or low
+- **Severity Classification** — Issues are classified as critical, high, medium, or low with auto-escalation by frequency
+- **Issue Deduplication** — Same logical bug across sessions shares a fingerprint and groups into a single issue
+- **Review Queue** — Human-in-the-loop approval workflow for detected issues before they go live
 - **Linear Integration** — Create Linear issues directly from detected UX problems
-- **Slack Integration** — Send issue notifications to a Slack channel via webhook
+- **Slack Integration** — Send notifications and critical alerts to Slack
 - **Multi-Project Support** — Connect multiple PostHog projects
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS |
-| Backend | Python 3.12, FastAPI, SQLAlchemy (async) |
+| Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS |
+| Backend | Python 3.12, FastAPI, SQLAlchemy (async), Playwright |
 | Database | Supabase Postgres |
 | Auth | Supabase Auth |
-| AI | Anthropic Claude API |
-| Infrastructure | Docker Compose |
+| AI | Google Gemini (primary), Anthropic Claude (optional) |
+| Observability | Sentry, Braintrust |
+| Infrastructure | GCP Cloud Run, Terraform, Vercel |
 
 ## Quick Start
 
 ### Prerequisites
 
-- Docker and Docker Compose
-- A Supabase project
-- Bun 1.x (for local frontend development without Docker)
-- An Anthropic API key (for AI analysis)
+- [uv](https://docs.astral.sh/uv/) (Python package manager)
+- [Bun](https://bun.sh/) 1.x (frontend runtime)
+- A Supabase project (database + auth)
+- A Google Gemini API key (for AI analysis)
 - A PostHog account with session recordings enabled
 
 ### 1. Clone and configure
 
 ```bash
-cd ux-monitor
+git clone <repo-url> && cd flick
 ```
 
-Create a `.env` file in the project root (or set environment variables in `docker-compose.yml`):
+Create `backend/.env`:
 
 ```env
-DATABASE_URL=postgresql+asyncpg://postgres:[YOUR_DB_PASSWORD]@db.[YOUR_PROJECT_REF].supabase.co:5432/postgres
-SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
+DATABASE_URL=postgresql+asyncpg://postgres:[PASSWORD]@db.[REF].supabase.co:5432/postgres
+SUPABASE_URL=https://[REF].supabase.co
 SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-NEXT_PUBLIC_SUPABASE_URL=https://[YOUR_PROJECT_REF].supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
-ANTHROPIC_API_KEY=sk-ant-...
+GEMINI_API_KEY=...
+LLM_PROVIDER=gemini
 ```
 
-Breaking change: legacy key names are no longer supported in this repo. Use `SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+Create `frontend/.env.local`:
 
-### 2. Start the services
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_SUPABASE_URL=https://[REF].supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+```
+
+### 2. Start development
 
 ```bash
-docker compose up --build
+./flick start
 ```
 
-This starts three services:
+This installs all dependencies and starts both services:
 
 | Service | URL | Description |
 |---------|-----|-------------|
 | Frontend | http://localhost:3000 | Next.js web app |
 | Backend | http://localhost:8000 | FastAPI REST API |
-| Supabase | Hosted | Database + Auth |
+
+Press `Ctrl+C` to stop both.
 
 ### 3. Create an account
 
 1. Open http://localhost:3000
-2. Click **Sign Up** and create an account with Supabase Auth
+2. Sign up with Supabase Auth
 3. You'll be redirected to the dashboard
 
 ### 4. Connect PostHog
 
 1. Go to **Settings** → **New Project**
-2. Enter your project name
-3. Select your PostHog host (US or EU cloud)
-4. Enter your [PostHog Personal API Key](https://us.posthog.com/settings/user-api-keys) (needs read access to session recordings)
-5. Enter your PostHog Project ID (found in your PostHog project settings)
-6. Click **Create Project**
+2. Enter your project name and PostHog host (US or EU)
+3. Enter your [PostHog Personal API Key](https://us.posthog.com/settings/user-api-keys) (read access to session recordings)
+4. Enter your PostHog Project ID
+5. Click **Create Project**
 
 ### 5. Analyze sessions
 
 1. Go to the **Issues** dashboard
-2. Select how many sessions to analyze (10, 25, 50, or 100)
+2. Select how many sessions to analyze
 3. Click **Analyze Sessions**
-4. Wait for the analysis to complete — issues will appear as they're detected
+4. Issues appear as they're detected
 
 ### 6. (Optional) Connect integrations
 
-**Linear:**
-1. Go to **Settings** → **Linear** section
-2. Enter your [Linear API key](https://linear.app/settings/api)
-3. Enter the destination Linear **Team ID** (UUID)
-4. Click **Save**
-5. You can now send issues to Linear from issue cards or the issue detail page
+**Linear:** Settings → Linear section → add API key + Team ID
 
-**Slack:**
-1. Go to **Settings** → **Slack** section
-2. Enter your [Slack Incoming Webhook URL](https://api.slack.com/messaging/webhooks)
-3. Optionally specify a channel
-4. Click **Save**
-5. You can now send issue notifications to Slack
+**Slack:** Settings → Slack section → add Incoming Webhook URL
+
+## Flick CLI
+
+The `flick` script at the project root is the single entry point for development and deployment.
+
+```bash
+./flick start              # Install deps + start backend & frontend
+./flick deploy             # Build, push, and deploy backend to Cloud Run
+./flick deploy --skip-build  # Re-deploy existing image
+./flick help               # Show all commands
+```
+
+On first clone, make it executable: `chmod +x flick`.
 
 ## Project Structure
 
 ```
-ux-monitor/
-├── docker-compose.yml
-├── frontend/                  # Next.js 14 App Router
-│   ├── Dockerfile
-│   ├── src/
-│   │   ├── app/
-│   │   │   ├── auth/          # Login & signup pages
-│   │   │   └── dashboard/     # Main app pages
-│   │   │       ├── page.tsx           # Issues list
-│   │   │       ├── issues/[id]/       # Issue detail + replay
-│   │   │       └── settings/          # Project & integration settings
-│   │   ├── components/        # Reusable UI components
-│   │   └── lib/               # API client, auth, utilities
-├── backend/                   # Python FastAPI
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   └── app/
-│       ├── main.py            # FastAPI app entry
-│       ├── models/            # SQLAlchemy models
-│       ├── routers/           # API endpoints
-│       ├── services/          # Business logic
-│       │   ├── posthog_client.py    # PostHog API wrapper
-│       │   ├── analyzer.py          # AI analysis orchestrator
-│       │   ├── linear_client.py     # Linear API client
-│       │   └── slack_client.py      # Slack webhook client
-│       └── workers/           # Background processing
-└── db/
-    └── init.sql               # Database schema
+flick/
+├── flick                         # Developer CLI (start, deploy)
+├── frontend/                     # Next.js 16 (App Router)
+│   ├── src/app/
+│   │   ├── auth/                 # Login & signup
+│   │   └── dashboard/            # Issues board, issue detail, settings, review queue
+│   ├── src/components/           # Reusable UI components
+│   └── src/lib/                  # API client, auth, utilities
+├── backend/                      # Python FastAPI
+│   ├── app/
+│   │   ├── main.py               # FastAPI entry point
+│   │   ├── models/               # SQLAlchemy models
+│   │   ├── routers/              # API endpoints
+│   │   ├── services/             # LLM client, PostHog client, Slack/Linear
+│   │   └── workers/              # Session processing orchestrator
+│   └── src/posthog_pipeline/     # Core analysis pipeline
+│       ├── ingestion/            # Blob fetching, event parsing, session discovery
+│       ├── extraction/           # Stream extraction (DOM, network, console, etc.)
+│       ├── detection/            # 15 heuristic detectors + clustering
+│       ├── rendering/            # Playwright + rrweb screenshot/video capture
+│       ├── verification/         # LLM analysis, agentic analyzer, prompt building
+│       └── filtering/            # Feedback rules, issue filtering
+├── infra/                        # Terraform (GCP Cloud Run, secrets)
+│   └── scripts/                  # deploy.sh, update-secret.sh
+├── db/                           # Supabase migrations
+└── docs/                         # OAuth, PostHog, pipeline documentation
 ```
 
 ## How It Works
