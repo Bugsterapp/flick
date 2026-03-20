@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { issueGroups as groupsApi, analysis as analysisApi } from "@/lib/api";
+import { issueGroups as groupsApi, analysis as analysisApi, projects as projectsApi } from "@/lib/api";
 import type { AnalysisFilters } from "@/lib/use-analysis-filters";
 import { IssueTableRow } from "@/components/IssueGroupCard";
 import {
@@ -96,6 +96,8 @@ function DashboardContent() {
   const [investigateEventName, setInvestigateEventName] = useState("");
   const [investigateContext, setInvestigateContext] = useState("");
   const [investigateSessionCount, setInvestigateSessionCount] = useState(10);
+  const [showEventDropdown, setShowEventDropdown] = useState(false);
+  const eventDropdownRef = useRef<HTMLDivElement>(null);
 
   // URL-synced state
   const statusFilter = (searchParams.get("view") as IssueTab) || "open";
@@ -142,6 +144,37 @@ function DashboardContent() {
       return data?.some((r: any) => r.status === "running") ? 3000 : false;
     },
   });
+
+  const debouncedEventSearch = useDebounce(investigateEventName, 300);
+  const { data: eventDefinitions, isLoading: eventsLoading } = useQuery({
+    queryKey: ["posthog-event-definitions", project?.id, debouncedEventSearch],
+    queryFn: () =>
+      projectsApi.getPostHogEventDefinitions(
+        project.id,
+        debouncedEventSearch || undefined,
+        50,
+      ),
+    enabled: !!project?.id && isAuthenticated && showInvestigateModal,
+    staleTime: 60_000,
+  });
+
+  const filteredEvents = useMemo(() => {
+    const events = eventDefinitions?.events ?? [];
+    if (!investigateEventName.trim()) return events;
+    const q = investigateEventName.toLowerCase();
+    return events.filter((e) => e.name.toLowerCase().includes(q));
+  }, [eventDefinitions, investigateEventName]);
+
+  useEffect(() => {
+    if (!showEventDropdown) return;
+    function handleClick(e: MouseEvent) {
+      if (eventDropdownRef.current && !eventDropdownRef.current.contains(e.target as Node)) {
+        setShowEventDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [showEventDropdown]);
 
   const latestRun = runs[0];
   const isRunning = latestRun?.status === "running";
@@ -296,18 +329,61 @@ function DashboardContent() {
               </button>
             </div>
             <div className="px-6 py-5 space-y-4">
-              <div>
+              <div ref={eventDropdownRef} className="relative">
                 <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
                   PostHog Event Name *
                 </label>
-                <input
-                  type="text"
-                  value={investigateEventName}
-                  onChange={(e) => setInvestigateEventName(e.target.value)}
-                  placeholder="paid_onboarding_started"
-                  className="w-full px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
-                  autoFocus
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={investigateEventName}
+                    onChange={(e) => {
+                      setInvestigateEventName(e.target.value);
+                      setShowEventDropdown(true);
+                    }}
+                    onFocus={() => setShowEventDropdown(true)}
+                    placeholder="Search or type an event name..."
+                    className="w-full px-3 py-2 pr-8 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                    autoFocus
+                  />
+                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-dark-400 pointer-events-none" />
+                </div>
+                {showEventDropdown && (
+                  <div className="absolute z-10 mt-1 w-full bg-white border border-dark-900/10 rounded-xl shadow-lg max-h-48 overflow-y-auto">
+                    {eventsLoading ? (
+                      <div className="flex items-center justify-center py-4">
+                        <Loader2 className="h-4 w-4 animate-spin text-dark-400" />
+                      </div>
+                    ) : filteredEvents.length > 0 ? (
+                      filteredEvents.map((ev) => (
+                        <button
+                          key={ev.name}
+                          type="button"
+                          onClick={() => {
+                            setInvestigateEventName(ev.name);
+                            setShowEventDropdown(false);
+                          }}
+                          className={`w-full text-left px-3 py-2 text-sm hover:bg-vanilla-100 transition-colors first:rounded-t-xl last:rounded-b-xl ${
+                            ev.name === investigateEventName ? "bg-sky-50 text-sky-700" : "text-dark-900"
+                          }`}
+                        >
+                          <span className="font-mono text-xs">{ev.name}</span>
+                          {ev.last_seen_at && (
+                            <span className="ml-2 text-[10px] text-dark-400">
+                              {new Date(ev.last_seen_at).toLocaleDateString()}
+                            </span>
+                          )}
+                        </button>
+                      ))
+                    ) : (
+                      <div className="px-3 py-3 text-xs text-dark-400 text-center">
+                        {investigateEventName.trim()
+                          ? "No matching events — you can still use this name"
+                          : "No custom events found"}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-mono font-medium text-dark-600 mb-1.5">
