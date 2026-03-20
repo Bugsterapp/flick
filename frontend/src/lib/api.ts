@@ -104,6 +104,21 @@ export const projects = {
       method: "DELETE",
       body: JSON.stringify({ confirm_name: confirmName }),
     }),
+
+  getPostHogEventDefinitions: (projectId: string, search?: string, limit?: number) => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (limit) params.set("limit", String(limit));
+    const qs = params.toString();
+    return requestBackend<{
+      events: Array<{
+        name: string;
+        description: string | null;
+        last_seen_at: string | null;
+        tags: string[];
+      }>;
+    }>(`/api/projects/${projectId}/posthog/event-definitions${qs ? `?${qs}` : ""}`);
+  },
 };
 
 export const projectMembers = {
