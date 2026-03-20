@@ -9,7 +9,7 @@ import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import { UserJourney } from "@/components/UserJourney";
 import { TechnicalDetails } from "@/components/TechnicalDetails";
-import { formatDate, formatReplayTimestamp } from "@/lib/utils";
+import { formatDate, formatReplayTimestamp, resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import {
   ArrowLeft,
   ExternalLink,
@@ -130,6 +130,13 @@ export default function PendingIssueDetailPage() {
 
   const isPending = issue.review_status === "pending";
   const replayTimestampMs: number | undefined = issue.technical_details?.replay_timestamp_ms;
+  const posthogOpenReplayUrl = resolvePosthogOpenReplayUrl({
+    replayUrl: issue.replay_url,
+    posthogHost: project?.posthog_host,
+    posthogProjectId: project?.posthog_project_id,
+    sessionId: issue.session_id,
+    seekToSeconds: replayTimestampMs != null ? replayTimestampMs / 1000 : undefined,
+  });
 
   return (
     <div className="h-screen flex flex-col">
@@ -254,7 +261,7 @@ export default function PendingIssueDetailPage() {
                     key={iframeKey}
                     src={
                       issue.replay_url && replayTimestampMs != null
-                        ? `${issue.replay_url}?t=${Math.floor(replayTimestampMs / 1000)}`
+                        ? `${issue.replay_url.split("?")[0]}?t=${Math.floor(replayTimestampMs / 1000)}`
                         : issue.replay_url
                     }
                     className="w-full h-full"
@@ -276,7 +283,7 @@ export default function PendingIssueDetailPage() {
                     {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
                   </p>
                   <a
-                    href={issue.replay_url}
+                    href={posthogOpenReplayUrl ?? issue.replay_url}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
@@ -313,13 +320,13 @@ export default function PendingIssueDetailPage() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
-                {issue.replay_url && (
+                {posthogOpenReplayUrl && (
                   <a
-                    href={issue.replay_url}
+                    href={posthogOpenReplayUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-500 hover:text-sky-600 transition-colors"
-                    title="Open PostHog Replay"
+                    title="Open in PostHog (full replay)"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">PostHog</span>
@@ -432,6 +439,7 @@ export default function PendingIssueDetailPage() {
                   <TechnicalDetails
                     details={issue.technical_details}
                     replayUrl={issue.replay_url}
+                    replayOpenUrl={posthogOpenReplayUrl ?? undefined}
                   />
                 ) : (
                   <p className="text-sm text-dark-600/70">No technical details available.</p>

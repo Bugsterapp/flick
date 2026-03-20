@@ -6,7 +6,7 @@ import { useProject } from "@/lib/project-context";
 import { issueGroups as groupsApi, issues as issuesApi, integrations as intApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { UserJourney } from "@/components/UserJourney";
-import { formatReplayTimestamp } from "@/lib/utils";
+import { formatReplayTimestamp, resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import {
   ArrowLeft,
   ExternalLink,
@@ -369,8 +369,15 @@ export function IssueDetailSimplifiedInner() {
   const replayTimestampMs: number | undefined = selectedOcc?.technical_details?.replay_timestamp_ms;
   const replaySeekUrl =
     replayUrl && replayTimestampMs != null
-      ? `${replayUrl}?t=${Math.floor(replayTimestampMs / 1000)}`
+      ? `${replayUrl.split("?")[0]}?t=${Math.floor(replayTimestampMs / 1000)}`
       : replayUrl;
+  const posthogOpenReplayUrl = resolvePosthogOpenReplayUrl({
+    replayUrl,
+    posthogHost: project?.posthog_host,
+    posthogProjectId: project?.posthog_project_id,
+    sessionId: selectedOcc?.session_id,
+    seekToSeconds: replayTimestampMs != null ? replayTimestampMs / 1000 : undefined,
+  });
 
   const currentIdx = occurrences.findIndex((o: any) => o.id === selectedOcc?.id);
   const affectedUsersList = Array.from(
@@ -548,7 +555,7 @@ export function IssueDetailSimplifiedInner() {
                     {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
                   </p>
                   <a
-                    href={replayUrl}
+                    href={posthogOpenReplayUrl ?? replayUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
@@ -585,13 +592,13 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
-                {replayUrl && (
+                {posthogOpenReplayUrl && (
                   <a
-                    href={replayUrl}
+                    href={posthogOpenReplayUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-500 hover:text-sky-600 transition-colors"
-                    title="Open PostHog Replay"
+                    title="Open in PostHog (full replay)"
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     <span className="hidden sm:inline">PostHog</span>

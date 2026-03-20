@@ -8,6 +8,7 @@ import { pendingIssues as pendingApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import Link from "next/link";
+import { resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import {
   CheckCircle2,
   XCircle,
@@ -330,11 +331,22 @@ export default function ReviewPage() {
                   )}
                   {item.replay_url && (
                     <a
-                      href={item.replay_url}
+                      href={
+                        resolvePosthogOpenReplayUrl({
+                          replayUrl: item.replay_url,
+                          posthogHost: project?.posthog_host,
+                          posthogProjectId: project?.posthog_project_id,
+                          sessionId: item.session_id,
+                          seekToSeconds:
+                            item.technical_details?.replay_timestamp_ms != null
+                              ? item.technical_details.replay_timestamp_ms / 1000
+                              : undefined,
+                        }) ?? item.replay_url
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 text-dark-600/40 hover:text-sky-500 transition-colors"
-                      title="View replay"
+                      title="Open in PostHog (full replay)"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                     </a>

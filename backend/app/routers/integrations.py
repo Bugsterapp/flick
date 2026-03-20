@@ -478,7 +478,6 @@ async def slack_oauth_callback(
         raise HTTPException(status_code=502, detail="Slack did not return a bot token")
 
     team_info = token_data.get("team", {})
-    incoming_webhook = token_data.get("incoming_webhook", {})
 
     try:
         channels = await SlackClient.list_channels(bot_token)
@@ -486,21 +485,16 @@ async def slack_oauth_callback(
         sentry_sdk.capture_exception(e)
         channels = []
 
-    default_channel_id = incoming_webhook.get("channel_id", "")
-    default_channel_name = incoming_webhook.get("channel", "")
-    if not default_channel_id and channels:
-        general = next((c for c in channels if c["name"] == "general"), None)
-        if general:
-            default_channel_id = general["id"]
-            default_channel_name = general["name"]
+    # Do not pre-select a channel (no incoming_webhook default, no #general).
+    # User picks in the integrations UI after OAuth.
 
     config = {
         "bot_token": bot_token,
         "team_id": team_info.get("id", ""),
         "team_name": team_info.get("name", ""),
         "channels": channels,
-        "channel_id": default_channel_id,
-        "channel_name": default_channel_name,
+        "channel_id": "",
+        "channel_name": "",
         "auto_notify": False,
         "notify_severities": ["critical", "high"],
     }
