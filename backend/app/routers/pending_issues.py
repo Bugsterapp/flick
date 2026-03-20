@@ -131,21 +131,30 @@ def _group_key(pi: PendingIssue) -> str:
 
 
 async def _load_bundle_rows(
-    db: AsyncSession, project_id: uuid.UUID, anchor_id: uuid.UUID
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    anchor_id: uuid.UUID,
+    *,
+    lock: bool = False,
 ) -> tuple[PendingIssue, list[PendingIssue]]:
-    """All pending rows in the same review group as anchor (fingerprint or singleton)."""
-    result = await db.execute(
-        select(PendingIssue).where(
-            PendingIssue.id == anchor_id,
-            PendingIssue.project_id == project_id,
-        )
+    """All pending rows in the same review group as anchor (fingerprint or singleton).
+
+    When *lock* is True the rows are selected FOR UPDATE so concurrent
+    approve/reject requests on the same bundle are serialised.
+    """
+    anchor_q = select(PendingIssue).where(
+        PendingIssue.id == anchor_id,
+        PendingIssue.project_id == project_id,
     )
+    if lock:
+        anchor_q = anchor_q.with_for_update()
+    result = await db.execute(anchor_q)
     anchor = result.scalar_one_or_none()
     if not anchor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found")
 
     if anchor.fingerprint:
-        sib = await db.execute(
+        sib_q = (
             select(PendingIssue)
             .where(
                 PendingIssue.project_id == project_id,
@@ -154,6 +163,9 @@ async def _load_bundle_rows(
             )
             .order_by(PendingIssue.created_at.asc())
         )
+        if lock:
+            sib_q = sib_q.with_for_update()
+        sib = await db.execute(sib_q)
         sessions = list(sib.scalars().all())
     else:
         sessions = [anchor]
@@ -161,8 +173,7 @@ async def _load_bundle_rows(
     return anchor, sessions
 
 
-async def _reject_single(
-    db: AsyncSession,
+def _reject_single(
     pending: PendingIssue,
     user_id: uuid.UUID,
     reason: Optional[str],
@@ -352,7 +363,7 @@ async def list_pending_issues_grouped(
     query = select(PendingIssue).where(PendingIssue.project_id == pid)
     if review_status:
         query = query.where(PendingIssue.review_status == review_status)
-    query = query.order_by(PendingIssue.created_at.desc())
+    query = query.order_by(PendingIssue.created_at.desc()).limit(500)
 
     result = await db.execute(query)
     rows = list(result.scalars().all())
@@ -433,7 +444,7 @@ async def approve_pending_bundle(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found") from e
 
-    anchor, sessions = await _load_bundle_rows(db, pid, aid)
+    anchor, sessions = await _load_bundle_rows(db, pid, aid, lock=True)
     if anchor.review_status != "pending":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -459,6 +470,8 @@ async def approve_pending_bundle(
 
     for p in sessions:
         if str(p.id) in selected_set:
+            # Safety guard: rows are locked via SELECT FOR UPDATE, but
+            # defend against manual DB changes or unexpected state.
             if p.review_status != "pending":
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -468,7 +481,7 @@ async def approve_pending_bundle(
             approved_issues.append(issue)
         else:
             if p.review_status == "pending":
-                await _reject_single(db, p, user.id, EXCLUDED_FROM_GROUP_REASON)
+                _reject_single(p, user.id, EXCLUDED_FROM_GROUP_REASON)
 
     await db.commit()
     await _notify_slack_for_approved_issues(db, pid, approved_issues)
@@ -498,7 +511,7 @@ async def reject_pending_bundle(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pending issue not found") from e
 
-    anchor, sessions = await _load_bundle_rows(db, pid, aid)
+    anchor, sessions = await _load_bundle_rows(db, pid, aid, lock=True)
     if anchor.review_status != "pending":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -511,7 +524,7 @@ async def reject_pending_bundle(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Pending row {p.id} is already {p.review_status}",
             )
-        await _reject_single(db, p, user.id, body.reason)
+        _reject_single(p, user.id, body.reason)
 
     await db.commit()
     return {"ok": True, "rejected_count": len(sessions)}
@@ -602,7 +615,7 @@ async def reject_issue(
             detail=f"Issue already {pending.review_status}",
         )
 
-    await _reject_single(db, pending, user.id, body.reason)
+    _reject_single(pending, user.id, body.reason)
 
     await db.commit()
     return {"ok": True, "review_status": "rejected"}

@@ -266,8 +266,6 @@ export function IssueDetailSimplifiedInner() {
   const { isAdmin } = useDashboardAuth();
   const reviewMode = pathname?.startsWith("/dashboard/review/") ?? false;
 
-  if (reviewMode && !isAdmin) return null;
-
   const occurrenceParam = searchParams.get("occurrence");
 
   const [selectedOcc, setSelectedOcc] = useState<any>(null);
