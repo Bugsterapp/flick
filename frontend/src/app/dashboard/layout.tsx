@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "@/lib/auth";
-import { projects as projectsApi, pendingIssues as pendingApi, me as meApi } from "@/lib/api";
+import { projects as projectsApi, pendingIssues as pendingApi, me as meApi, metrics as metricsApi } from "@/lib/api";
 import {
   BarChart3,
   Blocks,
@@ -154,6 +154,16 @@ export default function DashboardLayout({
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
+  const { data: overview } = useQuery({
+    queryKey: ["metrics-overview", currentProject?.id],
+    queryFn: () => metricsApi.overview(currentProject.id),
+    enabled: !!currentProject?.id && isAuthenticated,
+    staleTime: 60_000,
+  });
+  const SESSION_CAP = 500;
+  const sessionsUsed = overview?.total_sessions_analyzed ?? 0;
+  const usagePercent = Math.min(100, Math.round((sessionsUsed / SESSION_CAP) * 100));
+
   const mainNav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
@@ -283,6 +293,29 @@ export default function DashboardLayout({
 
         {/* Bottom */}
         <div className="px-3 pb-2 space-y-0.5">
+          {currentProject && overview && (
+            <div className="mb-4 px-3 py-2.5 bg-vanilla-50 border border-dark-900/10 rounded-lg mx-1 shadow-sm">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-mono text-dark-600/70 uppercase tracking-wider">Free Tier</span>
+                <span className="text-[10px] font-mono text-dark-900 font-medium">{sessionsUsed}/{SESSION_CAP}</span>
+              </div>
+              <div className="w-full h-1.5 bg-dark-900/5 rounded-full overflow-hidden mb-1">
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    usagePercent >= 90
+                      ? "bg-red-500"
+                      : usagePercent >= 70
+                        ? "bg-amber-500"
+                        : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${Math.max(2, usagePercent)}%` }}
+                />
+              </div>
+              <p className="text-[9px] text-dark-600/50 mt-1.5 text-center leading-tight">
+                Sessions analyzed
+              </p>
+            </div>
+          )}
           <Link
             href="/dashboard/settings"
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-sans text-[13px] font-medium transition-all duration-150 ease-out ${
