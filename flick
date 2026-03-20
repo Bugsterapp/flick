@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+
+# ── Colours (disabled when piped) ──────────────────────────────────────────
+if [ -t 1 ]; then
+  BOLD="\033[1m"  DIM="\033[2m"  RESET="\033[0m"
+  CYAN="\033[36m" GREEN="\033[32m" YELLOW="\033[33m" RED="\033[31m"
+else
+  BOLD="" DIM="" RESET="" CYAN="" GREEN="" YELLOW="" RED=""
+fi
+
+log()  { printf "${CYAN}${BOLD}==> %s${RESET}\n" "$*"; }
+ok()   { printf "${GREEN}${BOLD} ✓  %s${RESET}\n" "$*"; }
+warn() { printf "${YELLOW}    %s${RESET}\n" "$*"; }
+err()  { printf "${RED}${BOLD}ERR %s${RESET}\n" "$*" >&2; }
+
+# ── Help ───────────────────────────────────────────────────────────────────
+usage() {
+  cat <<EOF
+
+${BOLD}flick${RESET} — developer CLI for the Flick project
+
+${BOLD}Usage:${RESET}
+  flick <command> [options]
+
+${BOLD}Commands:${RESET}
+  ${GREEN}start${RESET}       Install deps and start backend + frontend for local dev
+  ${GREEN}deploy${RESET}      Deploy backend to GCP Cloud Run (wraps infra/scripts/deploy.sh)
+  ${GREEN}help${RESET}        Show this message
+
+${BOLD}Examples:${RESET}
+  flick start                 # install everything, start both servers
+  flick deploy                # build + push + deploy backend
+  flick deploy --skip-build   # re-deploy existing image
+
+EOF
+}
+
+# ── start ──────────────────────────────────────────────────────────────────
+cmd_start() {
+  PIDS=()
+
+  cleanup() {
+    printf "\n"
+    log "Shutting down..."
+    for pid in ${PIDS[@]+"${PIDS[@]}"}; do
+      kill "$pid" 2>/dev/null || true
+    done
+    wait 2>/dev/null || true
+    ok "All processes stopped"
+  }
+  trap cleanup EXIT INT TERM
+
+  # ── Backend ──────────────────────────────────────────────────────────
+  log "Backend: checking virtualenv"
+  if [ ! -d "$ROOT/backend/.venv" ]; then
+    uv venv "$ROOT/backend/.venv"
+    ok "Created backend/.venv"
+  else
+    ok "backend/.venv exists"
+  fi
+
+  log "Backend: installing dependencies"
+  uv pip install -r "$ROOT/backend/requirements.txt" -q --python "$ROOT/backend/.venv/bin/python"
+  ok "Backend deps installed"
+
+  log "Backend: starting uvicorn on :8000"
+  (
+    cd "$ROOT/backend"
+    exec "$ROOT/backend/.venv/bin/uvicorn" app.main:app --reload --port 8000
+  ) 2>&1 | sed "s/^/[backend]  /" &
+  PIDS+=($!)
+
+  # ── Frontend ─────────────────────────────────────────────────────────
+  log "Frontend: installing dependencies"
+  (cd "$ROOT/frontend" && bun install)
+  ok "Frontend deps installed"
+
+  log "Frontend: starting Next.js on :3000"
+  (
+    cd "$ROOT/frontend"
+    exec bun run dev
+  ) 2>&1 | sed "s/^/[frontend] /" &
+  PIDS+=($!)
+
+  printf "\n"
+  ok "Backend  → http://localhost:8000"
+  ok "Frontend → http://localhost:3000"
+  warn "Press Ctrl+C to stop both"
+  printf "\n"
+
+  wait
+}
+
+# ── deploy ─────────────────────────────────────────────────────────────────
+cmd_deploy() {
+  local deploy_script="$ROOT/infra/scripts/deploy.sh"
+
+  if [ ! -x "$deploy_script" ]; then
+    err "Deploy script not found or not executable: $deploy_script"
+    err "Run: chmod +x $deploy_script"
+    exit 1
+  fi
+
+  exec "$deploy_script" "$@"
+}
+
+# ── Dispatch ───────────────────────────────────────────────────────────────
+case "${1:-help}" in
+  start)   shift; cmd_start "$@" ;;
+  deploy)  shift; cmd_deploy "$@" ;;
+  help|-h|--help) usage ;;
+  *)
+    err "Unknown command: $1"
+    usage
+    exit 1
+    ;;
+esac
