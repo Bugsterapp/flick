@@ -327,8 +327,17 @@ def _flatten_events(by_window: dict[str, list[dict]]) -> list[dict]:
 
 
 def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> str | None:
-    """Choose the window active at target time; fallback to nearest prior one."""
-    candidates: list[tuple[int, str]] = []
+    """Choose the window whose most recent FullSnapshot best covers *target_ts*.
+
+    Preference order:
+    1. The window with the latest FullSnapshot (type 2) at or before *target_ts*.
+       This correctly follows page navigations that create new window IDs.
+    2. Among windows whose event range covers *target_ts* but have no
+       FullSnapshot before it, pick the one with the most recent event.
+    3. Fallback to the nearest prior window (closest ``last_ts``).
+    """
+    best_fs: tuple[int, str] | None = None
+    range_candidates: list[tuple[int, str]] = []
     fallback: tuple[int, str] | None = None
 
     for wid, events in by_window.items():
@@ -337,6 +346,18 @@ def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> s
         first_ts = _event_ts(events[0])
         last_ts = _event_ts(events[-1])
 
+        latest_fs_ts = 0
+        for ev in events:
+            if _event_ts(ev) > target_ts:
+                break
+            if ev.get("type") == _RRWEB_TYPE_FULL_SNAPSHOT:
+                latest_fs_ts = _event_ts(ev)
+
+        if latest_fs_ts > 0:
+            if best_fs is None or latest_fs_ts > best_fs[0]:
+                best_fs = (latest_fs_ts, wid)
+            continue
+
         if first_ts <= target_ts <= last_ts:
             latest_before = first_ts
             for ev in events:
@@ -344,7 +365,7 @@ def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> s
                 if ev_ts > target_ts:
                     break
                 latest_before = ev_ts
-            candidates.append((latest_before, wid))
+            range_candidates.append((latest_before, wid))
             continue
 
         if first_ts <= target_ts:
@@ -352,9 +373,12 @@ def _choose_active_window(by_window: dict[str, list[dict]], target_ts: int) -> s
             if fallback is None or distance < fallback[0]:
                 fallback = (distance, wid)
 
-    if candidates:
-        candidates.sort(key=lambda item: item[0], reverse=True)
-        return candidates[0][1]
+    if best_fs is not None:
+        return best_fs[1]
+
+    if range_candidates:
+        range_candidates.sort(key=lambda item: item[0], reverse=True)
+        return range_candidates[0][1]
 
     if fallback is not None:
         return fallback[1]
@@ -405,6 +429,40 @@ def _tasks_to_frames(
     return result
 
 
+_BLANK_RETRY_FORWARD_MS = 1500
+_BLANK_SAMPLE_THRESHOLD = 0.97
+_POST_SNAPSHOT_SETTLE_MS = 2000
+
+
+def _is_blank_frame(screenshot_bytes: bytes, threshold: float = _BLANK_SAMPLE_THRESHOLD) -> bool:
+    """Return True if the screenshot is dominated by a single colour."""
+    try:
+        import io
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(screenshot_bytes)).convert("RGB")
+        w, h = img.size
+        if w < 10 or h < 10:
+            return True
+
+        step_x = max(1, w // 20)
+        step_y = max(1, h // 20)
+        pixels: list[tuple[int, int, int]] = []
+        for y in range(0, h, step_y):
+            for x in range(0, w, step_x):
+                pixels.append(img.getpixel((x, y)))
+
+        if not pixels:
+            return True
+
+        from collections import Counter
+        counter = Counter(pixels)
+        dominant_count = counter.most_common(1)[0][1]
+        return dominant_count / len(pixels) >= threshold
+    except Exception:
+        return False
+
+
 async def _render_batch(
     page: Any,
     events_by_window: dict[str, list[dict]],
@@ -414,12 +472,15 @@ async def _render_batch(
 
     Loads HTML and rrweb.js **once**, parses the window's events JSON into
     ``window.__allEvents`` **once** per window, then for each frame creates
-    a fresh Replayer with events **trimmed** to the target timestamp.
+    a fresh Replayer with the full event stream and seeks to the target
+    timestamp via ``replayer.pause()``.
 
-    This avoids the per-frame cost of reloading HTML (set_content),
-    reloading 587KB of rrweb.js (add_script_tag), and re-serialising /
-    re-parsing the full event JSON — while keeping the same trimmed-event
-    correctness guarantees as the legacy path.
+    When the target timestamp falls within a short window after a
+    FullSnapshot (page navigation), a small forward-settle buffer is
+    added so that post-navigation DOM mutations are included.
+
+    If a captured frame appears blank (single dominant colour), the
+    renderer retries with a forward-shifted timestamp.
     """
     results: list[bytes | None] = [None] * len(tasks)
     current_window_id: str | None = None
@@ -485,72 +546,107 @@ async def _render_batch(
                 window_id, len(source_events), len(events_json),
             )
 
-        try:
-            ok = await page.evaluate("""(targetTs) => {
-                // Trim events to <= targetTs (same as legacy)
-                const trimmed = window.__allEvents.filter(e => e.timestamp <= targetTs);
-                if (trimmed.length < 2) return 'too_few_events';
+        screenshot = await _render_and_capture(page, task.target_ts)
+        if screenshot and _is_blank_frame(screenshot):
+            logger.info(
+                "Batch: blank frame detected at ts=%d, retrying with +%dms",
+                task.target_ts, _BLANK_RETRY_FORWARD_MS,
+            )
+            retry = await _render_and_capture(
+                page, task.target_ts + _BLANK_RETRY_FORWARD_MS,
+            )
+            if retry and not _is_blank_frame(retry):
+                screenshot = retry
 
-                // Destroy previous Replayer if any
-                if (window.__replayer) {
-                    try { window.__replayer.destroy(); } catch(e) {}
-                }
-
-                // Clear the player container
-                const player = document.getElementById('player');
-                player.innerHTML = '';
-
-                // Create fresh Replayer with trimmed events
-                const firstTs = trimmed[0].timestamp;
-                const relativeTime = Math.max(0, targetTs - firstTs);
-                window.__replayer = new rrweb.Replayer(trimmed, {
-                    root: player,
-                    triggerFocus: false,
-                    insertStyleRules: [
-                        ".ph-no-capture { mask-image: paint(mask-empty); }"
-                    ],
-                    UNSAFE_replayCanvas: true,
-                    mouseTail: false,
-                });
-                window.__replayer.pause(relativeTime);
-                return 'ok';
-            }""", task.target_ts)
-        except Exception:
-            logger.exception("Batch: failed to render at ts=%d", task.target_ts)
-            continue
-
-        if ok != "ok":
-            continue
-
-        await page.wait_for_timeout(_REUSE_SETTLE_MS)
-
-        try:
-            dimensions = await page.evaluate("""() => {
-                const el = document.querySelector('.replayer-wrapper');
-                if (el) {
-                    const rect = el.getBoundingClientRect();
-                    return {
-                        width: Math.max(Math.ceil(rect.width), el.offsetWidth, 100),
-                        height: Math.max(Math.ceil(rect.height), el.offsetHeight, 100)
-                    };
-                }
-                return null;
-            }""")
-            if dimensions:
-                await page.set_viewport_size({
-                    "width": dimensions["width"],
-                    "height": dimensions["height"],
-                })
-                await page.wait_for_timeout(100)
-        except Exception as exc:
-            logger.warning("Batch: viewport resize failed: %s", exc)
-
-        try:
-            results[idx] = await page.screenshot(type="png", full_page=True)
-        except Exception:
-            logger.exception("Batch: screenshot failed at ts=%d", task.target_ts)
+        results[idx] = screenshot
 
     return results
+
+
+async def _render_and_capture(page: Any, target_ts: int) -> bytes | None:
+    """Create an rrweb Replayer, seek to *target_ts*, and screenshot."""
+    try:
+        ok = await page.evaluate("""(targetTs) => {
+            if (window.__allEvents.length < 2) return 'too_few_events';
+
+            if (window.__replayer) {
+                try { window.__replayer.destroy(); } catch(e) {}
+            }
+
+            const player = document.getElementById('player');
+            player.innerHTML = '';
+
+            const firstTs = window.__allEvents[0].timestamp;
+            const relativeTime = Math.max(0, targetTs - firstTs);
+
+            // Detect if targetTs is near a FullSnapshot (page transition)
+            // and add a forward-settle buffer so post-nav mutations render.
+            const POST_SNAPSHOT_SETTLE = 2000;
+            const FORWARD_BUFFER = 1500;
+            let lastFsTs = 0;
+            for (let i = window.__allEvents.length - 1; i >= 0; i--) {
+                if (window.__allEvents[i].type === 2
+                    && window.__allEvents[i].timestamp <= targetTs) {
+                    lastFsTs = window.__allEvents[i].timestamp;
+                    break;
+                }
+            }
+            let seekTime = relativeTime;
+            const msSinceSnapshot = targetTs - lastFsTs;
+            if (lastFsTs > 0
+                && msSinceSnapshot >= 0
+                && msSinceSnapshot < POST_SNAPSHOT_SETTLE) {
+                seekTime = relativeTime
+                    + Math.min(FORWARD_BUFFER, POST_SNAPSHOT_SETTLE - msSinceSnapshot);
+            }
+
+            window.__replayer = new rrweb.Replayer(window.__allEvents, {
+                root: player,
+                triggerFocus: false,
+                insertStyleRules: [
+                    ".ph-no-capture { mask-image: paint(mask-empty); }"
+                ],
+                UNSAFE_replayCanvas: true,
+                mouseTail: false,
+            });
+            window.__replayer.pause(seekTime);
+            return 'ok';
+        }""", target_ts)
+    except Exception:
+        logger.exception("Batch: failed to render at ts=%d", target_ts)
+        return None
+
+    if ok != "ok":
+        return None
+
+    await page.wait_for_timeout(_REUSE_SETTLE_MS)
+
+    try:
+        dimensions = await page.evaluate("""() => {
+            const el = document.querySelector('.replayer-wrapper');
+            if (el) {
+                const rect = el.getBoundingClientRect();
+                return {
+                    width: Math.max(Math.ceil(rect.width), el.offsetWidth, 100),
+                    height: Math.max(Math.ceil(rect.height), el.offsetHeight, 100)
+                };
+            }
+            return null;
+        }""")
+        if dimensions:
+            await page.set_viewport_size({
+                "width": dimensions["width"],
+                "height": dimensions["height"],
+            })
+            await page.wait_for_timeout(100)
+    except Exception as exc:
+        logger.warning("Batch: viewport resize failed: %s", exc)
+
+    try:
+        return await page.screenshot(type="png", full_page=True)
+    except Exception:
+        logger.exception("Batch: screenshot failed at ts=%d", target_ts)
+        return None
 
 
 _BROWSER_ARGS = [
