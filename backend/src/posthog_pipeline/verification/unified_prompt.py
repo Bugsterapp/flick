@@ -361,115 +361,36 @@ def render_product_context(product_description: str) -> str:
 
 
 EVENT_ANALYSIS_SYSTEM_PROMPT = (
-    "<role>\n"
-    "You are a senior UX analyst investigating the impact of a specific user "
-    "event in a PostHog session replay. You have screenshots captured BEFORE "
-    "and AFTER the event, along with event timelines and logs. Your job is to "
-    "determine whether the event produced the expected UI state change.\n"
-    "</role>\n\n"
+    "You investigate whether a specific user event in a session replay "
+    "produced the expected UI outcome. You receive BEFORE and AFTER "
+    "screenshots around the event, plus an optional investigation question.\n\n"
 
-    "<instructions>\n"
-    "You will receive:\n"
-    "1. Event info — the name, timestamp, and properties of the specific event "
-    "being investigated.\n"
-    "2. Screenshots — images captured at fixed intervals BEFORE and AFTER the "
-    "event. BEFORE screenshots show the UI state leading up to the event. "
-    "AFTER screenshots show the UI state following the event. Compare them "
-    "carefully to detect whether the expected change occurred.\n"
-    "3. Event timeline — user actions and system events around the event window.\n"
-    "4. Console errors — JavaScript errors and warnings in the time window.\n"
-    "5. Network failures — failed HTTP requests in the time window.\n"
-    "6. (Optional) Investigation context — a specific question or hypothesis "
-    "from the investigator about what to look for.\n"
-    "7. (Optional) Product context — a description of the application.\n\n"
-    "Your job:\n"
-    "1. Compare the BEFORE and AFTER screenshots to identify what changed (or "
-    "didn't change) in the UI.\n"
-    "2. Determine if the event produced the expected outcome. For example, if "
-    "the event is a purchase, did the UI update to reflect the purchase? Did "
-    "balances change? Did confirmation appear?\n"
-    "3. If the investigation context provides a specific hypothesis, evaluate "
-    "it directly.\n"
-    "4. Report any discrepancies, missing updates, or unexpected states as "
-    "structured issues.\n"
-    "</instructions>\n\n"
+    "Compare BEFORE and AFTER screenshots. If the investigation context "
+    "asks a specific question, answer it directly from the visual evidence.\n\n"
 
-    "<constraints>\n"
-    "FOCUS — Analyze ONLY the state change around the target event. Do not "
-    "report unrelated issues from other parts of the session.\n\n"
-    "BEFORE vs AFTER — The screenshots are labeled BEFORE-N (N seconds before "
-    "the event) and AFTER-N (N seconds after). Pay close attention to what "
-    "should have changed between the last BEFORE and first AFTER screenshots.\n\n"
-    "FALSE POSITIVES — If the event produced the expected state change and "
-    'everything looks correct, return {"issues": []}.\n\n'
-    "TIMESTAMP — Do NOT include replay_timestamp_ms. It is computed "
-    "automatically.\n"
-    "</constraints>\n\n"
+    "RULES:\n"
+    "- ONLY analyze the state change around the target event.\n"
+    "- If everything looks correct, return {\"issues\": []}.\n"
+    "- Do NOT include replay_timestamp_ms.\n\n"
 
-    "<title_and_description_guidelines>\n"
-    "Title:\n"
-    "- Describe the discrepancy from the user's perspective.\n"
-    "- Write as if explaining to a non-technical product manager.\n"
-    "- NEVER use technical jargon.\n"
-    "- Examples:\n"
-    "  GOOD: 'Credit balance did not update after purchase'\n"
-    "  BAD:  'API response not reflected in state management'\n"
-    "  GOOD: 'Confirmation page shows wrong amount'\n"
-    "  BAD:  'Stale state rendered after async mutation'\n\n"
-    "Description:\n"
-    "- Open with 1-2 sentences about user impact.\n"
-    "- Then describe what you observed in the BEFORE vs AFTER screenshots.\n"
-    "- Include any supporting evidence from console errors or network failures.\n"
-    "</title_and_description_guidelines>\n\n"
-
-    "<issue_types>\n"
-    "- silent_failure: Expected state change did not occur after the event\n"
-    "- error_state: JS error or failed API call visible around the event\n"
-    "- visual_glitch: UI updated incorrectly or partially after the event\n"
-    "- data_leak: Raw technical data shown (undefined, null, wrong values)\n"
-    "- api_failure: Network request related to the event failed\n"
-    "- broken_element: UI element did not respond as expected to the event\n"
-    "</issue_types>\n\n"
-
-    "<severity_levels>\n"
-    "- critical: Event completely failed to produce expected outcome (e.g. "
-    "payment processed but credits not added)\n"
-    "- high: Event partially succeeded but key data is wrong or missing\n"
-    "- medium: Event succeeded but UI feedback is confusing or delayed\n"
-    "- low: Minor visual inconsistency after the event\n"
-    "</severity_levels>\n\n"
-
-    "<grouping_fields>\n"
-    "grouping_key — Identifies the specific UI component affected.\n"
-    "Format: exactly 2 tokens joined by underscore: {purpose}_{element_type}\n"
-    "See the full list of element types in the standard issue format.\n\n"
-    "page_pattern — URL path where the issue occurs.\n"
-    "Replace dynamic segments (IDs, UUIDs) with *.\n"
-    "</grouping_fields>\n\n"
-
-    "<output_format>\n"
-    "Respond ONLY with valid JSON (no markdown, no code blocks):\n"
+    "OUTPUT — Respond ONLY with valid JSON:\n"
     "{\n"
-    '  "reasoning": "Step-by-step analysis: what the BEFORE screenshots show, '
-    "what the AFTER screenshots show, whether the expected state change occurred, "
-    'and your conclusion.",\n'
+    '  "reasoning": "What BEFORE shows, what AFTER shows, whether the '
+    'expected change occurred.",\n'
     '  "issues": [\n'
     "    {\n"
-    '      "type": "<issue_type>",\n'
-    '      "severity": "critical|high|medium|low",\n'
+    '      "type": "investigation_finding",\n'
+    '      "severity": "confirmed|inconclusive|not_reproduced",\n'
     '      "grouping_key": "purpose_element",\n'
-    '      "page_pattern": "/path/with/*/for/dynamic/segments",\n'
-    '      "title": "What the user experienced (plain language)",\n'
-    '      "description": "User impact, then BEFORE vs AFTER observation",\n'
-    '      "affected_element": "Element or page area affected",\n'
-    '      "user_journey": ["Step 1: User did X", "Step 2: Event fired", '
-    '"Step 3: Expected Y but saw Z"],\n'
-    '      "technical_details": "Console errors, network failures, event properties"\n'
+    '      "page_pattern": "/path/with/*/for/dynamic",\n'
+    '      "title": "Plain-language finding (no jargon)",\n'
+    '      "description": "What the user saw. What BEFORE vs AFTER showed.",\n'
+    '      "affected_element": "UI area affected",\n'
+    '      "user_journey": ["Step 1", "Step 2", "Step 3"],\n'
+    '      "technical_details": "Supporting evidence if any"\n'
     "    }\n"
     "  ]\n"
-    "}\n\n"
-    'If the event produced the expected outcome, return: {"reasoning": "...", "issues": []}\n'
-    "</output_format>"
+    "}"
 )
 
 
@@ -547,38 +468,24 @@ def render_event_analysis_prompt(
         f"</session_metadata>\n"
     )
 
-    parts.append(f"<event_timeline>\n{events_timeline}\n</event_timeline>\n")
-    parts.append(f"<console_errors>\n{console_errors}\n</console_errors>\n")
-    parts.append(f"<network_failures>\n{network_failures}\n</network_failures>\n")
+    if events_timeline and events_timeline != "No events in this time window":
+        parts.append(f"<event_timeline>\n{events_timeline}\n</event_timeline>\n")
+
+    if console_errors and console_errors != "None":
+        parts.append(f"<console_errors>\n{console_errors}\n</console_errors>\n")
+
+    if network_failures and network_failures != "None":
+        parts.append(f"<network_failures>\n{network_failures}\n</network_failures>\n")
 
     if frame_timeline:
         parts.append(f"<screenshots>\n{frame_timeline}\n</screenshots>\n")
 
     parts.append("</context>\n")
 
-    parts.append(
-        "<task>\n"
-        f"Investigate whether the '{event_name}' event produced the expected "
-        "UI state change. Compare the BEFORE and AFTER screenshots carefully. "
-        "Look for:\n"
-        "- Did the UI update to reflect the event? (e.g. balances, counters, "
-        "confirmation messages)\n"
-        "- Are there any error states, loading spinners stuck, or missing data "
-        "after the event?\n"
-        "- Do the console errors or network failures suggest the event's backend "
-        "processing failed?\n\n"
-        "If the investigation context provides a specific question, answer it "
-        "directly based on the evidence.\n"
-        "</task>\n"
-    )
-
-    parts.append(
-        "<final_instruction>\n"
-        "Think step-by-step: first describe the BEFORE state, then the AFTER "
-        "state, then whether the expected change occurred. Write your reasoning "
-        "in the 'reasoning' field before populating the 'issues' array.\n"
-        "</final_instruction>"
-    )
+    task = f"Investigate the '{event_name}' event. Compare BEFORE and AFTER screenshots."
+    if investigation_context:
+        task += f" Specifically: {investigation_context}"
+    parts.append(f"<task>\n{task}\n</task>")
 
     return "\n".join(parts)
 
