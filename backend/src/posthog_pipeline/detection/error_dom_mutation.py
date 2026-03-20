@@ -45,8 +45,8 @@ def detect_error_dom_mutations(
                                 to_ts=record.timestamp + 3000,
                             ),
                         ),
-                        confidence=0.85,
-                        confidence_tier=1,
+                        confidence=0.60,
+                        confidence_tier=2,
                     )
                 )
 
@@ -66,7 +66,7 @@ def detect_error_dom_mutations(
                 findings.append(
                     Finding(
                         detector=_DETECTOR,
-                        severity="medium",
+                        severity="low",
                         category="visual",
                         signal="form_validation_error",
                         description=f"Form field <{tag}> marked as invalid via aria-invalid",
@@ -78,8 +78,8 @@ def detect_error_dom_mutations(
                                 to_ts=record.timestamp + 3000,
                             ),
                         ),
-                        confidence=0.80,
-                        confidence_tier=1,
+                        confidence=0.50,
+                        confidence_tier=2,
                     )
                 )
 
