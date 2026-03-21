@@ -239,3 +239,162 @@ async def get_thumbnail(
             pass
 
     raise HTTPException(status_code=404, detail="Thumbnail not found")
+
+
+# ---------------------------------------------------------------------------
+# Clip endpoints
+# ---------------------------------------------------------------------------
+
+class ClipRequest(BaseModel):
+    timestamps_ms: list[int]
+    speed: Optional[int] = None
+    window_ms: int = 180_000
+
+
+class ClipJobResponse(BaseModel):
+    status: str
+    message: str
+    session_id: str
+    clip_count: int = 0
+    clips: list[str] = []
+    error: Optional[str] = None
+
+
+@router.post("/clips", response_model=ClipJobResponse)
+async def start_clip_reconstruction(
+    project_id: str,
+    session_id: str,
+    req: ClipRequest,
+    background_tasks: BackgroundTasks,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Record short clips around specific timestamps in a session."""
+    if not is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    await get_project_for_user_or_admin(db, project_id, user)
+
+    if not req.timestamps_ms:
+        raise HTTPException(status_code=400, detail="timestamps_ms is required")
+    if len(req.timestamps_ms) > 3:
+        raise HTTPException(status_code=400, detail="Maximum 3 timestamps allowed")
+
+    from app.workers.video_processor import (
+        get_video_status,
+        reconstruct_session_clips,
+        video_job_key,
+    )
+
+    job_key = video_job_key(project_id, session_id) + ":clips"
+    existing = get_video_status(job_key)
+
+    if existing and existing["status"] in ("ingesting", "recording", "converting"):
+        return ClipJobResponse(
+            status=existing["status"],
+            message=existing["message"],
+            session_id=session_id,
+        )
+
+    from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_reconstruct_clips
+
+    if is_cloud_tasks_enabled():
+        enqueue_reconstruct_clips(
+            project_id=project_id,
+            session_id=session_id,
+            timestamps_ms=req.timestamps_ms,
+            speed=req.speed,
+            window_ms=req.window_ms,
+        )
+    else:
+        background_tasks.add_task(
+            reconstruct_session_clips,
+            project_id=project_id,
+            session_id=session_id,
+            timestamps_ms=req.timestamps_ms,
+            speed=req.speed,
+            window_ms=req.window_ms,
+        )
+
+    return ClipJobResponse(
+        status="queued",
+        message="Clip reconstruction started",
+        session_id=session_id,
+    )
+
+
+@router.get("/clips/status", response_model=ClipJobResponse)
+async def get_clip_status(
+    project_id: str,
+    session_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Poll clip reconstruction progress."""
+    await get_project_for_user_or_admin(db, project_id, user)
+
+    from app.workers.video_processor import clip_output_dir, get_video_status, video_job_key
+
+    out_dir = clip_output_dir(session_id)
+    existing_clips = sorted(out_dir.glob(f"{session_id}_clip_*.mp4")) if out_dir.exists() else []
+    if not existing_clips:
+        existing_clips = sorted(out_dir.glob(f"{session_id}_clip_*.webm")) if out_dir.exists() else []
+
+    job_key = video_job_key(project_id, session_id) + ":clips"
+    job = get_video_status(job_key)
+
+    if existing_clips and (not job or job["status"] == "completed"):
+        clip_urls = [
+            f"/api/projects/{project_id}/sessions/{session_id}/video/clips/{i}/download"
+            for i in range(len(existing_clips))
+        ]
+        return ClipJobResponse(
+            status="completed",
+            message=f"{len(existing_clips)} clips ready",
+            session_id=session_id,
+            clip_count=len(existing_clips),
+            clips=clip_urls,
+        )
+
+    if not job:
+        return ClipJobResponse(
+            status="not_found",
+            message="No clip job found for this session",
+            session_id=session_id,
+        )
+
+    return ClipJobResponse(
+        status=job["status"],
+        message=job["message"],
+        session_id=session_id,
+        error=job.get("error"),
+    )
+
+
+@router.get("/clips/{clip_index}/download")
+async def download_clip(
+    project_id: str,
+    session_id: str,
+    clip_index: int,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Download a specific clip by index."""
+    await get_project_for_user_or_admin(db, project_id, user)
+
+    from app.workers.video_processor import clip_output_dir
+
+    out_dir = clip_output_dir(session_id)
+    clips = sorted(out_dir.glob(f"{session_id}_clip_*.mp4")) if out_dir.exists() else []
+    if not clips:
+        clips = sorted(out_dir.glob(f"{session_id}_clip_*.webm")) if out_dir.exists() else []
+
+    if clip_index < 0 or clip_index >= len(clips):
+        raise HTTPException(status_code=404, detail=f"Clip {clip_index} not found")
+
+    clip_path = clips[clip_index]
+    media_type = "video/mp4" if clip_path.suffix == ".mp4" else "video/webm"
+    return FileResponse(
+        path=str(clip_path),
+        media_type=media_type,
+        filename=clip_path.name,
+    )
