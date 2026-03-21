@@ -165,7 +165,7 @@ def extract_all_streams(
     if not console_entries and query_events:
         console_entries = _console_from_query_events(query_events)
         if console_entries:
-            logger.info(
+            logger.debug(
                 "Console: 0 from blobs, %d from query events (fallback)",
                 len(console_entries),
             )
@@ -173,13 +173,13 @@ def extract_all_streams(
     if not network and query_events:
         network = _network_from_query_events(query_events)
         if network:
-            logger.info(
+            logger.debug(
                 "Network: 0 from blobs, %d from query events (fallback)",
                 len(network),
             )
 
     if blob_console_count or blob_network_count:
-        logger.info(
+        logger.debug(
             "Extraction: %d console entries, %d network requests from blobs",
             blob_console_count, blob_network_count,
         )
