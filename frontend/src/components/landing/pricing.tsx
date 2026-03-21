@@ -31,7 +31,7 @@ export function Pricing() {
           Simple pricing
         </h2>
         <p className="mt-4 text-dark-600">
-          One plan. All features included. Pick the session volume that fits your product.
+          One plan. All features included. No tiers, no seat licenses. Pick the session volume that fits your product.
         </p>
       </FadeIn>
 
