@@ -34,25 +34,20 @@ class Settings(BaseSettings):
     MAX_CLUSTERS_PER_SESSION: int = 3
 
     # Detectors
-    ENABLE_DETECTOR_CONTENT_OVERFLOW: bool = False
-    ENABLE_DETECTOR_DATA_TRANSFORMATION: bool = False
     ENABLE_DETECTOR_REDIRECT_ISSUES: bool = True
     ENABLE_DETECTOR_PAYLOAD_BLOAT: bool = True
-    ENABLE_DETECTOR_WATERFALL_DELAYS: bool = False
-    ENABLE_DETECTOR_ASSET_ISSUES: bool = False
-    ENABLE_DETECTOR_ERROR_DOM_MUTATIONS: bool = False
-    ENABLE_DETECTOR_SKELETON_PERSISTENCE: bool = False
-    ENABLE_DETECTOR_DOM_FLICKER: bool = False
     ENABLE_DETECTOR_SILENT_FAILURES: bool = True
     ENABLE_DETECTOR_INACTIVITY_GAPS: bool = True
     ENABLE_DETECTOR_FORM_STATE_CORRUPTION: bool = True
     ENABLE_DETECTOR_ERROR_PAGE_TEXT: bool = True
-    ENABLE_DETECTOR_UNCAUGHT_EXCEPTIONS: bool = False
     ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS: bool = True
 
     # Video reconstruction
     VIDEO_OUTPUT_DIR: str = "session_videos"
     VIDEO_MAX_SESSION_DURATION_S: int = 600
+    VIDEO_GCS_BUCKET: str = ""
+    VIDEO_GCS_PREFIX: str = "session-videos"
+    VIDEO_SIGNED_URL_EXPIRY_MINUTES: int = 60
 
     # GCP / Cloud Tasks (leave empty for local dev to use BackgroundTasks fallback)
     GCP_PROJECT_ID: str = ""

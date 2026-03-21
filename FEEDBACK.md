@@ -52,7 +52,7 @@ Each item in the JSON array contains:
 | `description` | Issue description |
 | `feedback` | `false_positive` or `not_relevant` |
 | `feedback_note` | Your explanation of why this isn't a real issue |
-| `source` | Pipeline path (e.g. `vision:silent_failure`, `heuristic:dom_flicker`) |
+| `source` | Pipeline path (e.g. `vision:silent_failure`, `heuristic:payload_bloat`) |
 | `occurrence_count` | How many times this was seen |
 | `session_count` | Across how many sessions |
 | `detection_context.signal` | The signal name that fired |
@@ -111,7 +111,7 @@ Pass the exported JSON to your coding agent with a prompt like:
 ### Common Iteration Patterns
 
 **Detector is too sensitive (many false positives for a signal):**
-- Tighten the threshold in the detector file (e.g., require more clicks for `rage_click`, longer duration for `skeleton_persistence`)
+- Tighten the threshold in the detector file (e.g., require more clicks for `rage_click`, longer duration for `inactivity_gap`)
 - Add exclusion rules (e.g., ignore errors on specific URL patterns)
 
 **Vision LLM confirms things it shouldn't:**

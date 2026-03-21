@@ -1,5 +1,8 @@
 # Detection System Overview
 
+> Note: this document includes historical detector coverage and legacy modes.
+> Some detectors listed below have been retired from the current pipeline.
+
 ## How It Works
 
 The system has **15 heuristic detectors** (all rule-based, no AI) and an **optional LLM verification step** that uses screenshots. The core idea:

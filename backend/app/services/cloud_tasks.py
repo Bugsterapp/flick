@@ -143,3 +143,16 @@ def enqueue_archive_and_delete(
             "deleted_by": deleted_by,
         },
     )
+
+
+def enqueue_reconstruct_video(
+    project_id: str,
+    session_id: str,
+) -> str | None:
+    return enqueue_task(
+        "/internal/reconstruct-video",
+        {
+            "project_id": project_id,
+            "session_id": session_id,
+        },
+    )

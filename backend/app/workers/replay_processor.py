@@ -982,12 +982,7 @@ async def _process_single_recording(
 
         # Common session metadata needed by all paths
         person_label = _person_display(recording)
-        first_event_props: dict = {}
-        for e in (events or []):
-            props = e.get("properties") or {}
-            if props:
-                first_event_props = props
-                break
+        device_geo = _extract_device_geo(events)
 
         session_meta = {
             "duration": recording.recording_duration,
@@ -1000,10 +995,7 @@ async def _process_single_recording(
             "start_url": recording.start_url,
             "activity_score": recording.activity_score,
             "distinct_id": recording.distinct_id,
-            "$browser": first_event_props.get("$browser"),
-            "$os": first_event_props.get("$os"),
-            "$geoip_country_name": first_event_props.get("$geoip_country_name"),
-            "$geoip_city_name": first_event_props.get("$geoip_city_name"),
+            **device_geo,
         }
         session_start_ms = _session_start_epoch_ms(session_meta)
 
@@ -1480,6 +1472,25 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     if isinstance(distinct_ids, str):
         return distinct_ids
     return None
+
+
+_DEVICE_GEO_KEYS = ("$browser", "$os", "$geoip_country_name", "$geoip_city_name")
+
+
+def _extract_device_geo(events: list[dict] | None) -> dict[str, Optional[str]]:
+    """Return first non-empty value per device/geo key across all events."""
+    result: dict[str, Optional[str]] = {k: None for k in _DEVICE_GEO_KEYS}
+    remaining = set(_DEVICE_GEO_KEYS)
+    for ev in events or []:
+        props = ev.get("properties") or {}
+        for key in list(remaining):
+            val = props.get(key)
+            if val:
+                result[key] = val
+                remaining.discard(key)
+        if not remaining:
+            break
+    return result
 
 
 _DYNAMIC_SEGMENT_RE = re.compile(

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import shutil
+import subprocess
 import tempfile
 from collections import defaultdict
 from pathlib import Path
@@ -296,3 +298,144 @@ async def record_session_video(
         shutil.rmtree(tmp_video_dir, ignore_errors=True)
 
     return output_path
+
+
+def _check_ffmpeg() -> str:
+    """Return the ffmpeg binary path, or raise if not available."""
+    path = shutil.which("ffmpeg")
+    if not path:
+        raise RuntimeError(
+            "ffmpeg is not installed or not on PATH. "
+            "Install it with: apt-get install ffmpeg (Linux) or brew install ffmpeg (macOS)"
+        )
+    return path
+
+
+async def convert_webm_to_mp4(
+    webm_path: Path,
+    mp4_path: Path | None = None,
+    *,
+    crf: int = 23,
+    preset: str = "fast",
+    remove_webm: bool = True,
+) -> Path:
+    """Convert a WebM file to MP4 (H.264 + AAC) using ffmpeg.
+
+    Args:
+        webm_path: Source WebM file.
+        mp4_path: Destination MP4 path. Defaults to same name with .mp4 extension.
+        crf: Constant Rate Factor (18=high quality, 23=balanced, 28=smaller).
+        preset: Encoding speed preset (ultrafast, fast, medium, slow).
+        remove_webm: Delete the source WebM after successful conversion.
+
+    Returns:
+        Path to the output MP4 file.
+    """
+    ffmpeg = _check_ffmpeg()
+    webm_path = Path(webm_path)
+    if not webm_path.exists():
+        raise FileNotFoundError(f"WebM file not found: {webm_path}")
+
+    if mp4_path is None:
+        mp4_path = webm_path.with_suffix(".mp4")
+    mp4_path = Path(mp4_path)
+    mp4_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        ffmpeg, "-y",
+        "-i", str(webm_path),
+        "-c:v", "libx264",
+        "-preset", preset,
+        "-crf", str(crf),
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        "-an",
+        str(mp4_path),
+    ]
+
+    logger.info("Converting WebM→MP4: %s → %s", webm_path.name, mp4_path.name)
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    _, stderr = await proc.communicate()
+
+    if proc.returncode != 0:
+        err_msg = stderr.decode(errors="replace")[-2000:]
+        raise RuntimeError(f"ffmpeg conversion failed (rc={proc.returncode}): {err_msg}")
+
+    if not mp4_path.exists() or mp4_path.stat().st_size < 1000:
+        raise RuntimeError("ffmpeg produced an empty or missing output file")
+
+    webm_mb = webm_path.stat().st_size / (1024 * 1024)
+    mp4_mb = mp4_path.stat().st_size / (1024 * 1024)
+    logger.info(
+        "MP4 conversion done: %.1f MB → %.1f MB (%.0f%% of original)",
+        webm_mb, mp4_mb, (mp4_mb / webm_mb * 100) if webm_mb > 0 else 0,
+    )
+
+    if remove_webm:
+        webm_path.unlink(missing_ok=True)
+
+    return mp4_path
+
+
+async def extract_thumbnail(
+    video_path: Path,
+    thumbnail_path: Path | None = None,
+    *,
+    timestamp_s: float = 2.0,
+    width: int = 640,
+) -> Path:
+    """Extract a single frame from a video as a JPEG thumbnail.
+
+    Args:
+        video_path: Source video file (WebM or MP4).
+        thumbnail_path: Output JPEG path. Defaults to same name with .jpg extension.
+        timestamp_s: Time offset in seconds for the frame to extract.
+        width: Output width in pixels (height scales proportionally).
+
+    Returns:
+        Path to the output JPEG file.
+    """
+    ffmpeg = _check_ffmpeg()
+    video_path = Path(video_path)
+    if not video_path.exists():
+        raise FileNotFoundError(f"Video file not found: {video_path}")
+
+    if thumbnail_path is None:
+        thumbnail_path = video_path.with_suffix(".jpg")
+    thumbnail_path = Path(thumbnail_path)
+    thumbnail_path.parent.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        ffmpeg, "-y",
+        "-ss", str(timestamp_s),
+        "-i", str(video_path),
+        "-vframes", "1",
+        "-vf", f"scale={width}:-2",
+        "-q:v", "3",
+        str(thumbnail_path),
+    ]
+
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    _, stderr = await proc.communicate()
+
+    if proc.returncode != 0:
+        err_msg = stderr.decode(errors="replace")[-1000:]
+        raise RuntimeError(f"Thumbnail extraction failed (rc={proc.returncode}): {err_msg}")
+
+    if not thumbnail_path.exists():
+        raise RuntimeError("ffmpeg thumbnail extraction produced no output")
+
+    logger.info(
+        "Thumbnail extracted: %s (%.1f KB)",
+        thumbnail_path.name, thumbnail_path.stat().st_size / 1024,
+    )
+    return thumbnail_path

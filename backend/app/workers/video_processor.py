@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import logging
+import shutil
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
 from typing import Any, Optional
@@ -33,6 +36,8 @@ def _set_video_status(
     message: str,
     *,
     video_path: Optional[str] = None,
+    video_url: Optional[str] = None,
+    thumbnail_url: Optional[str] = None,
     error: Optional[str] = None,
 ) -> None:
     with _LOCK:
@@ -40,6 +45,8 @@ def _set_video_status(
             "status": status,
             "message": message,
             "video_path": video_path,
+            "video_url": video_url,
+            "thumbnail_url": thumbnail_url,
             "error": error,
             "updated_at": time.monotonic(),
         }
@@ -54,10 +61,10 @@ def video_job_key(project_id: str, session_id: str) -> str:
     return f"{project_id}:{session_id}"
 
 
-def video_output_path(session_id: str) -> Path:
+def video_output_path(session_id: str, ext: str = ".mp4") -> Path:
     base = Path(app_settings.VIDEO_OUTPUT_DIR)
     base.mkdir(parents=True, exist_ok=True)
-    return base / f"{session_id}.webm"
+    return base / f"{session_id}{ext}"
 
 
 # ---------------------------------------------------------------------------
@@ -68,8 +75,13 @@ async def reconstruct_session_video(
     project_id: str,
     session_id: str,
 ) -> None:
-    """Ingest a session from PostHog and record the replay as a WebM video."""
-    from src.posthog_pipeline.rendering.video_capture import record_session_video
+    """Ingest a session from PostHog, record the replay, convert to MP4,
+    extract thumbnail, and optionally upload to GCS."""
+    from src.posthog_pipeline.rendering.video_capture import (
+        convert_webm_to_mp4,
+        extract_thumbnail,
+        record_session_video,
+    )
 
     job_key = video_job_key(project_id, session_id)
     _set_video_status(job_key, "ingesting", "Fetching session data from PostHog")
@@ -111,27 +123,73 @@ async def reconstruct_session_video(
             )
             return
 
+        # Phase 1: Record WebM
         cap_note = f", capped to {max_duration}s" if capped else ""
         _set_video_status(
             job_key, "recording",
             f"Recording replay ({duration_s:.0f}s session{cap_note}, skipInactive enabled)",
         )
 
-        out = video_output_path(session_id)
-
+        webm_path = video_output_path(session_id, ext=".webm")
         await record_session_video(
             blob_events=ingestion_result.blob_events,
-            output_path=out,
+            output_path=webm_path,
             max_duration_s=max_duration,
         )
 
+        # Phase 2: Convert WebM → MP4
+        _set_video_status(job_key, "converting", "Converting to MP4")
+        mp4_path = video_output_path(session_id, ext=".mp4")
+        try:
+            await convert_webm_to_mp4(
+                webm_path, mp4_path, remove_webm=True,
+            )
+        except RuntimeError:
+            logger.warning(
+                "ffmpeg not available, serving WebM directly for session %s",
+                session_id,
+            )
+            mp4_path = webm_path
+
+        # Phase 3: Extract thumbnail
+        thumb_path = video_output_path(session_id, ext=".jpg")
+        try:
+            await extract_thumbnail(mp4_path, thumb_path)
+        except Exception as exc:
+            logger.warning("Thumbnail extraction failed for %s: %s", session_id, exc)
+            thumb_path = None
+
+        # Phase 4: Upload to GCS (if configured)
+        video_url: str | None = None
+        thumbnail_url: str | None = None
+
+        from app.services.video_storage import is_gcs_enabled
+
+        if is_gcs_enabled():
+            _set_video_status(job_key, "uploading", "Uploading to cloud storage")
+            try:
+                video_url, thumbnail_url = await asyncio.to_thread(
+                    _upload_to_gcs,
+                    project_id=project_id,
+                    session_id=session_id,
+                    mp4_path=mp4_path,
+                    thumb_path=thumb_path,
+                    recording_meta=recording_meta,
+                    duration_s=duration_s,
+                )
+            except Exception as exc:
+                sentry_sdk.capture_exception(exc)
+                logger.exception("GCS upload failed for session %s", session_id)
+
         _set_video_status(
             job_key, "completed", "Video ready",
-            video_path=str(out),
+            video_path=str(mp4_path),
+            video_url=video_url,
+            thumbnail_url=thumbnail_url,
         )
         logger.info(
-            "Video reconstruction completed: session=%s, path=%s",
-            session_id, out,
+            "Video reconstruction completed: session=%s, path=%s, gcs=%s",
+            session_id, mp4_path, bool(video_url),
         )
 
     except Exception as e:
@@ -141,6 +199,50 @@ async def reconstruct_session_video(
             job_key, "failed", f"Reconstruction failed: {e}",
             error=str(e),
         )
+
+
+def _upload_to_gcs(
+    project_id: str,
+    session_id: str,
+    mp4_path: Path,
+    thumb_path: Path | None,
+    recording_meta: Any,
+    duration_s: float,
+) -> tuple[str | None, str | None]:
+    """Upload video, thumbnail, and metadata to GCS. Runs in a thread."""
+    from app.services.video_storage import (
+        upload_metadata,
+        upload_thumbnail,
+        upload_video,
+        generate_signed_url,
+    )
+
+    upload_video(mp4_path, project_id, session_id)
+
+    thumb_url: str | None = None
+    if thumb_path and thumb_path.exists():
+        upload_thumbnail(thumb_path, project_id, session_id)
+        try:
+            thumb_url = generate_signed_url(
+                project_id, session_id, filename="thumbnail.jpg",
+            )
+        except Exception:
+            pass
+
+    metadata = {
+        "session_id": session_id,
+        "project_id": project_id,
+        "duration_s": duration_s,
+        "start_time": recording_meta.start_time,
+        "end_time": recording_meta.end_time,
+        "start_url": recording_meta.start_url,
+        "distinct_id": recording_meta.distinct_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    upload_metadata(metadata, project_id, session_id)
+
+    video_url = generate_signed_url(project_id, session_id)
+    return video_url, thumb_url
 
 
 async def _load_project_client(

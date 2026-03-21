@@ -112,6 +112,11 @@ class ArchiveDeleteRequest(BaseModel):
     deleted_by: str
 
 
+class ReconstructVideoRequest(BaseModel):
+    project_id: str
+    session_id: str
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -156,6 +161,22 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         filters=req.filters,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
+    )
+    return {"status": "ok"}
+
+
+@router.post("/reconstruct-video")
+async def reconstruct_video(req: ReconstructVideoRequest):
+    """Reconstruct a session replay video. Called by Cloud Tasks."""
+    from app.workers.video_processor import reconstruct_session_video
+
+    logger.info(
+        "Task received: reconstruct video for session %s (project %s)",
+        req.session_id, req.project_id,
+    )
+    await reconstruct_session_video(
+        project_id=req.project_id,
+        session_id=req.session_id,
     )
     return {"status": "ok"}
 
