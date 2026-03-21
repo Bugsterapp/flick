@@ -36,7 +36,6 @@ def _download_url(project_id: str, session_id: str) -> str:
 
 
 def _local_video_path(session_id: str) -> Path | None:
-    """Return local MP4 (preferred) or WebM path if it exists."""
     from app.workers.video_processor import video_output_path
 
     for ext in (".mp4", ".webm"):
@@ -52,6 +51,7 @@ async def start_video_reconstruction(
     session_id: str,
     background_tasks: BackgroundTasks,
     force: bool = Query(False),
+    speed: int = Query(None, ge=1, le=8, description="Replay speed multiplier (1-8)"),
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -104,12 +104,15 @@ async def start_video_reconstruction(
     from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_reconstruct_video
 
     if is_cloud_tasks_enabled():
-        enqueue_reconstruct_video(project_id=project_id, session_id=session_id)
+        enqueue_reconstruct_video(
+            project_id=project_id, session_id=session_id, speed=speed,
+        )
     else:
         background_tasks.add_task(
             reconstruct_session_video,
             project_id=project_id,
             session_id=session_id,
+            speed=speed,
         )
 
     return VideoJobResponse(
@@ -180,7 +183,7 @@ async def download_video(
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Serve the reconstructed video file (local) or redirect to a GCS signed URL."""
+    """Serve the reconstructed video file or redirect to a GCS signed URL."""
     await get_project_for_user_or_admin(db, project_id, user)
 
     local = _local_video_path(session_id)

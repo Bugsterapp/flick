@@ -148,11 +148,12 @@ def enqueue_archive_and_delete(
 def enqueue_reconstruct_video(
     project_id: str,
     session_id: str,
+    speed: int | None = None,
 ) -> str | None:
-    return enqueue_task(
-        "/internal/reconstruct-video",
-        {
-            "project_id": project_id,
-            "session_id": session_id,
-        },
-    )
+    payload: dict = {
+        "project_id": project_id,
+        "session_id": session_id,
+    }
+    if speed is not None:
+        payload["speed"] = speed
+    return enqueue_task("/internal/reconstruct-video", payload)

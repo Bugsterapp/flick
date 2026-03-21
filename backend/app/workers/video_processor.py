@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import shutil
 import time
 import uuid
 from datetime import datetime, timezone
@@ -74,6 +73,7 @@ def video_output_path(session_id: str, ext: str = ".mp4") -> Path:
 async def reconstruct_session_video(
     project_id: str,
     session_id: str,
+    speed: int | None = None,
 ) -> None:
     """Ingest a session from PostHog, record the replay, convert to MP4,
     extract thumbnail, and optionally upload to GCS."""
@@ -124,10 +124,11 @@ async def reconstruct_session_video(
             return
 
         # Phase 1: Record WebM
+        replay_speed = speed or app_settings.VIDEO_REPLAY_SPEED
         cap_note = f", capped to {max_duration}s" if capped else ""
         _set_video_status(
             job_key, "recording",
-            f"Recording replay ({duration_s:.0f}s session{cap_note}, skipInactive enabled)",
+            f"Recording replay ({duration_s:.0f}s session{cap_note}, {replay_speed}x speed)",
         )
 
         webm_path = video_output_path(session_id, ext=".webm")
@@ -135,15 +136,14 @@ async def reconstruct_session_video(
             blob_events=ingestion_result.blob_events,
             output_path=webm_path,
             max_duration_s=max_duration,
+            speed=replay_speed,
         )
 
-        # Phase 2: Convert WebM → MP4
+        # Phase 2: Convert WebM -> MP4
         _set_video_status(job_key, "converting", "Converting to MP4")
         mp4_path = video_output_path(session_id, ext=".mp4")
         try:
-            await convert_webm_to_mp4(
-                webm_path, mp4_path, remove_webm=True,
-            )
+            await convert_webm_to_mp4(webm_path, mp4_path, remove_webm=True)
         except RuntimeError:
             logger.warning(
                 "ffmpeg not available, serving WebM directly for session %s",
@@ -209,12 +209,11 @@ def _upload_to_gcs(
     recording_meta: Any,
     duration_s: float,
 ) -> tuple[str | None, str | None]:
-    """Upload video, thumbnail, and metadata to GCS. Runs in a thread."""
     from app.services.video_storage import (
+        generate_signed_url,
         upload_metadata,
         upload_thumbnail,
         upload_video,
-        generate_signed_url,
     )
 
     upload_video(mp4_path, project_id, session_id)

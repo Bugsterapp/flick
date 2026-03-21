@@ -115,6 +115,7 @@ class ArchiveDeleteRequest(BaseModel):
 class ReconstructVideoRequest(BaseModel):
     project_id: str
     session_id: str
+    speed: Optional[int] = None
 
 
 # ---------------------------------------------------------------------------
@@ -177,6 +178,7 @@ async def reconstruct_video(req: ReconstructVideoRequest):
     await reconstruct_session_video(
         project_id=req.project_id,
         session_id=req.session_id,
+        speed=req.speed,
     )
     return {"status": "ok"}
 

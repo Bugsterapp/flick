@@ -84,13 +84,19 @@ async def record_session_video(
     output_path: Path,
     viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
     max_duration_s: int = 600,
+    speed: int = 1,
 ) -> Path:
     """Record a full session replay as a WebM video.
 
     Uses Playwright's native ``record_video_dir`` to capture the browser
-    while rrweb Replayer plays the session at 1x speed with
-    ``skipInactive: true``.
+    while rrweb Replayer plays the session with ``skipInactive: true``.
+
+    Args:
+        speed: Replay speed multiplier (1, 2, 4, 8). Higher values reduce
+               recording time proportionally but may drop frames on very
+               fast DOM mutations.
     """
+    speed = max(1, min(speed, 8))
     prepared = _prepare_events(blob_events)
     if prepared is None:
         raise ValueError("No replayable events in blob_events")
@@ -125,13 +131,13 @@ async def record_session_video(
 
     logger.info(
         "record_session_video: window=%s, events=%d, span=%dms (%.1fs), "
-        "json=%.1f MB",
+        "json=%.1f MB, speed=%dx",
         primary_wid, len(events), session_span_ms, session_span_ms / 1000,
-        events_size_mb,
+        events_size_mb, speed,
     )
 
     timeout_ms = min(
-        session_span_ms + 30_000,  # session duration + 30s buffer
+        (session_span_ms // speed) + 30_000,
         _MAX_REPLAY_TIMEOUT_MS,
     )
 
@@ -187,11 +193,11 @@ async def record_session_video(
                 await page.wait_for_timeout(200)
 
                 try:
-                    await page.evaluate("""() => {
+                    await page.evaluate("""(speed) => {
                         const events = window.__allEvents;
                         const replayer = new rrweb.Replayer(events, {
                             root: document.getElementById('player'),
-                            speed: 1,
+                            speed: speed,
                             skipInactive: true,
                             triggerFocus: false,
                             mouseTail: false,
@@ -202,7 +208,7 @@ async def record_session_video(
                         });
                         window.__replayer = replayer;
                         replayer.pause(0);
-                    }""")
+                    }""", speed)
                 except Exception:
                     logger.exception("Failed to create replayer")
                     raise ValueError("Failed to create rrweb Replayer")
@@ -319,18 +325,7 @@ async def convert_webm_to_mp4(
     preset: str = "fast",
     remove_webm: bool = True,
 ) -> Path:
-    """Convert a WebM file to MP4 (H.264 + AAC) using ffmpeg.
-
-    Args:
-        webm_path: Source WebM file.
-        mp4_path: Destination MP4 path. Defaults to same name with .mp4 extension.
-        crf: Constant Rate Factor (18=high quality, 23=balanced, 28=smaller).
-        preset: Encoding speed preset (ultrafast, fast, medium, slow).
-        remove_webm: Delete the source WebM after successful conversion.
-
-    Returns:
-        Path to the output MP4 file.
-    """
+    """Convert a WebM file to MP4 (H.264) using ffmpeg."""
     ffmpeg = _check_ffmpeg()
     webm_path = Path(webm_path)
     if not webm_path.exists():
@@ -353,7 +348,7 @@ async def convert_webm_to_mp4(
         str(mp4_path),
     ]
 
-    logger.info("Converting WebM→MP4: %s → %s", webm_path.name, mp4_path.name)
+    logger.info("Converting WebM->MP4: %s -> %s", webm_path.name, mp4_path.name)
 
     proc = await asyncio.create_subprocess_exec(
         *cmd,
@@ -372,7 +367,7 @@ async def convert_webm_to_mp4(
     webm_mb = webm_path.stat().st_size / (1024 * 1024)
     mp4_mb = mp4_path.stat().st_size / (1024 * 1024)
     logger.info(
-        "MP4 conversion done: %.1f MB → %.1f MB (%.0f%% of original)",
+        "MP4 conversion done: %.1f MB -> %.1f MB (%.0f%% of original)",
         webm_mb, mp4_mb, (mp4_mb / webm_mb * 100) if webm_mb > 0 else 0,
     )
 
@@ -389,17 +384,7 @@ async def extract_thumbnail(
     timestamp_s: float = 2.0,
     width: int = 640,
 ) -> Path:
-    """Extract a single frame from a video as a JPEG thumbnail.
-
-    Args:
-        video_path: Source video file (WebM or MP4).
-        thumbnail_path: Output JPEG path. Defaults to same name with .jpg extension.
-        timestamp_s: Time offset in seconds for the frame to extract.
-        width: Output width in pixels (height scales proportionally).
-
-    Returns:
-        Path to the output JPEG file.
-    """
+    """Extract a single frame from a video as a JPEG thumbnail."""
     ffmpeg = _check_ffmpeg()
     video_path = Path(video_path)
     if not video_path.exists():
