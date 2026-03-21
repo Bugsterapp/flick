@@ -19,7 +19,7 @@ const faqs = [
   {
     question: "Do I need to install anything?",
     answer:
-      "No SDK, no code changes, no migration. Just connect your PostHog API key (3 permissions) and Slack. Every pilot company in our beta connected in under 15 minutes.",
+      "No SDK, no code changes, no migration. Just connect your PostHog API key and Slack. Every pilot company in our beta connected during a single call.",
   },
   {
     question: "Can I notify affected users?",

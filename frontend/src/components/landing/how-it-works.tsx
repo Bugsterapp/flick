@@ -6,7 +6,7 @@ const steps = [
   {
     number: "01",
     title: "Connect PostHog",
-    description: "Connect your PostHog API key. 3 permissions, 2 minutes. That's it.",
+    description: "Connect your PostHog API key and Slack. That's it.",
   },
   {
     number: "02",

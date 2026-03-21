@@ -399,7 +399,7 @@ export function Hero() {
           </h1>
 
           <p className="px-4 mx-auto mt-4 md:mt-6 max-w-2xl text-base md:text-xl leading-relaxed text-dark-600 font-medium">
-            Bugster analyzes your PostHog session replays and finds the bugs
+            Bugster watches your session replays and finds the bugs
             your team doesn&apos;t have time to find.
           </p>
 
