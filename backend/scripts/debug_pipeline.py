@@ -30,13 +30,9 @@ from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.extraction.models import SessionStreams
 from src.posthog_pipeline.detection.models import Finding
 
-# Import all detectors
-from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
-from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
+# Import active detectors
 from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issues
 from src.posthog_pipeline.detection.payload_bloat import detect_payload_bloat
-from src.posthog_pipeline.detection.waterfall_delay import detect_waterfall_delays
-from src.posthog_pipeline.detection.asset_loading import detect_asset_issues
 
 
 async def _diagnose_blob(
@@ -303,22 +299,10 @@ async def main() -> None:
     all_findings: list[Finding] = []
     
     all_findings.extend(checkpoint_detector(
-        "content_overflow", detect_content_overflow, streams.dom_snapshots
-    ))
-    all_findings.extend(checkpoint_detector(
-        "data_transformation", detect_data_transformation, streams.dom_snapshots
-    ))
-    all_findings.extend(checkpoint_detector(
         "redirect_routing", detect_redirect_issues, streams.navigation
     ))
     all_findings.extend(checkpoint_detector(
         "payload_bloat", detect_payload_bloat, streams.network, streams.navigation
-    ))
-    all_findings.extend(checkpoint_detector(
-        "waterfall_delay", detect_waterfall_delays, streams.network
-    ))
-    all_findings.extend(checkpoint_detector(
-        "asset_loading", detect_asset_issues, streams.network, streams.console
     ))
     
     # Stage 5: Summary and deduplication

@@ -59,9 +59,13 @@ def _compress_images(
 ) -> list[bytes]:
     """Convert PNG screenshots to JPEG, resized to *max_width*."""
     compressed: list[bytes] = []
+    total_in = 0
+    total_out = 0
     for raw in images:
+        total_in += len(raw)
         try:
             img = Image.open(io.BytesIO(raw))
+            original_width, original_height = img.width, img.height
             if img.width > max_width:
                 ratio = max_width / img.width
                 img = img.resize(
@@ -72,10 +76,29 @@ def _compress_images(
                 img = img.convert("RGB")
             buf = io.BytesIO()
             img.save(buf, format="JPEG", quality=quality, optimize=True)
-            compressed.append(buf.getvalue())
+            compressed_bytes = buf.getvalue()
+            compressed.append(compressed_bytes)
+            total_out += len(compressed_bytes)
+            logger.info(
+                "Image resized/compressed for LLM: %dx%d -> %dx%d, %d bytes -> %d bytes",
+                original_width,
+                original_height,
+                img.width,
+                img.height,
+                len(raw),
+                len(compressed_bytes),
+            )
         except Exception:
             logger.warning("Image compression failed, using original (%d bytes)", len(raw))
             compressed.append(raw)
+            total_out += len(raw)
+    if images:
+        logger.info(
+            "LLM image payload after compression: %d images, %d bytes -> %d bytes",
+            len(images),
+            total_in,
+            total_out,
+        )
     return compressed
 
 

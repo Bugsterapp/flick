@@ -236,6 +236,7 @@ class PipelinePostHogClient:
             "$web_vitals",
             "$network_request",
             "$performance_event",
+            "$console_log",
         ]
         quoted_events = ", ".join(f"'{_escape_hogql(name)}'" for name in names)
         sanitized_session_id = _escape_hogql(session_id)

@@ -104,3 +104,4 @@ override.tf.json
 .claude/skills/terraform-test
 backend/frames/*
 backend/debug_frames/
+backend/session_videos/*

@@ -720,6 +720,106 @@ async def _upsert_issue_group(
 _CONTEXT_WINDOW_BEFORE_MS = 30_000  # 30s before bug moment
 _CONTEXT_WINDOW_AFTER_MS = 5_000    # 5s after bug moment
 _MAX_CONTEXT_ENTRIES = 100
+_NEAREST_CONTEXT_MAX_DISTANCE_MS = 120_000
+
+
+def _timestamped_entries(entries: Optional[list[dict]]) -> list[dict]:
+    return [
+        e for e in (entries or [])
+        if isinstance(e.get("timestamp"), (int, float))
+    ]
+
+
+def _window_context_entries(
+    entries: list[dict],
+    *,
+    window_start: int,
+    window_end: int,
+) -> list[dict]:
+    return [
+        e for e in entries
+        if window_start <= int(e["timestamp"]) <= window_end
+    ][:_MAX_CONTEXT_ENTRIES]
+
+
+def _nearest_context_entries(
+    entries: list[dict],
+    *,
+    bug_epoch_ms: int,
+) -> list[dict]:
+    nearest = [
+        e
+        for e in sorted(
+            entries,
+            key=lambda e: (abs(int(e["timestamp"]) - bug_epoch_ms), int(e["timestamp"])),
+        )
+        if abs(int(e["timestamp"]) - bug_epoch_ms) <= _NEAREST_CONTEXT_MAX_DISTANCE_MS
+    ][:_MAX_CONTEXT_ENTRIES]
+    return sorted(nearest, key=lambda e: int(e["timestamp"]))
+
+
+def _before_bug_context_entries(
+    entries: list[dict],
+    *,
+    bug_epoch_ms: int,
+) -> list[dict]:
+    prior = [
+        e for e in entries
+        if int(e["timestamp"]) <= bug_epoch_ms
+    ]
+    latest = sorted(prior, key=lambda e: int(e["timestamp"]), reverse=True)[:_MAX_CONTEXT_ENTRIES]
+    return sorted(latest, key=lambda e: int(e["timestamp"]))
+
+
+def _select_issue_context_entries(
+    entries: Optional[list[dict]],
+    *,
+    bug_epoch_ms: int,
+    window_start: int,
+    window_end: int,
+) -> tuple[list[dict], str]:
+    timestamped = _timestamped_entries(entries)
+    if not timestamped:
+        return [], "window"
+
+    in_window = _window_context_entries(
+        timestamped, window_start=window_start, window_end=window_end,
+    )
+    if in_window:
+        return in_window, "window"
+
+    nearest = _nearest_context_entries(timestamped, bug_epoch_ms=bug_epoch_ms)
+    if nearest:
+        return nearest, "nearest"
+
+    before_bug = _before_bug_context_entries(timestamped, bug_epoch_ms=bug_epoch_ms)
+    if before_bug:
+        return before_bug, "before_bug"
+
+    return timestamped[:_MAX_CONTEXT_ENTRIES], "all_fallback"
+
+
+def _combine_context_modes(
+    console_mode: str,
+    network_mode: str,
+    *,
+    has_console_source: bool,
+    has_network_source: bool,
+) -> str:
+    modes = []
+    if has_console_source:
+        modes.append(console_mode)
+    if has_network_source:
+        modes.append(network_mode)
+    if not modes:
+        return "window"
+    if "all_fallback" in modes:
+        return "all_fallback"
+    if "before_bug" in modes:
+        return "before_bug"
+    if "nearest" in modes:
+        return "nearest"
+    return "window"
 
 
 def _llm_issues_to_issue_dicts(
@@ -774,6 +874,9 @@ def _llm_issues_to_issue_dicts(
             "raw_analysis": issue_data.get("technical_details", ""),
             "blob_events_count": blob_events_count,
             "source": detection_source,
+            "console_logs": [],
+            "network_requests": [],
+            "context_filter_mode": "window",
         }
         if braintrust_trace_url:
             tech["braintrust_trace_url"] = braintrust_trace_url
@@ -783,21 +886,64 @@ def _llm_issues_to_issue_dicts(
             mins, secs = divmod(total_secs, 60)
             tech["replay_timestamp"] = f"{mins}m {secs}s"
 
-            bug_epoch_ms = (session_start_ms or 0) + int(replay_ts_ms)
-            window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
-            window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
+            effective_start_ms = session_start_ms
+            if effective_start_ms is None:
+                all_timestamps = (
+                    [e["timestamp"] for e in (all_console_entries or []) if e.get("timestamp")]
+                    + [e["timestamp"] for e in (all_network_requests or []) if e.get("timestamp")]
+                )
+                if all_timestamps:
+                    effective_start_ms = min(all_timestamps)
+                    logger.info(
+                        "session_start_ms is None; inferred %d from earliest entry timestamp",
+                        effective_start_ms,
+                    )
 
-            if all_console_entries:
-                tech["console_logs"] = [
-                    e for e in all_console_entries
-                    if window_start <= e["timestamp"] <= window_end
-                ][:_MAX_CONTEXT_ENTRIES]
+            if effective_start_ms is not None:
+                bug_epoch_ms = effective_start_ms + int(replay_ts_ms)
+                window_start = bug_epoch_ms - _CONTEXT_WINDOW_BEFORE_MS
+                window_end = bug_epoch_ms + _CONTEXT_WINDOW_AFTER_MS
 
-            if all_network_requests:
-                tech["network_requests"] = [
-                    e for e in all_network_requests
-                    if window_start <= e["timestamp"] <= window_end
-                ][:_MAX_CONTEXT_ENTRIES]
+                console_logs, console_mode = _select_issue_context_entries(
+                    all_console_entries,
+                    bug_epoch_ms=bug_epoch_ms,
+                    window_start=window_start,
+                    window_end=window_end,
+                )
+                network_requests, network_mode = _select_issue_context_entries(
+                    all_network_requests,
+                    bug_epoch_ms=bug_epoch_ms,
+                    window_start=window_start,
+                    window_end=window_end,
+                )
+                tech["console_logs"] = console_logs
+                tech["network_requests"] = network_requests
+                tech["context_filter_mode"] = _combine_context_modes(
+                    console_mode,
+                    network_mode,
+                    has_console_source=bool(all_console_entries),
+                    has_network_source=bool(all_network_requests),
+                )
+
+                logger.info(
+                    "Issue '%s': context mode=%s window=[%d,%d] console=%d/%d network=%d/%d",
+                    title[:60],
+                    tech["context_filter_mode"],
+                    window_start,
+                    window_end,
+                    len(tech["console_logs"]), len(all_console_entries or []),
+                    len(tech["network_requests"]), len(all_network_requests or []),
+                )
+            else:
+                logger.warning(
+                    "Cannot compute context window (no session_start_ms, no entry timestamps); "
+                    "including all entries for issue: %s", title,
+                )
+                if all_console_entries:
+                    tech["console_logs"] = all_console_entries[:_MAX_CONTEXT_ENTRIES]
+                if all_network_requests:
+                    tech["network_requests"] = all_network_requests[:_MAX_CONTEXT_ENTRIES]
+                tech["context_filter_mode"] = "all_fallback"
 
         results.append({
             "project_id": project_id,
@@ -950,12 +1096,7 @@ async def _process_single_recording(
 
         # Common session metadata needed by all paths
         person_label = _person_display(recording)
-        first_event_props: dict = {}
-        for e in (events or []):
-            props = e.get("properties") or {}
-            if props:
-                first_event_props = props
-                break
+        device_geo, device_geo_source = _extract_device_geo(events)
 
         session_meta = {
             "duration": recording.recording_duration,
@@ -968,11 +1109,18 @@ async def _process_single_recording(
             "start_url": recording.start_url,
             "activity_score": recording.activity_score,
             "distinct_id": recording.distinct_id,
-            "$browser": first_event_props.get("$browser"),
-            "$os": first_event_props.get("$os"),
-            "$geoip_country_name": first_event_props.get("$geoip_country_name"),
-            "$geoip_city_name": first_event_props.get("$geoip_city_name"),
+            "device_geo_source": device_geo_source,
+            **device_geo,
         }
+        logger.debug(
+            "Session %s: session metadata device_geo — country=%s city=%s browser=%s os=%s source=%s",
+            session_id,
+            session_meta.get("$geoip_country_name"),
+            session_meta.get("$geoip_city_name"),
+            session_meta.get("$browser"),
+            session_meta.get("$os"),
+            device_geo_source,
+        )
         session_start_ms = _session_start_epoch_ms(session_meta)
 
         llm_client = create_llm_client()
@@ -1034,6 +1182,14 @@ async def _process_single_recording(
                 session_id, custom_event, target_event_ts,
             )
 
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
+
             update_run_progress(
                 run_id=run_id,
                 phase="phase2_event_capture",
@@ -1080,23 +1236,31 @@ async def _process_single_recording(
 
         elif detection_mode == "llm_only":
             # --- LLM-only analysis path ---
-            # Skips extraction, detectors, and frame capture entirely;
-            # sends the raw event timeline + console + network to the LLM.
+            # Skips detectors and frame capture, but extracts streams so
+            # console/network data is attached to raised issues.
             from src.posthog_pipeline.verification.unified_analyzer import analyze_llm_only
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_llm_analysis",
+                message=f"Phase 2: extracting streams + LLM-only analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
 
             pages = ", ".join([
                 e.get("properties", {}).get("$current_url", "")
                 for e in (events or []) if e.get("event") == "$pageview"
             ][:10]) or "Unknown"
-
-            update_run_progress(
-                run_id=run_id,
-                phase="phase2_llm_analysis",
-                message=f"Phase 2: LLM-only analysis {session_index}/{session_total}",
-                current_session_id=session_id,
-                current_session_index=session_index,
-                current_session_total=session_total,
-            )
             llm_issues = await analyze_llm_only(
                 raw_events=events,
                 session_duration=session_duration,
@@ -1119,12 +1283,20 @@ async def _process_single_recording(
 
             update_run_progress(
                 run_id=run_id,
-                phase="phase2_agent_briefing",
-                message=f"Phase 2: building agent briefing {session_index}/{session_total}",
+                phase="phase2_agent_extraction",
+                message=f"Phase 2: extracting streams + building briefing {session_index}/{session_total}",
                 current_session_id=session_id,
                 current_session_index=session_index,
                 current_session_total=session_total,
             )
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
 
             briefing = build_session_briefing(
                 events=events,
@@ -1318,6 +1490,33 @@ async def _process_single_recording(
                 if llm_issues:
                     detection_source = "unified_fallback"
 
+        logger.info(
+            "Session %s: context data — %d console entries, %d network requests, session_start_ms=%s",
+            session_id, len(all_console_entries), len(all_network_requests),
+            session_start_ms,
+        )
+        logger.debug(
+            "Session %s: context samples — console=%s network=%s",
+            session_id,
+            [
+                {
+                    "ts": e.get("timestamp"),
+                    "level": e.get("level"),
+                    "msg": (e.get("message") or "")[:120],
+                }
+                for e in all_console_entries[:3]
+            ],
+            [
+                {
+                    "ts": r.get("timestamp"),
+                    "method": r.get("method"),
+                    "status": r.get("status"),
+                    "url": (r.get("url") or "")[:120],
+                }
+                for r in all_network_requests[:3]
+            ],
+        )
+
         # Convert LLM issues to issue dicts
         issue_dicts = _llm_issues_to_issue_dicts(
             llm_issues,
@@ -1346,6 +1545,21 @@ async def _process_single_recording(
                 current_session_total=session_total,
             )
             issue_dicts = await filter_top_session_issues(issue_dicts, llm_client)
+
+        context_modes = sorted(
+            {
+                ((issue.get("technical_details") or {}).get("context_filter_mode") or "window")
+                for issue in issue_dicts
+            }
+        ) or ["window"]
+        logger.info(
+            "Session %s: telemetry summary — has_console=%s has_network=%s device_geo_present=%s context_filter_mode=%s",
+            session_id,
+            bool(all_console_entries),
+            bool(all_network_requests),
+            any(session_meta.get(k) for k in ("$geoip_country_name", "$browser", "$os")),
+            ",".join(context_modes),
+        )
 
         elapsed = int((time.monotonic() - t_start) * 1000)
         logger.info(f"Session {session_id}: found {len(issue_dicts)} issues in {elapsed}ms")
@@ -1418,6 +1632,46 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     if isinstance(distinct_ids, str):
         return distinct_ids
     return None
+
+
+_DEVICE_GEO_FIELD_CANDIDATES = {
+    "$browser": ("$browser", "$browser_type", "$browser_name"),
+    "$os": ("$os", "$os_name"),
+    "$geoip_country_name": ("$geoip_country_name", "$geoip_country_code"),
+    "$geoip_city_name": ("$geoip_city_name",),
+}
+
+
+def _extract_device_geo(
+    events: list[dict] | None,
+) -> tuple[dict[str, Optional[str]], dict[str, Optional[str]]]:
+    """Resolve device/geo fields, preferring pageview events and alias keys."""
+    resolved: dict[str, Optional[str]] = {
+        key: None for key in _DEVICE_GEO_FIELD_CANDIDATES.keys()
+    }
+    source: dict[str, Optional[str]] = {
+        key: None for key in _DEVICE_GEO_FIELD_CANDIDATES.keys()
+    }
+    remaining = set(_DEVICE_GEO_FIELD_CANDIDATES.keys())
+
+    pageview_events = [e for e in (events or []) if e.get("event") == "$pageview"]
+    non_pageview_events = [e for e in (events or []) if e.get("event") != "$pageview"]
+
+    for ev in [*pageview_events, *non_pageview_events]:
+        props = ev.get("properties") or {}
+        for target_key in list(remaining):
+            for candidate_key in _DEVICE_GEO_FIELD_CANDIDATES[target_key]:
+                val = props.get(candidate_key)
+                if not val:
+                    continue
+                resolved[target_key] = str(val)
+                source[target_key] = candidate_key
+                remaining.discard(target_key)
+                break
+        if not remaining:
+            break
+
+    return resolved, source
 
 
 _DYNAMIC_SEGMENT_RE = re.compile(

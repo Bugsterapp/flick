@@ -8,7 +8,7 @@ pydantic-settings==2.7.0
 httpx==0.28.1
 anthropic==0.40.0
 google-genai
-braintrust
+braintrust==0.10.0
 python-multipart==0.0.19
 python-snappy==0.7.3
 orjson==3.10.16
@@ -17,4 +17,5 @@ sentry-sdk[fastapi]
 Pillow
 playwright
 google-cloud-tasks
+google-cloud-storage
 google-auth

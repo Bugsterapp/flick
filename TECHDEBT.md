@@ -57,14 +57,9 @@ The `confidence_tier` field on `Finding` (and all per-detector assignments like 
 
 ### Files that set `confidence_tier`
 - `backend/src/posthog_pipeline/detection/silent_failure.py`
-- `backend/src/posthog_pipeline/detection/waterfall_delay.py`
 - `backend/src/posthog_pipeline/detection/posthog_event_signals.py`
-- `backend/src/posthog_pipeline/detection/skeleton_persistence.py`
 - `backend/src/posthog_pipeline/detection/inactivity_gap.py`
-- `backend/src/posthog_pipeline/detection/dom_flicker.py`
 - `backend/src/posthog_pipeline/detection/form_state_corruption.py`
-- `backend/src/posthog_pipeline/detection/error_dom_mutation.py`
-- `backend/src/posthog_pipeline/detection/data_transformation.py`
 
 ### Model field
 - `backend/src/posthog_pipeline/detection/models.py` — `Finding.confidence_tier`

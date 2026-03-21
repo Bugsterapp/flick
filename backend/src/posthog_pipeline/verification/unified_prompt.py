@@ -143,7 +143,7 @@ SYSTEM_PROMPT = (
     "Signal: dead_click on search bar at /dashboard\n"
     "grouping_key: search_input\n"
     "page_pattern: /dashboard\n\n"
-    "Signal: skeleton_persistence on product listing at /products/abc123/details\n"
+    "Signal: inactivity_gap on product listing at /products/abc123/details\n"
     "grouping_key: product_list\n"
     "page_pattern: /products/*/details\n\n"
     "Signal: oversized_response on data table at /admin/users\n"
@@ -191,10 +191,6 @@ def _format_signal_duration(finding: object) -> str:
 
     hint = getattr(evidence, "screenshot_hint", None)
     nr = getattr(evidence, "network_request", None)
-
-    if signal == "skeleton_persistence" and hint:
-        duration_s = (hint.to_ts - hint.from_ts) / 1000
-        return f" | Duration: skeleton visible for {duration_s:.1f}s"
 
     if signal in ("slow_blocking_request", "sequential_request_chain") and nr:
         duration_ms = nr.get("duration_ms", 0)

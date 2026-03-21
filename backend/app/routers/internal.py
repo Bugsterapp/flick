@@ -112,6 +112,20 @@ class ArchiveDeleteRequest(BaseModel):
     deleted_by: str
 
 
+class ReconstructVideoRequest(BaseModel):
+    project_id: str
+    session_id: str
+    speed: Optional[int] = None
+
+
+class ReconstructClipsRequest(BaseModel):
+    project_id: str
+    session_id: str
+    timestamps_ms: list[int]
+    speed: Optional[int] = None
+    window_ms: int = 180_000
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -156,6 +170,42 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         filters=req.filters,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
+    )
+    return {"status": "ok"}
+
+
+@router.post("/reconstruct-video")
+async def reconstruct_video(req: ReconstructVideoRequest):
+    """Reconstruct a session replay video. Called by Cloud Tasks."""
+    from app.workers.video_processor import reconstruct_session_video
+
+    logger.info(
+        "Task received: reconstruct video for session %s (project %s)",
+        req.session_id, req.project_id,
+    )
+    await reconstruct_session_video(
+        project_id=req.project_id,
+        session_id=req.session_id,
+        speed=req.speed,
+    )
+    return {"status": "ok"}
+
+
+@router.post("/reconstruct-clips")
+async def reconstruct_clips(req: ReconstructClipsRequest):
+    """Record clips around specific timestamps. Called by Cloud Tasks."""
+    from app.workers.video_processor import reconstruct_session_clips
+
+    logger.info(
+        "Task received: reconstruct %d clips for session %s (project %s)",
+        len(req.timestamps_ms), req.session_id, req.project_id,
+    )
+    await reconstruct_session_clips(
+        project_id=req.project_id,
+        session_id=req.session_id,
+        timestamps_ms=req.timestamps_ms,
+        speed=req.speed,
+        window_ms=req.window_ms,
     )
     return {"status": "ok"}
 

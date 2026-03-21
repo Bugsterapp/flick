@@ -8,11 +8,6 @@ from typing import Any
 
 import sentry_sdk
 
-from src.posthog_pipeline.detection.asset_loading import detect_asset_issues
-from src.posthog_pipeline.detection.content_overflow import detect_content_overflow
-from src.posthog_pipeline.detection.data_transformation import detect_data_transformation
-from src.posthog_pipeline.detection.dom_flicker import detect_dom_flicker
-from src.posthog_pipeline.detection.error_dom_mutation import detect_error_dom_mutations
 from src.posthog_pipeline.detection.error_page_text import detect_error_page_text
 from src.posthog_pipeline.detection.form_state_corruption import detect_form_state_corruption
 from src.posthog_pipeline.detection.inactivity_gap import detect_inactivity_gaps
@@ -21,9 +16,6 @@ from src.posthog_pipeline.detection.payload_bloat import detect_payload_bloat
 from src.posthog_pipeline.detection.posthog_event_signals import extract_posthog_event_signals
 from src.posthog_pipeline.detection.redirect_routing import detect_redirect_issues
 from src.posthog_pipeline.detection.silent_failure import detect_silent_failures
-from src.posthog_pipeline.detection.skeleton_persistence import detect_skeleton_persistence
-from src.posthog_pipeline.detection.uncaught_exception import detect_uncaught_exceptions
-from src.posthog_pipeline.detection.waterfall_delay import detect_waterfall_delays
 from src.posthog_pipeline.extraction.models import SessionStreams
 
 logger = logging.getLogger(__name__)
@@ -56,24 +48,10 @@ def run_all_detectors(
     all_stats: list[DetectorStats] = []
 
     detectors: list[tuple] = []
-    if settings.ENABLE_DETECTOR_CONTENT_OVERFLOW:
-        detectors.append((detect_content_overflow, [streams.dom_snapshots]))
-    if settings.ENABLE_DETECTOR_DATA_TRANSFORMATION:
-        detectors.append((detect_data_transformation, [streams.dom_snapshots]))
     if settings.ENABLE_DETECTOR_REDIRECT_ISSUES:
         detectors.append((detect_redirect_issues, [streams.navigation]))
     if settings.ENABLE_DETECTOR_PAYLOAD_BLOAT:
         detectors.append((detect_payload_bloat, [streams.network, streams.navigation]))
-    if settings.ENABLE_DETECTOR_WATERFALL_DELAYS:
-        detectors.append((detect_waterfall_delays, [streams.network]))
-    if settings.ENABLE_DETECTOR_ASSET_ISSUES:
-        detectors.append((detect_asset_issues, [streams.network, streams.console]))
-    if settings.ENABLE_DETECTOR_ERROR_DOM_MUTATIONS:
-        detectors.append((detect_error_dom_mutations, [streams.mutation_log, streams.node_registry]))
-    if settings.ENABLE_DETECTOR_SKELETON_PERSISTENCE:
-        detectors.append((detect_skeleton_persistence, [streams.mutation_log, streams.node_registry]))
-    if settings.ENABLE_DETECTOR_DOM_FLICKER:
-        detectors.append((detect_dom_flicker, [streams.mutation_log]))
     if settings.ENABLE_DETECTOR_SILENT_FAILURES:
         detectors.append((detect_silent_failures, [streams.network, streams.mutation_log, streams.node_registry]))
     if settings.ENABLE_DETECTOR_INACTIVITY_GAPS:
@@ -82,8 +60,6 @@ def run_all_detectors(
         detectors.append((detect_form_state_corruption, [streams.interactions, streams.navigation]))
     if settings.ENABLE_DETECTOR_ERROR_PAGE_TEXT:
         detectors.append((detect_error_page_text, [streams.dom_snapshots, streams.navigation]))
-    if settings.ENABLE_DETECTOR_UNCAUGHT_EXCEPTIONS:
-        detectors.append((detect_uncaught_exceptions, [streams.errors]))
 
     if query_events and settings.ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS:
         detectors.append(
