@@ -278,6 +278,7 @@ export function IssueDetailSimplifiedInner() {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [stepsCopied, setStepsCopied] = useState(false);
+  const [reportCopied, setReportCopied] = useState(false);
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const [includedPendingIds, setIncludedPendingIds] = useState<Set<string>>(new Set());
   const statusRef = useRef<HTMLDivElement>(null);
@@ -542,6 +543,110 @@ export function IssueDetailSimplifiedInner() {
     setTimeout(() => setStepsCopied(false), 2000);
   }
 
+  function copyBugReport() {
+    const parts: string[] = [];
+    const meta = selectedOcc?.session_metadata || {};
+
+    // Direct agent instruction
+    parts.push("Fix the following bug:");
+
+    // Bug identity block
+    const identity = [
+      `**Bug:** ${displayGroup.title}`,
+      displayGroup.severity && `**Severity:** ${displayGroup.severity}`,
+      (displayGroup as any).type && `**Type:** ${(displayGroup as any).type}`,
+      meta.start_url && `**Page URL:** ${meta.start_url}`,
+      displayGroup.affected_element && `**Affected element:** ${displayGroup.affected_element}`,
+    ].filter(Boolean);
+    parts.push(identity.join("\n"));
+
+    // What is broken
+    if (displayGroup.description) {
+      parts.push(`## What is broken\n${displayGroup.description}`);
+    }
+
+    // Expected behavior derived from issue type
+    const expectedMap: Record<string, string> = {
+      ui_bug: "The UI element should render correctly without visual defects.",
+      visual: "The UI element should render correctly without visual defects.",
+      functional: "The feature should work as intended without errors.",
+      logic: "The feature should work as intended without errors.",
+      performance: "The page or action should complete within acceptable time limits.",
+      crash: "The application should not crash or throw unhandled errors.",
+      error: "The application should not crash or throw unhandled errors.",
+      network: "The network request should succeed and return the expected data.",
+      api: "The network request should succeed and return the expected data.",
+    };
+    const bugType = ((displayGroup as any).type || "").toLowerCase();
+    const expectedBehavior = expectedMap[bugType] || "The feature should work without the described issue.";
+    parts.push(`## Expected behavior\n${expectedBehavior}`);
+
+    // Steps to reproduce
+    if (selectedOcc?.user_journey?.length) {
+      const steps = selectedOcc.user_journey
+        .map((step: any, i: number) => {
+          const label = typeof step === "string" ? step : step.action || step.page || JSON.stringify(step);
+          return `${i + 1}. ${label}`;
+        })
+        .join("\n");
+      parts.push(`## Steps to reproduce\n${steps}`);
+    }
+
+    // Console errors (ERROR level only)
+    const consoleErrors = (selectedOcc?.technical_details?.console_logs ?? [])
+      .filter((e: any) => e.level?.toLowerCase() === "error");
+    if (consoleErrors.length) {
+      const logLines = consoleErrors
+        .map((e: any) => {
+          let line = `[ERROR] ${e.message}`;
+          if (e.trace) line += `\n    ${e.trace}`;
+          return line;
+        })
+        .join("\n");
+      parts.push(`## Console errors\n\`\`\`\n${logLines}\n\`\`\``);
+    }
+
+    // Failed network requests (4xx/5xx only)
+    const failedRequests = (selectedOcc?.technical_details?.network_requests ?? [])
+      .filter((r: any) => r.status != null && r.status >= 400);
+    if (failedRequests.length) {
+      const netLines = failedRequests
+        .map((r: any) => {
+          const duration = r.duration_ms != null ? ` (${Math.round(r.duration_ms)}ms)` : "";
+          return `${r.method || "GET"} ${r.status} ${r.url}${duration}`;
+        })
+        .join("\n");
+      parts.push(`## Failed network requests\n\`\`\`\n${netLines}\n\`\`\``);
+    }
+
+    // Environment (compact, agent-relevant fields only)
+    const envItems = [
+      meta.$browser && `- Browser: ${meta.$browser}`,
+      meta.$os && `- OS: ${meta.$os}`,
+      selectedOcc?.created_at && `- Time: ${new Date(selectedOcc.created_at).toISOString()}`,
+    ].filter(Boolean);
+    if (envItems.length) {
+      parts.push(`## Environment\n${envItems.join("\n")}`);
+    }
+
+    // Session replay link
+    const replayLink = posthogExternalUrl || replayUrl;
+    if (replayLink) {
+      const timestamp = selectedOcc?.technical_details?.replay_timestamp;
+      parts.push(`## Session replay\n${replayLink}${timestamp ? ` (bug at ${timestamp})` : ""}`);
+    }
+
+    // Verification footer
+    parts.push("---\nTo verify: reproduce the steps above and confirm the bug no longer occurs.");
+
+    navigator.clipboard.writeText(parts.join("\n\n")).then(() => {
+      setReportCopied(true);
+      setTimeout(() => setReportCopied(false), 2000);
+    }).catch(() => {
+      // Clipboard write failed (e.g. page lost focus) — don't show false "Copied!" feedback
+    });
+  }
+
   function jumpToMoment() {
     if (replayTimestampMs != null) {
       setIframeKey((k) => k + 1);
@@ -720,6 +825,18 @@ export function IssueDetailSimplifiedInner() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={copyBugReport}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600 hover:bg-vanilla-100 transition-colors"
+          >
+            {reportCopied ? (
+              <Check className="h-3.5 w-3.5 text-green-600" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            {reportCopied ? "Copied!" : "Copy for AI"}
+          </button>
+          <div className="w-px h-4 bg-dark-900/10" />
           {reviewMode && (displayGroup as { review_status?: string }).review_status === "pending" && (
             <>
               <button
