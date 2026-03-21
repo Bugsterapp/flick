@@ -157,3 +157,21 @@ def enqueue_reconstruct_video(
     if speed is not None:
         payload["speed"] = speed
     return enqueue_task("/internal/reconstruct-video", payload)
+
+
+def enqueue_reconstruct_clips(
+    project_id: str,
+    session_id: str,
+    timestamps_ms: list[int],
+    speed: int | None = None,
+    window_ms: int = 180_000,
+) -> str | None:
+    payload: dict = {
+        "project_id": project_id,
+        "session_id": session_id,
+        "timestamps_ms": timestamps_ms,
+        "window_ms": window_ms,
+    }
+    if speed is not None:
+        payload["speed"] = speed
+    return enqueue_task("/internal/reconstruct-clips", payload)
