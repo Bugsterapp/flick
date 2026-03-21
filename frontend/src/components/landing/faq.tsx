@@ -9,7 +9,7 @@ const faqs = [
   {
     question: "How does it work?",
     answer:
-      "Connect your session replay tool. Bugster watches your replays with AI, finds bugs and UX issues, and sends reports to Slack or Linear.",
+      "Connect your PostHog account. Bugster analyzes your session replays with AI, finds bugs and UX issues, and sends reports to Slack or Linear \u2014 without anyone watching a single replay.",
   },
   {
     question: "What does it find?",
@@ -19,7 +19,7 @@ const faqs = [
   {
     question: "Do I need to install anything?",
     answer:
-      "No. Connect your session replay tool and you're done. No SDK, no code changes.",
+      "No SDK, no code changes, no migration. Just connect your PostHog API key (3 permissions) and Slack. Every pilot company in our beta connected in under 15 minutes.",
   },
   {
     question: "Can I notify affected users?",
@@ -34,7 +34,7 @@ const faqs = [
   {
     question: "How is this different from error tracking?",
     answer:
-      "Error tracking catches thrown errors. Bugster watches real user sessions and catches everything else: broken flows, UX friction, and issues that don't trigger an alert but still hurt the experience.",
+      "Tools like Sentry catch thrown errors. Bugster watches actual user sessions and catches everything else: broken flows, UX friction, and silent bugs that don\u2019t trigger an error but still hurt the experience.",
   },
 ];
 

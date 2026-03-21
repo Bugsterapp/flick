@@ -393,14 +393,14 @@ export function Hero() {
       <div className="mx-auto max-w-[1200px] text-center flex flex-col items-center relative z-10 w-full">
         <div className="flex flex-col items-center animate-hero-text">
           <h1 className="font-mono px-4 mx-auto max-w-4xl text-4xl md:text-5xl lg:text-7xl font-bold leading-[1.1] tracking-tighter text-dark-900">
-            Every bug your users hit.
+            Every replay watched.
             <br />
-            Found automatically.
+            Every bug caught.
           </h1>
 
           <p className="px-4 mx-auto mt-4 md:mt-6 max-w-2xl text-base md:text-xl leading-relaxed text-dark-600 font-medium">
-            Automatically analyzes session replays to detect bugs, UX friction,
-            and broken flows. Reports land in Slack and Linear ready to fix.
+            Bugster analyzes your PostHog session replays and finds the bugs
+            your team doesn&apos;t have time to find.
           </p>
 
           <div className="mt-10 flex flex-col items-center gap-8">
@@ -413,7 +413,7 @@ export function Hero() {
               Try for free
             </Button>
             <div className="flex items-center gap-3 text-[13px] font-bold uppercase tracking-widest text-dark-400 font-mono">
-              <span>Connects with</span>
+              <span>Works with</span>
               <div className="h-px w-8 bg-dark-900/20" />
               <div className="flex items-center gap-4">
                 <img

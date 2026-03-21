@@ -6,17 +6,17 @@ const steps = [
   {
     number: "01",
     title: "Connect PostHog",
-    description: "Link your PostHog account and Bugster starts analyzing replays.",
+    description: "Connect your PostHog API key. 3 permissions, 2 minutes. That's it.",
   },
   {
     number: "02",
     title: "AI watches sessions",
-    description: "Bugster detects bugs, silent errors, and UX issues as they happen.",
+    description: "Bugster analyzes every session replay \u2014 silent errors, broken flows, UX friction.",
   },
   {
     number: "03",
     title: "Issues land in Slack",
-    description: "Detailed bug reports with reproduction steps and session links.",
+    description: "Bug reports land in Slack and Linear with steps to reproduce and a link to the exact moment.",
   },
 ];
 
@@ -29,7 +29,7 @@ export function HowItWorks() {
             Setup
           </p>
           <h2 className="font-mono text-3xl font-semibold tracking-tight text-dark-900 md:text-4xl">
-            Set up in 1 minute
+            Set up in minutes
           </h2>
         </div>
 
