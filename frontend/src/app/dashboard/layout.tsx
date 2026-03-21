@@ -65,6 +65,8 @@ export default function DashboardLayout({
     setProjectList(cached);
     setCurrentProject(found);
     setLoading(!found);
+    // Never block interactions while network bootstrap runs in background.
+    setReady(true);
   }, []);
 
   useEffect(() => {
@@ -96,7 +98,7 @@ export default function DashboardLayout({
     } catch {
     } finally {
       setLoading(false);
-      setTimeout(() => setReady(true), 50);
+      setReady(true);
     }
   }, []);
 
@@ -117,6 +119,8 @@ export default function DashboardLayout({
           return;
         }
         setAuthChecked(true);
+        setLoading(false);
+        setReady(true);
       }
     })();
     return () => { active = false; };
@@ -351,11 +355,7 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main content */}
-      <main className={`flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10 transition-opacity duration-300 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
-        {/* Full-screen cover that hides the layout flash during the login→dashboard transition */}
-        {!ready && (
-          <div className="fixed inset-0 z-50 bg-vanilla-100" />
-        )}
+      <main className="flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10">
         {(currentProject || canRenderWithoutProject) && authChecked ? (
           <ProjectContext.Provider value={currentProject}>
             <DashboardAuthContext.Provider value={{ isAdmin, isAuthenticated }}>
