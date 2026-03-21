@@ -244,6 +244,122 @@ def _upload_to_gcs(
     return video_url, thumb_url
 
 
+def clip_output_dir(session_id: str) -> Path:
+    base = Path(app_settings.VIDEO_OUTPUT_DIR) / f"{session_id}_clips"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+async def reconstruct_session_clips(
+    project_id: str,
+    session_id: str,
+    timestamps_ms: list[int],
+    speed: int | None = None,
+    window_ms: int = 180_000,
+) -> None:
+    """Record short clips around specific timestamps in a session."""
+    from src.posthog_pipeline.rendering.video_capture import (
+        convert_webm_to_mp4,
+        extract_thumbnail,
+        record_session_clips,
+    )
+
+    job_key = video_job_key(project_id, session_id) + ":clips"
+    _set_video_status(job_key, "ingesting", "Fetching session data from PostHog")
+
+    try:
+        async with async_session() as db:
+            project, retrieval_client = await _load_project_client(project_id, db)
+
+        recording_meta = await retrieval_client.get_recording(session_id)
+        if not recording_meta:
+            _set_video_status(
+                job_key, "failed", "Recording not found in PostHog",
+                error="Recording not found",
+            )
+            return
+
+        ingestion_result = await ingest_session_for_analysis(
+            client=retrieval_client,
+            recording=recording_meta,
+        )
+
+        if not ingestion_result.blob_events:
+            _set_video_status(
+                job_key, "failed", "No replay data available for this session",
+                error="Empty blob events",
+            )
+            return
+
+        parity = ingestion_result.parity_diagnostics
+        if parity and not parity.is_replayable:
+            _set_video_status(
+                job_key, "failed",
+                "Session snapshot stream is not replayable",
+                error="Non-replayable parity diagnostics",
+            )
+            return
+
+        replay_speed = speed or app_settings.VIDEO_REPLAY_SPEED
+        _set_video_status(
+            job_key, "recording",
+            f"Recording {len(timestamps_ms)} clips at {replay_speed}x speed",
+        )
+
+        out_dir = clip_output_dir(session_id)
+        webm_paths = await record_session_clips(
+            blob_events=ingestion_result.blob_events,
+            timestamps_ms=timestamps_ms,
+            output_dir=out_dir,
+            session_id=session_id,
+            window_ms=window_ms,
+            speed=replay_speed,
+        )
+
+        if not webm_paths:
+            _set_video_status(
+                job_key, "failed", "No clips were produced",
+                error="All clip ranges were empty or failed",
+            )
+            return
+
+        # Convert each clip to MP4
+        _set_video_status(job_key, "converting", f"Converting {len(webm_paths)} clips to MP4")
+        mp4_paths: list[Path] = []
+        for webm_path in webm_paths:
+            try:
+                mp4_path = await convert_webm_to_mp4(webm_path, remove_webm=True)
+                mp4_paths.append(mp4_path)
+            except RuntimeError:
+                logger.warning("ffmpeg not available, keeping WebM for %s", webm_path.name)
+                mp4_paths.append(webm_path)
+
+        # Extract thumbnails
+        for mp4_path in mp4_paths:
+            try:
+                await extract_thumbnail(mp4_path)
+            except Exception as exc:
+                logger.warning("Thumbnail failed for %s: %s", mp4_path.name, exc)
+
+        _set_video_status(
+            job_key, "completed",
+            f"{len(mp4_paths)} clips ready",
+            video_path=str(out_dir),
+        )
+        logger.info(
+            "Clip reconstruction completed: session=%s, clips=%d, dir=%s",
+            session_id, len(mp4_paths), out_dir,
+        )
+
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.exception("Clip reconstruction failed for session %s", session_id)
+        _set_video_status(
+            job_key, "failed", f"Clip reconstruction failed: {e}",
+            error=str(e),
+        )
+
+
 async def _load_project_client(
     project_id: str, db,
 ) -> tuple[Project, PipelinePostHogClient]:
