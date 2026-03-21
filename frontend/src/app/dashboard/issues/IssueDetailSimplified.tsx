@@ -639,9 +639,12 @@ export function IssueDetailSimplifiedInner() {
     // Verification footer
     parts.push("---\nTo verify: reproduce the steps above and confirm the bug no longer occurs.");
 
-    navigator.clipboard.writeText(parts.join("\n\n"));
-    setReportCopied(true);
-    setTimeout(() => setReportCopied(false), 2000);
+    navigator.clipboard.writeText(parts.join("\n\n")).then(() => {
+      setReportCopied(true);
+      setTimeout(() => setReportCopied(false), 2000);
+    }).catch(() => {
+      // Clipboard write failed (e.g. page lost focus) — don't show false "Copied!" feedback
+    });
   }
 
   function jumpToMoment() {

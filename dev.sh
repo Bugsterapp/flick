@@ -94,10 +94,10 @@ trap cleanup EXIT INT TERM
 
 echo -e "${GREEN}Starting backend :${BACKEND_PORT} and frontend :${FRONTEND_PORT}${NC}\n"
 
-(cd "$BACKEND_DIR" && source .venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port "$BACKEND_PORT" --reload) 2>&1 | sed "s/^/$(printf "${CYAN}[backend]${NC} ")/" &
+(cd "$BACKEND_DIR" && source .venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port "$BACKEND_PORT" --reload) &
 BACKEND_PID=$!
 
-(cd "$FRONTEND_DIR" && PORT="$FRONTEND_PORT" bun run dev) 2>&1 | sed "s/^/$(printf "${GREEN}[frontend]${NC} ")/" &
+(cd "$FRONTEND_DIR" && PORT="$FRONTEND_PORT" bun run dev) &
 FRONTEND_PID=$!
 
 wait
