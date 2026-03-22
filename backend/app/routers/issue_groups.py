@@ -7,6 +7,7 @@ import re
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from sqlalchemy import select, func, desc, update, delete, text, or_, and_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -436,6 +437,131 @@ async def get_issue_group(
         raise HTTPException(status_code=404, detail="Issue group not found")
 
     return _group_to_response(group)
+
+
+_EXPECTED_BEHAVIOR_MAP = {
+    "broken_flow": "The user action should complete successfully without errors or failures.",
+    "ux_confusion": "The interface should clearly communicate what actions are available and how to proceed.",
+    "performance_block": "The page or action should complete within acceptable time limits without blocking the user.",
+    "silent_failure": "The action should produce the correct outcome and the system state should reflect the user's intent.",
+    "abandoned_journey": "The user should be able to complete the full flow without dropping off mid-process.",
+    "repeated_friction": "The user should be able to complete their task smoothly without repeated attempts or workarounds.",
+}
+
+
+@router.get("/{group_id}/bug-report", response_class=PlainTextResponse)
+async def get_bug_report(
+    project_id: str, group_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return a formatted markdown bug report (same as the 'Copy for AI' button in the UI)."""
+    await _verify_project(project_id, user, db)
+    gid = _parse_uuid(group_id, "group ID")
+    pid = _parse_uuid(project_id, "project ID")
+
+    result = await db.execute(
+        select(IssueGroup).where(IssueGroup.id == gid, IssueGroup.project_id == pid)
+    )
+    group = result.scalar_one_or_none()
+    if not group:
+        raise HTTPException(status_code=404, detail="Issue group not found")
+
+    # Fetch most recent occurrence for technical details
+    occ_result = await db.execute(
+        select(Issue)
+        .where(Issue.group_id == gid, Issue.project_id == pid)
+        .order_by(desc(Issue.created_at))
+        .limit(1)
+    )
+    occurrence = occ_result.scalar_one_or_none()
+
+    meta = (occurrence.session_metadata or {}) if occurrence else {}
+    tech = (occurrence.technical_details or {}) if occurrence else {}
+
+    parts: list[str] = []
+
+    # Direct agent instruction
+    parts.append("Fix the following bug:")
+
+    # Bug identity block
+    identity = [f"**Bug:** {group.title}"]
+    if group.severity:
+        identity.append(f"**Severity:** {group.severity}")
+    if group.type:
+        identity.append(f"**Type:** {group.type}")
+    if meta.get("start_url"):
+        identity.append(f"**Page URL:** {meta['start_url']}")
+    if group.affected_element:
+        identity.append(f"**Affected element:** {group.affected_element}")
+    parts.append("\n".join(identity))
+
+    # What is broken
+    if group.description:
+        parts.append(f"## What is broken\n{group.description}")
+
+    # Expected behavior
+    bug_type = (group.type or "").lower()
+    expected = _EXPECTED_BEHAVIOR_MAP.get(bug_type, "The feature should work without the described issue.")
+    parts.append(f"## Expected behavior\n{expected}")
+
+    # Steps to reproduce
+    if occurrence and occurrence.user_journey:
+        steps = []
+        for i, step in enumerate(occurrence.user_journey):
+            if isinstance(step, str):
+                label = step
+            elif isinstance(step, dict):
+                label = step.get("action") or step.get("page") or str(step)
+            else:
+                label = str(step)
+            steps.append(f"{i + 1}. {label}")
+        parts.append("## Steps to reproduce\n" + "\n".join(steps))
+
+    # Console errors (ERROR level only)
+    console_logs = tech.get("console_logs") or []
+    errors = [e for e in console_logs if isinstance(e, dict) and (e.get("level") or "").lower() == "error"]
+    if errors:
+        lines = []
+        for e in errors:
+            line = f"[ERROR] {e.get('message', '')}"
+            if e.get("trace"):
+                line += f"\n    {e['trace']}"
+            lines.append(line)
+        parts.append(f"## Console errors\n```\n" + "\n".join(lines) + "\n```")
+
+    # Failed network requests (4xx/5xx)
+    net_requests = tech.get("network_requests") or []
+    failed = [r for r in net_requests if isinstance(r, dict) and isinstance(r.get("status"), int) and r["status"] >= 400]
+    if failed:
+        lines = []
+        for r in failed:
+            duration = f" ({round(r['duration_ms'])}ms)" if r.get("duration_ms") is not None else ""
+            lines.append(f"{r.get('method', 'GET')} {r['status']} {r.get('url', '')}{duration}")
+        parts.append(f"## Failed network requests\n```\n" + "\n".join(lines) + "\n```")
+
+    # Environment
+    env_items = []
+    if meta.get("$browser"):
+        env_items.append(f"- Browser: {meta['$browser']}")
+    if meta.get("$os"):
+        env_items.append(f"- OS: {meta['$os']}")
+    if occurrence and occurrence.created_at:
+        env_items.append(f"- Time: {occurrence.created_at.isoformat()}")
+    if env_items:
+        parts.append("## Environment\n" + "\n".join(env_items))
+
+    # Session replay
+    replay_url = (occurrence.replay_url if occurrence else None) or group.sample_replay_url
+    if replay_url:
+        timestamp = tech.get("replay_timestamp")
+        suffix = f" (bug at {timestamp})" if timestamp else ""
+        parts.append(f"## Session replay\n{replay_url}{suffix}")
+
+    # Verification footer
+    parts.append("---\nTo verify: reproduce the steps above and confirm the bug no longer occurs.")
+
+    return "\n\n".join(parts)
 
 
 @router.get("/{group_id}/occurrences", response_model=List[OccurrenceResponse])
