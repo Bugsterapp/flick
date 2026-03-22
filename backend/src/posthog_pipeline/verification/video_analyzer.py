@@ -190,26 +190,26 @@ async def analyze_video_clip(
 
     system_prompt = VIDEO_ANALYSIS_SYSTEM_PROMPT.format(epoch_context=epoch_context)
 
-    response = await asyncio.to_thread(
-        gemini_client.models.generate_content,
-        model=GEMINI_MODEL,
-        contents=[
-            uploaded_file,
-            "Analyze this session replay video clip for critical UX issues. "
-            "Remember: the video plays at 4x speed. Only report genuinely critical issues.",
-        ],
-        config=types.GenerateContentConfig(
-            temperature=0,
-            system_instruction=system_prompt,
-            response_mime_type="application/json",
-        ),
-    )
-
-    # Clean up uploaded file
     try:
-        await asyncio.to_thread(gemini_client.files.delete, name=uploaded_file.name)
-    except Exception as e:
-        logger.debug("Failed to delete uploaded file %s: %s", uploaded_file.name, e)
+        response = await asyncio.to_thread(
+            gemini_client.models.generate_content,
+            model=GEMINI_MODEL,
+            contents=[
+                uploaded_file,
+                "Analyze this session replay video clip for critical UX issues. "
+                "Remember: the video plays at 4x speed. Only report genuinely critical issues.",
+            ],
+            config=types.GenerateContentConfig(
+                temperature=0,
+                system_instruction=system_prompt,
+                response_mime_type="application/json",
+            ),
+        )
+    finally:
+        try:
+            await asyncio.to_thread(gemini_client.files.delete, name=uploaded_file.name)
+        except Exception as e:
+            logger.debug("Failed to delete uploaded file %s: %s", uploaded_file.name, e)
 
     raw_text = response.text or ""
     try:
