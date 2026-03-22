@@ -15,6 +15,7 @@ import asyncio
 import datetime as dt
 import logging
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -30,6 +31,7 @@ from src.posthog_pipeline.verification.llm_judge import evaluate_issues
 from src.posthog_pipeline.verification.video_analyzer import (
     VideoIssue,
     analyze_clips_parallel,
+    ParallelAnalysisResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,12 @@ CLIP_WINDOW_MS = 180_000  # 3 minutes each side
 CLIP_SPEED = 4
 # Sessions shorter than 2 * CLIP_WINDOW fit entirely in one clip
 SHORT_SESSION_THRESHOLD_S = (2 * CLIP_WINDOW_MS) / 1000  # 360s = 6 min
+
+
+@dataclass
+class V2PipelineResult:
+    issues: list[dict[str, Any]]
+    clip_summaries: list[str]
 
 
 async def run_video_v2_pipeline(
@@ -51,11 +59,10 @@ async def run_video_v2_pipeline(
     *,
     streams: SessionStreams | None = None,
     product_context: str | None = None,
-) -> list[dict[str, Any]]:
+) -> V2PipelineResult:
     """Run the full V2 video analysis pipeline for a single session.
 
-    Returns a list of LLM issue dicts compatible with
-    ``_llm_issues_to_issue_dicts``.
+    Returns a V2PipelineResult with LLM issue dicts and clip summaries.
     """
     # ------------------------------------------------------------------
     # Step 1: Data Ingestion (already done — reuse ingestion_result)
@@ -83,7 +90,7 @@ async def run_video_v2_pipeline(
 
     if not epochs:
         logger.info("V2 Pipeline [%s]: no epochs selected — exiting cleanly", session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=[])
 
     # ------------------------------------------------------------------
     # Step 3: Clip Selection & Recording
@@ -115,7 +122,7 @@ async def run_video_v2_pipeline(
 
     if not clip_data:
         logger.warning("V2 Pipeline [%s]: no clips produced — exiting", session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=[])
 
     # ------------------------------------------------------------------
     # Step 4: Gemini Video Analysis (parallel)
@@ -129,16 +136,18 @@ async def run_video_v2_pipeline(
 
     gemini_client = create_gemini_genai_client(app_settings.GEMINI_API_KEY)
 
-    video_issues = await analyze_clips_parallel(
+    analysis_result = await analyze_clips_parallel(
         gemini_client=gemini_client,
         clip_data=clip_data,
         clip_window_ms=CLIP_WINDOW_MS,
     )
+    video_issues = analysis_result.issues
+    clip_summaries = analysis_result.clip_summaries
 
     if not video_issues:
         logger.info("V2 Pipeline [%s]: Gemini found no issues — exiting", session_id)
         _cleanup_clips(session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=clip_summaries)
 
     # ------------------------------------------------------------------
     # Step 5: LLM Judge (placeholder — passthrough)
@@ -152,7 +161,7 @@ async def run_video_v2_pipeline(
     if not judged_issues:
         logger.info("V2 Pipeline [%s]: judge filtered all issues — exiting", session_id)
         _cleanup_clips(session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=clip_summaries)
 
     # ------------------------------------------------------------------
     # Step 6: Upload clips to GCS + return issue dicts
@@ -177,7 +186,7 @@ async def run_video_v2_pipeline(
     )
 
     _cleanup_clips(session_id)
-    return judged_issues
+    return V2PipelineResult(issues=judged_issues, clip_summaries=clip_summaries)
 
 
 # ------------------------------------------------------------------

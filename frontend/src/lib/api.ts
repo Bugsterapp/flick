@@ -606,6 +606,50 @@ export const videoApi = {
     `${API_BASE}/api/projects/${projectId}/sessions/${sessionId}/video/download`,
 };
 
+export const insights = {
+  getReport: (projectId: string, params?: { period?: string; date?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.period) qs.set("period", params.period);
+    if (params?.date) qs.set("date", params.date);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any>(`/api/projects/${projectId}/insights/report${suffix}`);
+  },
+
+  getSessions: (projectId: string, params?: {
+    drop_off_page?: string;
+    sentiment?: string;
+    session_ids?: string;
+    date_from?: string;
+    date_to?: string;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.drop_off_page) qs.set("drop_off_page", params.drop_off_page);
+    if (params?.sentiment) qs.set("sentiment", params.sentiment);
+    if (params?.session_ids) qs.set("session_ids", params.session_ids);
+    if (params?.date_from) qs.set("date_from", params.date_from);
+    if (params?.date_to) qs.set("date_to", params.date_to);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any[]>(`/api/projects/${projectId}/insights/sessions${suffix}`);
+  },
+
+  generate: (projectId: string, params?: { period?: string; date?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.period) qs.set("period", params.period);
+    if (params?.date) qs.set("date", params.date);
+    const suffix = qs.toString() ? `?${qs}` : "";
+    return requestBackend<any>(`/api/projects/${projectId}/insights/generate${suffix}`, {
+      method: "POST",
+    });
+  },
+
+  stats: (projectId: string) =>
+    requestBackend<{ total_summaries: number; earliest_date: string | null; latest_date: string | null }>(
+      `/api/projects/${projectId}/insights/stats`,
+    ),
+};
+
 export const auditLogs = {
   list: async (projectId: string, params?: Record<string, string>) => {
     const qs = new URLSearchParams();

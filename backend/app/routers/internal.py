@@ -10,7 +10,7 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
@@ -216,6 +216,200 @@ async def archive_and_delete_project_endpoint(req: ArchiveDeleteRequest):
     logger.info("Task received: archive and delete project %s", req.project_id)
     await archive_and_delete_project(req.project_id, req.deleted_by)
     return {"status": "ok"}
+
+
+@router.post("/generate-daily-insights")
+async def generate_daily_insights():
+    """Generate daily insight reports and send Slack digests.
+
+    Triggered by Cloud Scheduler once per day. For each project:
+    1. Generate yesterday's daily insight report
+    2. Regenerate the current weekly report
+    3. Send a Slack digest if configured
+    """
+    from app.services.insights_generator import (
+        generate_insight_report,
+        get_daily_period,
+        get_previous_period,
+        get_weekly_period,
+    )
+
+    yesterday = (datetime.now(timezone.utc) - timedelta(days=1)).date()
+    today = datetime.now(timezone.utc).date()
+
+    async with async_session() as db:
+        result = await db.execute(
+            select(Project).where(Project.deleted_at.is_(None))
+        )
+        projects = list(result.scalars().all())
+
+    generated = 0
+    digests_sent = 0
+
+    for project in projects:
+        try:
+            async with async_session() as db:
+                creds_result = await db.execute(
+                    select(ProjectCredential).where(
+                        ProjectCredential.project_id == project.id
+                    )
+                )
+                if not creds_result.scalar_one_or_none():
+                    continue
+
+                # Generate daily report for yesterday
+                daily_start, daily_end = get_daily_period(yesterday)
+                prev_start, prev_end = get_previous_period("daily", daily_start, daily_end)
+                daily_report = await generate_insight_report(
+                    db=db,
+                    project_id=project.id,
+                    period_type="daily",
+                    period_start=daily_start,
+                    period_end=daily_end,
+                    previous_period_start=prev_start,
+                    previous_period_end=prev_end,
+                )
+
+                # Regenerate current weekly report
+                weekly_start, weekly_end = get_weekly_period(today)
+                wprev_start, wprev_end = get_previous_period("weekly", weekly_start, weekly_end)
+                await generate_insight_report(
+                    db=db,
+                    project_id=project.id,
+                    period_type="weekly",
+                    period_start=weekly_start,
+                    period_end=weekly_end,
+                    previous_period_start=wprev_start,
+                    previous_period_end=wprev_end,
+                )
+
+                await db.commit()
+
+                if daily_report:
+                    generated += 1
+                    sent = await _send_insights_slack_digest(db, project.id, daily_report)
+                    if sent:
+                        digests_sent += 1
+
+        except Exception as exc:
+            logger.exception("Insight generation failed for project %s", project.id)
+
+    logger.info(
+        "Daily insights: generated %d reports, sent %d Slack digests for %d projects",
+        generated, digests_sent, len(projects),
+    )
+    return {"status": "ok", "reports_generated": generated, "digests_sent": digests_sent}
+
+
+async def _send_insights_slack_digest(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+    report: Any,
+) -> bool:
+    """Send a Slack digest for the given insight report."""
+    from app.models.integration import Integration
+    from app.models.integration_credential import IntegrationCredential
+    from app.services.slack_client import SlackClient
+
+    result = await db.execute(
+        select(Integration)
+        .where(Integration.project_id == project_id, Integration.type == "slack")
+    )
+    if not result.scalar_one_or_none():
+        return False
+
+    creds_result = await db.execute(
+        select(IntegrationCredential)
+        .where(IntegrationCredential.project_id == project_id, IntegrationCredential.type == "slack")
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if not credentials:
+        return False
+
+    config = credentials.config or {}
+    bot_token = config.get("bot_token", "")
+    channel_id = config.get("channel_id", "")
+    if not bot_token or not channel_id:
+        return False
+
+    client = SlackClient(bot_token, channel_id)
+
+    critical = [i for i in report.critical_issues if i.get("severity") == "critical"]
+    high = [i for i in report.critical_issues if i.get("severity") == "high"]
+
+    stats = report.session_stats or {}
+    issue_summary = f"Sessions analyzed: {report.sessions_analyzed}"
+    issue_count_line = f"Issues found: {report.issues_found}"
+    if critical:
+        issue_count_line += f" ({len(critical)} critical)"
+
+    blocks: list[dict] = [
+        {
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": f":bar_chart: Flick Daily Digest — {report.period_start.strftime('%b %d')}",
+            },
+        },
+        {
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": f"{issue_summary} · {issue_count_line}\n\n{report.headline_narrative}",
+            },
+        },
+    ]
+
+    issue_lines = []
+    for item in (critical + high)[:3]:
+        emoji = ":red_circle:" if item.get("severity") == "critical" else ":large_orange_circle:"
+        users = item.get("users_affected", 0)
+        issue_lines.append(f"{emoji} *{item['title']}* — {users} users affected")
+
+    for fp in report.top_friction_points[:2]:
+        if not any(fp.get("page") in line for line in issue_lines):
+            users = fp.get("users_affected", 0)
+            issue_lines.append(f":warning: {fp.get('description', fp.get('page', 'Unknown'))} — {users} users")
+
+    if issue_lines:
+        blocks.append({
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": "\n".join(issue_lines),
+            },
+        })
+    elif report.issues_found == 0:
+        blocks.append({
+            "type": "section",
+            "text": {
+                "type": "mrkdwn",
+                "text": ":white_check_mark: All clear — no critical issues detected yesterday.",
+            },
+        })
+
+    dashboard_url = f"{settings.FRONTEND_URL}/dashboard/insights"
+    blocks.append({
+        "type": "actions",
+        "elements": [
+            {
+                "type": "button",
+                "text": {"type": "plain_text", "text": "View Full Insights"},
+                "url": dashboard_url,
+                "style": "primary",
+            }
+        ],
+    })
+
+    try:
+        await client._post("chat.postMessage", {
+            "channel": client.channel,
+            "blocks": blocks,
+        })
+        return True
+    except Exception as e:
+        logger.warning("Failed to send Slack digest for project %s: %s", project_id, e)
+        return False
 
 
 @router.post("/discover-new-sessions")
