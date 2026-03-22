@@ -42,6 +42,7 @@ from src.posthog_pipeline.ingestion.session_discovery import (
     build_manual_ui_context,
     discover_sessions,
     DiscoveryTriggerMode,
+    MIN_SESSION_DURATION_S,
     SessionDiscoveryContext,
 )
 from app.models.project_context import ProjectContext
@@ -955,9 +956,9 @@ async def _process_single_recording(
             )
 
         session_duration = recording.recording_duration or 0
-        if session_duration < 30:
+        if session_duration < MIN_SESSION_DURATION_S:
             elapsed = int((time.monotonic() - t_start) * 1000)
-            logger.info("Session %s: skipping — too short (%.1fs < 30s)", session_id, session_duration)
+            logger.info("Session %s: skipping — too short (%.1fs < %ds)", session_id, session_duration, MIN_SESSION_DURATION_S)
             return SessionResult(
                 session_id=session_id,
                 status="skipped",

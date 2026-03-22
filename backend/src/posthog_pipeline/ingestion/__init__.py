@@ -3,6 +3,7 @@
 from .orchestrator import SessionIngestionResult, ingest_session_for_analysis
 from .session_discovery import (
     DiscoveryTriggerMode,
+    MIN_SESSION_DURATION_S,
     SessionDiscoveryContext,
     build_manual_ui_context,
     discover_sessions,
@@ -10,6 +11,7 @@ from .session_discovery import (
 
 __all__ = [
     "DiscoveryTriggerMode",
+    "MIN_SESSION_DURATION_S",
     "SessionDiscoveryContext",
     "SessionIngestionResult",
     "build_manual_ui_context",

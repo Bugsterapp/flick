@@ -72,11 +72,17 @@ You analyze hundreds of sessions daily. Only report issues where the team
 would genuinely want to invest time to fix. If you see nothing critical,
 return an empty issues array. No noise. No borderline cases.
 
+## Quantity rule
+Report at most ONE issue per clip. Only if you observe two completely
+separate, equally critical bugs at different timestamps that cannot be
+merged into one report, you may report TWO. Default to 0 or 1.
+Returning 0 issues is the expected outcome for most clips.
+
 ## Additional context about this video clip
 {epoch_context}
 
 ## Output format
-Return a JSON object:
+You MUST return a JSON object with keys "issues" and "summary". Never return a bare array.
 ```json
 {{
   "issues": [
@@ -215,12 +221,17 @@ async def analyze_video_clip(
         logger.warning("Video analysis: failed to parse Gemini response: %s", e)
         return []
 
-    raw_issues = data.get("issues", [])
+    if isinstance(data, list):
+        raw_issues = data
+    else:
+        raw_issues = data.get("issues", [])
     if not isinstance(raw_issues, list):
         return []
 
     issues: list[VideoIssue] = []
     for item in raw_issues:
+        if not isinstance(item, dict):
+            continue
         video_ts_s = item.get("video_timestamp_s", 0)
         if not isinstance(video_ts_s, (int, float)):
             video_ts_s = 0
