@@ -206,8 +206,8 @@ class SlackClient:
             f"{SEVERITY_EMOJI.get(s, ':white_circle:')} {s.capitalize()}: *{c}*"
             for s, c in sorted(
                 severity_counts.items(),
-                key=lambda x: ["critical", "high", "medium", "low"].index(x[0])
-                if x[0] in ["critical", "high", "medium", "low"]
+                key=lambda x: ["critical", "warning", "info"].index(x[0])
+                if x[0] in ["critical", "warning", "info"]
                 else 99,
             )
         )
@@ -233,7 +233,7 @@ class SlackClient:
         ]
 
         top_issues = [
-            i for i in issues if getattr(i, "severity", "") in ("critical", "high")
+            i for i in issues if getattr(i, "severity", "") in ("critical", "warning")
         ][:3]
         if top_issues:
             preview_lines = []

@@ -496,7 +496,7 @@ async def slack_oauth_callback(
         "channel_id": "",
         "channel_name": "",
         "auto_notify": False,
-        "notify_severities": ["critical", "high"],
+        "notify_severities": ["critical", "warning"],
     }
 
     result = await db.execute(
@@ -1043,7 +1043,7 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
             "channel_id": config.get("channel_id", ""),
             "channel_name": config.get("channel_name", ""),
             "auto_notify": bool(config.get("auto_notify")),
-            "notify_severities": config.get("notify_severities", ["critical", "high"]),
+            "notify_severities": config.get("notify_severities", ["critical", "warning"]),
             "has_bot_token": bool(config.get("bot_token")),
         }
     if integration_type == "posthog":
