@@ -82,6 +82,7 @@ class PendingGroupSummary(BaseModel):
     replay_url: Optional[str] = None
     session_id: Optional[str] = None
     review_status: str
+    technical_details: Optional[dict] = None
 
 
 class PendingBundleResponse(BaseModel):
@@ -391,6 +392,7 @@ async def list_pending_issues_grouped(
                 replay_url=canon.replay_url,
                 session_id=canon.session_id,
                 review_status=canon.review_status,
+                technical_details=canon.technical_details,
             )
         )
 

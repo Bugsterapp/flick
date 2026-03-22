@@ -9,6 +9,7 @@ import {
   issues as issuesApi,
   integrations as intApi,
   pendingIssues as pendingApi,
+  videoApi,
 } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
@@ -36,6 +37,7 @@ import {
   Laptop,
   Terminal,
   Wifi,
+  Video,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
@@ -1060,6 +1062,39 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
+                {reviewMode && (() => {
+                  const gcsPath = selectedOcc?.technical_details?.video_clip_gcs_path;
+                  if (!gcsPath || !selectedOcc?.session_id) return null;
+                  const clipIndex = videoApi.parseV2ClipIndex(gcsPath);
+                  if (clipIndex == null) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const { getAccessToken } = await import("@/lib/auth");
+                          const token = await getAccessToken();
+                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex);
+                          const res = await fetch(url, {
+                            headers: { Authorization: `Bearer ${token}` },
+                            redirect: "follow",
+                          });
+                          if (!res.ok) throw new Error(`Failed: ${res.status}`);
+                          const blob = await res.blob();
+                          const blobUrl = URL.createObjectURL(blob);
+                          window.open(blobUrl, "_blank");
+                        } catch {
+                          // silent fail
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
+                      title="Watch the video clip analyzed by the LLM"
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">View Analyzed Clip</span>
+                    </button>
+                  );
+                })()}
                 {posthogExternalUrl && (
                   <a
                     href={posthogExternalUrl}
