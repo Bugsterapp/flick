@@ -34,7 +34,7 @@ from app.routers.integrations import get_valid_posthog_token
 from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
 from app.services.llm_client import traced, current_span
-from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient, PostHogPermissionError
 from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRecordingMetadata
 from src.posthog_pipeline.extraction.pipeline import extract_all_streams
 from src.posthog_pipeline.ingestion.orchestrator import ingest_session_for_analysis
@@ -139,6 +139,20 @@ async def _load_project_clients(project_id: str, db):
     return project, posthog, retrieval_client
 
 
+async def _flag_project_posthog_error(project_id: uuid.UUID, error_message: str) -> None:
+    """Set posthog_status to 'error' on the project so the dashboard shows a warning."""
+    try:
+        async def _do_flag(db):
+            project = await db.get(Project, project_id)
+            if project:
+                project.posthog_status = "error"
+                project.posthog_status_message = error_message
+        await db_retry(_do_flag)
+    except Exception as e:
+        sentry_sdk.capture_exception(e)
+        logger.error("Failed to flag PostHog error on project %s: %s", project_id, e)
+
+
 # ---------------------------------------------------------------------------
 # Cloud Tasks entry point: process a single session
 # ---------------------------------------------------------------------------
@@ -199,6 +213,14 @@ async def process_single_session(
             await _persist_session_result(db, session_result, recording_meta, project.id, run)
 
         await db_retry(_do_persist)
+
+    except PostHogPermissionError as e:
+        sentry_sdk.capture_exception(e)
+        logger.error("PostHog permission error for project %s: %s", project_id, e)
+        error_msg = f"PostHog API key error: missing '{e.scope_hint}' permission. Please update your API key in PostHog."
+        await _flag_project_posthog_error(project_uuid, error_msg)
+        if not await mark_run_failed(run_id, error_message=error_msg):
+            fail_run_progress(run_id, error_message=error_msg)
 
     except Exception as e:
         sentry_sdk.capture_exception(e)
@@ -315,6 +337,14 @@ async def discover_and_enqueue(
                 "Run %s: discovered %d unprocessed sessions, enqueued %d tasks",
                 run_id, len(recordings), enqueued,
             )
+
+        except PostHogPermissionError as e:
+            sentry_sdk.capture_exception(e)
+            logger.error("PostHog permission error during discovery for project %s: %s", project_id, e)
+            error_msg = f"PostHog API key error: missing '{e.scope_hint}' permission. Please update your API key in PostHog."
+            await _flag_project_posthog_error(uuid.UUID(project_id), error_msg)
+            if not await mark_run_failed(run_id, error_message=error_msg):
+                fail_run_progress(run_id, error_message=error_msg)
 
         except Exception as e:
             sentry_sdk.capture_exception(e)
@@ -516,6 +546,14 @@ async def process_replays(
             )
             complete_run_progress(run_id, issues_found=total_issues_found)
 
+        except PostHogPermissionError as e:
+            sentry_sdk.capture_exception(e)
+            logger.error("PostHog permission error during analysis for project %s: %s", project_id, e)
+            error_msg = f"PostHog API key error: missing '{e.scope_hint}' permission. Please update your API key in PostHog."
+            await _flag_project_posthog_error(uuid.UUID(project_id), error_msg)
+            if not await mark_run_failed(run_id, error_message=error_msg):
+                fail_run_progress(run_id, error_message=error_msg)
+
         except Exception as e:
             sentry_sdk.capture_exception(e)
             logger.exception("Analysis failed")
@@ -634,7 +672,7 @@ async def _send_slack_notifications(
     dashboard_url = f"{app_settings.FRONTEND_URL}/dashboard"
     await client.send_analysis_summary(sessions_processed, all_issues, dashboard_url=dashboard_url)
 
-    notify_severities = config.get("notify_severities", ["critical", "high"])
+    notify_severities = config.get("notify_severities", ["critical"])
     matching = [
         i for i in all_issues if i.severity in notify_severities
     ][:5]
@@ -686,9 +724,9 @@ async def _persist_session_summary(
     db.add(summary)
 
 
-_SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
 _RANK_SEVERITY = {v: k for k, v in _SEVERITY_RANK.items()}
-_ESCALATION_THRESHOLDS = [(50, "critical"), (15, "high"), (5, "medium")]
+_ESCALATION_THRESHOLDS = [(50, "critical"), (10, "warning")]
 
 
 async def _upsert_issue_group(
@@ -913,7 +951,7 @@ def _llm_issues_to_issue_dicts(
             "project_id": project_id,
             "session_id": session_id,
             "type": issue_type,
-            "severity": issue_data.get("severity", "medium"),
+            "severity": issue_data.get("severity", "warning"),
             "title": title,
             "description": issue_data.get("description"),
             "affected_element": affected,

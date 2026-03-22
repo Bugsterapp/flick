@@ -61,7 +61,7 @@ CREATE TABLE issue_groups (
     project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     fingerprint VARCHAR(64) NOT NULL,
     type VARCHAR(50) NOT NULL,
-    severity VARCHAR(20) NOT NULL DEFAULT 'medium',
+    severity VARCHAR(20) NOT NULL DEFAULT 'warning',
     title VARCHAR(500) NOT NULL,
     description TEXT,
     affected_element TEXT,

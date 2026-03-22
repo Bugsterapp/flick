@@ -22,6 +22,32 @@ _RETRY_MAX = 3
 _RETRY_BASE_DELAY = 2.0
 _DEFAULT_MAX_CONCURRENT = 6
 
+# Maps request label prefixes to the PostHog API scope they require.
+_LABEL_TO_SCOPE: dict[str, str] = {
+    "test_connection": "session_recording:read",
+    "list_recordings": "session_recording:read",
+    "get_recording": "session_recording:read",
+    "get_snapshot_sources": "session_recording:read",
+    "fetch_snapshot_source": "session_recording:read",
+    "query_session_events": "query:read",
+    "query_filtered_session_ids": "query:read",
+    "get_event_definitions": "query:read",
+    "get_sharing": "sharing_configuration:read",
+    "patch_sharing": "sharing_configuration:write",
+    "refresh_sharing": "sharing_configuration:write",
+}
+
+
+class PostHogPermissionError(Exception):
+    """Raised when PostHog returns 401 or 403, indicating a key/scope problem."""
+
+    def __init__(self, status_code: int, scope_hint: str, detail: str):
+        self.status_code = status_code
+        self.scope_hint = scope_hint
+        super().__init__(
+            f"PostHog {status_code}: {detail} (likely missing scope: {scope_hint})"
+        )
+
 
 def _is_retryable(exc: Exception) -> bool:
     if isinstance(exc, httpx.TimeoutException):
@@ -94,6 +120,13 @@ class PipelinePostHogClient:
                         "%s HTTP %d — %s",
                         label, exc.response.status_code, exc.response.text[:1000],
                     )
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 403):
+                    scope = _LABEL_TO_SCOPE.get(label.split("(")[0], "unknown")
+                    raise PostHogPermissionError(
+                        status_code=exc.response.status_code,
+                        scope_hint=scope,
+                        detail=exc.response.text[:200],
+                    ) from exc
                 if attempt < _RETRY_MAX - 1 and _is_retryable(exc):
                     delay = _retry_delay(exc, attempt)
                     logger.info(
@@ -104,6 +137,82 @@ class PipelinePostHogClient:
                     continue
                 raise
         raise last_exc  # type: ignore[misc]
+
+    async def test_all_permissions(self) -> dict[str, dict]:
+        """Test each required PostHog API scope and return per-scope results.
+
+        Returns a dict like:
+        {
+            "session_recording:read": {"ok": True},
+            "query:read": {"ok": False, "status": 403, "error": "Forbidden"},
+        }
+        """
+        results: dict[str, dict] = {}
+        timeout = min(self.timeout_seconds, 15.0)
+
+        # 1. session_recording:read — GET /session_recordings/?limit=1
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.get(
+                    f"{self.project_base_url}/session_recordings/",
+                    headers=self.headers,
+                    params={"limit": 1},
+                )
+                resp.raise_for_status()
+                results["session_recording:read"] = {"ok": True}
+        except httpx.HTTPStatusError as e:
+            results["session_recording:read"] = {
+                "ok": False,
+                "status": e.response.status_code,
+                "error": e.response.text[:200],
+            }
+        except httpx.RequestError:
+            raise  # network error — can't test anything
+
+        # 2. query:read — POST /query/ with SELECT 1
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(
+                    f"{self.project_base_url}/query/",
+                    headers=self.headers,
+                    json={"query": {"kind": "HogQLQuery", "query": "SELECT 1"}},
+                )
+                resp.raise_for_status()
+                results["query:read"] = {"ok": True}
+        except httpx.HTTPStatusError as e:
+            results["query:read"] = {
+                "ok": False,
+                "status": e.response.status_code,
+                "error": e.response.text[:200],
+            }
+        except httpx.RequestError:
+            raise  # network error — can't test anything
+
+        # 3. sharing_configuration:write — PATCH sharing on a fake session
+        #    404 = scope granted (session doesn't exist); 403 = scope denied
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.patch(
+                    f"{self.project_base_url}/session_recordings/__test__/sharing/",
+                    headers=self.headers,
+                    json={"enabled": True},
+                )
+                resp.raise_for_status()
+                results["sharing_configuration:write"] = {"ok": True}
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                # 404 means scope is granted, session just doesn't exist
+                results["sharing_configuration:write"] = {"ok": True}
+            else:
+                results["sharing_configuration:write"] = {
+                    "ok": False,
+                    "status": e.response.status_code,
+                    "error": e.response.text[:200],
+                }
+        except httpx.RequestError:
+            raise  # network error — can't test anything
+
+        return results
 
     async def test_connection(self) -> dict[str, Any]:
         resp = await self._request_with_retry(

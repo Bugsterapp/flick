@@ -40,15 +40,14 @@ function StatCard({
   );
 }
 
-function SeverityBar({ dist }: { dist: { critical: number; high: number; medium: number; low: number } }) {
-  const total = dist.critical + dist.high + dist.medium + dist.low;
+function SeverityBar({ dist }: { dist: { critical: number; warning: number; info: number } }) {
+  const total = dist.critical + dist.warning + dist.info;
   if (total === 0) return <span className="text-xs text-dark-600/50">--</span>;
 
   const segments = [
     { key: "critical", color: "bg-red-500", count: dist.critical },
-    { key: "high", color: "bg-orange-400", count: dist.high },
-    { key: "medium", color: "bg-yellow-400", count: dist.medium },
-    { key: "low", color: "bg-blue-300", count: dist.low },
+    { key: "warning", color: "bg-amber-400", count: dist.warning },
+    { key: "info", color: "bg-blue-300", count: dist.info },
   ];
 
   return (
@@ -66,9 +65,8 @@ function SeverityBar({ dist }: { dist: { critical: number; high: number; medium:
       </div>
       <span className="text-xs text-dark-600/70 tabular-nums">
         {dist.critical > 0 && <span className="text-red-600">{dist.critical}C </span>}
-        {dist.high > 0 && <span className="text-orange-500">{dist.high}H </span>}
-        {dist.medium > 0 && <span className="text-yellow-600">{dist.medium}M </span>}
-        {dist.low > 0 && <span className="text-blue-500">{dist.low}L</span>}
+        {dist.warning > 0 && <span className="text-amber-500">{dist.warning}W </span>}
+        {dist.info > 0 && <span className="text-blue-500">{dist.info}I</span>}
       </span>
     </div>
   );

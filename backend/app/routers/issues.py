@@ -14,6 +14,7 @@ from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
+from src.posthog_pipeline.client.posthog_client import PostHogPermissionError
 
 logger = logging.getLogger(__name__)
 
@@ -48,9 +49,8 @@ class SourceCount(BaseModel):
 class IssueStatsResponse(BaseModel):
     total: int
     critical: int
-    high: int
-    medium: int
-    low: int
+    warning: int
+    info: int
     open: int
     resolved: int
     by_source: List[SourceCount]
@@ -122,9 +122,8 @@ async def get_issue_stats(
 
     total = await db.scalar(select(func.count()).where(Issue.project_id == pid))
     critical = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "critical"))
-    high = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "high"))
-    medium = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "medium"))
-    low = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "low"))
+    warning = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "warning"))
+    info = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "info"))
     open_count = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "open"))
     resolved = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "resolved"))
 
@@ -137,8 +136,8 @@ async def get_issue_stats(
     by_source = [SourceCount(source=row[0], count=row[1]) for row in source_rows]
 
     return IssueStatsResponse(
-        total=total or 0, critical=critical or 0, high=high or 0,
-        medium=medium or 0, low=low or 0, open=open_count or 0, resolved=resolved or 0,
+        total=total or 0, critical=critical or 0, warning=warning or 0,
+        info=info or 0, open=open_count or 0, resolved=resolved or 0,
         by_source=by_source,
     )
 
@@ -271,14 +270,15 @@ async def enable_replay_embed(
 
     try:
         embed_token = await posthog.enable_sharing(issue.session_id)
+    except PostHogPermissionError as e:
+        logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
+        raise HTTPException(
+            status_code=403,
+            detail=f"PostHog API key missing '{e.scope_hint}' scope. "
+                   "Update your key at PostHog > Settings > Personal API Keys.",
+        )
     except httpx.HTTPStatusError as e:
         logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
-        if e.response.status_code == 403:
-            raise HTTPException(
-                status_code=403,
-                detail="PostHog API key missing 'sharing_configuration:write' scope. "
-                       "Update your key at PostHog > Settings > Personal API Keys.",
-            )
         raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
     except Exception as e:
         logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)

@@ -9,6 +9,7 @@ import {
   issues as issuesApi,
   integrations as intApi,
   pendingIssues as pendingApi,
+  videoApi,
 } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
@@ -36,6 +37,7 @@ import {
   Laptop,
   Terminal,
   Wifi,
+  Video,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
@@ -567,15 +569,12 @@ export function IssueDetailSimplifiedInner() {
 
     // Expected behavior derived from issue type
     const expectedMap: Record<string, string> = {
-      ui_bug: "The UI element should render correctly without visual defects.",
-      visual: "The UI element should render correctly without visual defects.",
-      functional: "The feature should work as intended without errors.",
-      logic: "The feature should work as intended without errors.",
-      performance: "The page or action should complete within acceptable time limits.",
-      crash: "The application should not crash or throw unhandled errors.",
-      error: "The application should not crash or throw unhandled errors.",
-      network: "The network request should succeed and return the expected data.",
-      api: "The network request should succeed and return the expected data.",
+      broken_flow: "The user action should complete successfully without errors or failures.",
+      ux_confusion: "The interface should clearly communicate what actions are available and how to proceed.",
+      performance_block: "The page or action should complete within acceptable time limits without blocking the user.",
+      silent_failure: "The action should produce the correct outcome and the system state should reflect the user's intent.",
+      abandoned_journey: "The user should be able to complete the full flow without dropping off mid-process.",
+      repeated_friction: "The user should be able to complete their task smoothly without repeated attempts or workarounds.",
     };
     const bugType = ((displayGroup as any).type || "").toLowerCase();
     const expectedBehavior = expectedMap[bugType] || "The feature should work without the described issue.";
@@ -1063,6 +1062,39 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
+                {reviewMode && (() => {
+                  const gcsPath = selectedOcc?.technical_details?.video_clip_gcs_path;
+                  if (!gcsPath || !selectedOcc?.session_id) return null;
+                  const clipIndex = videoApi.parseV2ClipIndex(gcsPath);
+                  if (clipIndex == null) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const { getAccessToken } = await import("@/lib/auth");
+                          const token = await getAccessToken();
+                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex);
+                          const res = await fetch(url, {
+                            headers: { Authorization: `Bearer ${token}` },
+                            redirect: "follow",
+                          });
+                          if (!res.ok) throw new Error(`Failed: ${res.status}`);
+                          const blob = await res.blob();
+                          const blobUrl = URL.createObjectURL(blob);
+                          window.open(blobUrl, "_blank");
+                        } catch {
+                          // silent fail
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
+                      title="Watch the video clip analyzed by the LLM"
+                    >
+                      <Video className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">View Analyzed Clip</span>
+                    </button>
+                  );
+                })()}
                 {posthogExternalUrl && (
                   <a
                     href={posthogExternalUrl}

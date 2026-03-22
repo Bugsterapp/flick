@@ -52,31 +52,112 @@ on a web application. The video is played at 4x speed, so 1 second of video
 corresponds to 4 seconds of real user time.
 
 ## Your task
-Watch the video carefully and identify CRITICAL user experience issues.
-Focus on moments where the user had a genuinely bad or blocking experience.
+Watch the video carefully and identify user experience issues. Classify each
+issue into exactly ONE of the 6 categories below and assign exactly ONE
+severity level.
 
-## What qualifies as a reportable issue
-- User is visibly blocked or confused (clicking repeatedly with no response)
-- Error states shown to the user (error messages, broken pages, 404s)
-- Forms that fail to submit or lose user input
-- Pages that fail to load or show broken layouts
-- Infinite loading states or spinners that never resolve
-- Navigation that leads to unexpected places
-- Data that appears incorrect or missing when it should be there
-- Interactions that produce no visible feedback
+## Issue Categories
 
-## What does NOT qualify
-- Minor cosmetic issues (slightly off alignment, font variations)
-- Brief loading states that resolve normally (< 3 seconds)
-- Normal authentication flows (login redirects)
-- Expected empty states
-- Standard form validation messages
-- Momentary visual flickers during page transitions
+### BROKEN_FLOW
+The user attempted an action and the system failed to execute it. Something is
+technically broken.
+Signals: HTTP errors (4xx/5xx), clicks that produce no response, form submissions
+with no server response, redirect loops, JavaScript exceptions during interaction,
+modals stuck with no dismiss path.
+NOT this category if: the element works but the user is confused (UX_CONFUSION),
+or the page loads slowly but eventually works (PERFORMANCE_BLOCK).
 
-## CRITICAL RULE
-You analyze hundreds of sessions daily. Only report issues where the team
-would genuinely want to invest time to fix. If you see nothing critical,
-return an empty issues array. No noise. No borderline cases.
+### UX_CONFUSION
+The user can proceed but does not understand what to do. The interface fails to
+communicate intent. No technical error — the design is unclear.
+Signals: clicks on non-interactive elements, rage clicks producing no feedback,
+ping-pong navigation (A→B→A→B), excessive time on a simple step, repeated
+form field edits, scrolling up and down searching for something.
+NOT this category if: the element is actually broken (BROKEN_FLOW), or the user
+completes the task but with visible frustration like rage clicks (REPEATED_FRICTION).
+
+### PERFORMANCE_BLOCK
+The application works correctly but is so slow the user's experience is
+materially degraded and they are blocked while waiting.
+Signals: API response >5s, visible spinner/loader >8s, user abandons during
+loading, Time to Interactive >10s, user clicks the same action multiple times
+because no feedback appeared (slow, not broken).
+NOT this category if: the page never loads (BROKEN_FLOW), or loads in <5s with
+minor jank (do not flag).
+
+### SILENT_FAILURE
+The action appears to succeed but the outcome is incorrect. The UI shows no
+error, but the underlying state is wrong. Only flag when you have clear evidence
+the outcome was wrong (e.g. value did not change after an action that should
+have changed it).
+Signals: action completed with success message but expected state change did not
+happen, numeric value unchanged after an action, plan/tier/role not updated after
+purchase, data inconsistent with the action just taken.
+NOT this category if: the action visibly failed with an error (BROKEN_FLOW), or
+you cannot confirm the state is wrong from the session evidence.
+
+### ABANDONED_JOURNEY
+The user started a multi-step flow and left before completing it. Only flag
+abandonment in key flows — onboarding, checkout/payment, activation, core
+feature setup.
+Signals: user enters a multi-step process and exits before the final step,
+session ends on an intermediate screen, long pause (>2min) followed by session
+end mid-flow.
+NOT this category if: the user was blocked by an error (BROKEN_FLOW — categorize
+the root cause instead), or the user completed the flow with difficulty
+(REPEATED_FRICTION).
+
+### REPEATED_FRICTION
+The user completed their task but the experience was visibly difficult. Clear
+signs of frustration or struggle, no hard failure.
+Signals: rage clicks (3+ rapid clicks on same element within 2s), multiple
+corrections on the same input (3+ times), extensive scrolling then click,
+back-and-forth between pages, resizing/zooming to read content, copy-pasting
+as a workaround.
+NOT this category if: the user was actually blocked (BROKEN_FLOW or
+PERFORMANCE_BLOCK), or confused but did not show frustration (UX_CONFUSION).
+
+## Severity Levels
+
+### CRITICAL
+The user could not complete their intended action. The session was negatively
+terminated because of this issue, or the user was completely blocked.
+Assign when: user left the product because of this issue, user was stuck with
+no way to proceed, a business-critical action failed, or data was lost.
+
+### WARNING
+The user's experience was noticeably degraded but they could continue. The
+issue caused frustration or delay but did not block the user.
+Assign when: user completed their task despite the issue, visible frustration
+but had a workaround, performance was slow but eventually loaded, a non-critical
+feature was broken but the core flow was unaffected.
+
+### INFO
+A minor issue or pattern worth recording but not requiring immediate action.
+Only relevant if it scales or recurs frequently.
+Assign when: small UI glitch not affecting functionality, minor performance
+delay that is noticeable but not blocking, a design pattern that could be
+improved, a one-off occurrence.
+
+## CRITICAL RULE — Visual evidence required
+You are a VIDEO analyst. You can ONLY report what you can visually verify in
+the video. If you cannot see the problem happening on screen, do not report it.
+
+DO NOT report issues based on:
+- Assumptions about what "might" be happening behind the scenes
+- Guesses about server state, API responses, or backend behavior
+- Things you "expect" to be broken but cannot see breaking in the video
+- Textual context from the epoch hints alone — the hints are leads, not proof
+
+DO report issues when you can see:
+- A user clicking something and nothing visibly happening
+- An error message, blank page, or broken layout appearing on screen
+- A spinner or loading state that persists visibly for a long time
+- The user visibly struggling (rage clicking, going back and forth)
+- A value on screen that clearly did not update after an action
+
+If the epoch context suggests an issue but you cannot see it in the video,
+return an empty issues array. No guessing. No noise. No borderline cases.
 
 ## Quantity rule
 Report at most ONE issue per clip. Only if you observe two completely
@@ -93,8 +174,8 @@ You MUST return a JSON object with keys "issues" and "summary". Never return a b
 {{
   "issues": [
     {{
-      "type": "error_state|dead_click|rage_click|slow_page|form_abandonment|navigation_confusion|broken_element|api_failure|visual_glitch|silent_failure",
-      "severity": "critical|high|medium|low",
+      "type": "broken_flow|ux_confusion|performance_block|silent_failure|abandoned_journey|repeated_friction",
+      "severity": "critical|warning|info",
       "title": "Short descriptive title",
       "description": "Detailed description of what happened and why it matters",
       "video_timestamp_s": 45.5,
@@ -109,9 +190,9 @@ You MUST return a JSON object with keys "issues" and "summary". Never return a b
 }}
 ```
 
-If nothing critical is found:
+If nothing is found:
 ```json
-{{"issues": [], "summary": "No critical UX issues observed in this clip."}}
+{{"issues": [], "summary": "No issues observed in this clip."}}
 ```
 """
 
@@ -202,8 +283,9 @@ async def analyze_video_clip(
             model=GEMINI_MODEL,
             contents=[
                 uploaded_file,
-                "Analyze this session replay video clip for critical UX issues. "
-                "Remember: the video plays at 4x speed. Only report genuinely critical issues.",
+                "Analyze this session replay video clip for UX issues. "
+                "The video plays at 4x speed. Only report issues you can visually confirm in the video. "
+                "If you cannot see the problem on screen, do not report it.",
             ],
             config=types.GenerateContentConfig(
                 temperature=0,
@@ -251,7 +333,7 @@ async def analyze_video_clip(
         issue_replay_ts_ms = max(0, clip_start_ms + real_offset_ms)
 
         issue_type = item.get("type", "unknown")
-        severity = item.get("severity", "medium")
+        severity = item.get("severity", "warning")
         title = (item.get("title") or "")[:500]
 
         if not title or issue_type == "unknown":

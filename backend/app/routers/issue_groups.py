@@ -389,7 +389,6 @@ async def export_feedback(
 
         detection_context = {
             "signal": tech.get("signal"),
-            "category": tech.get("category"),
             "confidence": tech.get("confidence"),
             "confidence_tier": tech.get("confidence_tier"),
             "verification_status": tech.get("verification_status"),

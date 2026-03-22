@@ -6,19 +6,21 @@ import Link from "next/link";
 import { signOut } from "@/lib/auth";
 import { projects as projectsApi, pendingIssues as pendingApi, me as meApi, metrics as metricsApi } from "@/lib/api";
 import {
+  AlertTriangle,
   BarChart3,
   Blocks,
   ClipboardCheck,
   FileText,
   LayoutDashboard,
   Lightbulb,
+  Loader2,
   ScrollText,
   Settings,
   LogOut,
   ChevronDown,
   Plus,
 } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ProjectContext } from "@/lib/project-context";
 import { DashboardAuthContext } from "@/lib/dashboard-auth-context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -58,6 +60,25 @@ export default function DashboardLayout({
   const [authChecked, setAuthChecked] = useState(false);
   const queryClient = useQueryClient();
   const isAuthenticated = authChecked;
+
+  const [posthogClearError, setPosthogClearError] = useState("");
+  const clearPostHogError = useMutation({
+    mutationFn: () => projectsApi.clearPostHogError(currentProject?.id),
+    onSuccess: () => {
+      setPosthogClearError("");
+      setCurrentProject((prev: any) => prev ? { ...prev, posthog_status: "ok", posthog_status_message: null } : prev);
+      window.dispatchEvent(new Event("projects:changed"));
+    },
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && Array.isArray(detail?.missing_scopes)) {
+        setPosthogClearError(`Still missing: ${detail.missing_scopes.join(", ")}`);
+      } else {
+        setPosthogClearError(err?.message || "Verification failed");
+      }
+      setTimeout(() => setPosthogClearError(""), 6000);
+    },
+  });
 
   useEffect(() => {
     const cached = readCachedProjects();
@@ -359,6 +380,27 @@ export default function DashboardLayout({
 
       {/* Main content */}
       <main className="flex-1 flex flex-col min-h-screen md:h-screen overflow-y-auto relative z-10 bg-white md:border-l border-dark-900/10">
+        {currentProject?.posthog_status === "error" && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-3 shrink-0">
+            <div className="flex items-center gap-3">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span className="text-sm text-amber-800 font-medium flex-1">
+                {currentProject.posthog_status_message || "PostHog API key permission error detected. Please update your API key."}
+              </span>
+              <button
+                onClick={() => clearPostHogError.mutate()}
+                disabled={clearPostHogError.isPending}
+                className="text-xs font-semibold text-amber-700 hover:text-amber-900 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+              >
+                {clearPostHogError.isPending && <Loader2 className="h-3 w-3 animate-spin" />}
+                I&apos;ve fixed this
+              </button>
+            </div>
+            {posthogClearError && (
+              <p className="text-xs text-red-600 font-medium mt-2 ml-7">{posthogClearError}</p>
+            )}
+          </div>
+        )}
         {(currentProject || canRenderWithoutProject) && authChecked ? (
           <ProjectContext.Provider value={currentProject}>
             <DashboardAuthContext.Provider value={{ isAdmin, isAuthenticated }}>

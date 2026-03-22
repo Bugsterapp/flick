@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SeverityBadge } from "./SeverityBadge";
 import { TypeBadge } from "./TypeBadge";
 import { formatDate } from "@/lib/utils";
-import { CheckCircle2, MessageSquare, Send, Trash2, Loader2, MousePointerClick, AlertTriangle, MonitorX, Hourglass, NavigationOff, Ban, Frown } from "lucide-react";
+import { CheckCircle2, MessageSquare, Send, Trash2, Loader2, MousePointerClick, AlertTriangle, MonitorX, Hourglass, NavigationOff, Ban } from "lucide-react";
 
 interface Issue {
   id: string;
@@ -22,13 +22,12 @@ interface Issue {
 function getTypeIcon(type: string) {
   const props = { className: "w-4 h-4 text-dark-600" };
   switch (type) {
-    case "rage_click": return <MousePointerClick {...props} />;
-    case "dead_click": return <MonitorX {...props} />;
-    case "error_state": return <AlertTriangle {...props} className="w-4 h-4 text-red-500" />;
-    case "slow_page": return <Hourglass {...props} />;
-    case "navigation_confusion": return <NavigationOff {...props} />;
-    case "broken_element": return <Ban {...props} />;
-    case "api_failure": return <Frown {...props} className="w-4 h-4 text-red-500" />;
+    case "broken_flow": return <AlertTriangle {...props} className="w-4 h-4 text-red-500" />;
+    case "ux_confusion": return <NavigationOff {...props} />;
+    case "performance_block": return <Hourglass {...props} />;
+    case "silent_failure": return <MonitorX {...props} />;
+    case "abandoned_journey": return <Ban {...props} />;
+    case "repeated_friction": return <MousePointerClick {...props} />;
     default: return <AlertTriangle {...props} />;
   }
 }

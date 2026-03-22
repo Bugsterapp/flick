@@ -14,6 +14,7 @@ from app.models.project_access import ProjectAccess
 from app.models.project_credential import ProjectCredential
 from app.auth import AuthUser, get_current_user, is_admin, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
+from src.posthog_pipeline.client.posthog_client import PostHogPermissionError
 from app.services.cloud_tasks import is_cloud_tasks_enabled, enqueue_archive_and_delete
 from app.routers.integrations import get_valid_posthog_token
 from app.services.project_access import (
@@ -61,6 +62,8 @@ class ProjectResponse(BaseModel):
     posthog_project_id: str
     review_required: bool = False
     analysis_filters: Optional[dict] = None
+    posthog_status: str = "ok"
+    posthog_status_message: Optional[str] = None
     created_at: str
 
     class Config:
@@ -100,25 +103,29 @@ async def create_project(req: ProjectCreate, user: AuthUser = Depends(get_curren
         project_id=req.posthog_project_id,
     )
     try:
-        await client.test_connection()
-    except httpx.HTTPStatusError as e:
-        status_code = e.response.status_code
-        if status_code in (401, 403):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    "PostHog credentials were rejected. Use a Personal API Key with access to "
-                    "Session Recordings for this project, and verify the Project ID."
-                ),
-            )
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Could not validate PostHog connection (HTTP {status_code}).",
-        )
+        results = await client.test_all_permissions()
     except httpx.RequestError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Could not reach PostHog host. Check the PostHog host URL and your network access.",
+        )
+
+    # A 401 on any probe means the key itself is invalid
+    for scope, result in results.items():
+        if result.get("status") == 401:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="PostHog API key is invalid or expired. Please create a new Personal API Key.",
+            )
+
+    missing = [scope for scope, result in results.items() if not result["ok"]]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "Your PostHog API key is missing required permissions.",
+                "missing_scopes": missing,
+            },
         )
 
     project = Project(
@@ -159,6 +166,8 @@ def _project_response(p: Project) -> ProjectResponse:
         posthog_project_id=p.posthog_project_id,
         review_required=p.review_required,
         analysis_filters=p.analysis_filters,
+        posthog_status=p.posthog_status or "ok",
+        posthog_status_message=p.posthog_status_message,
         created_at=p.created_at.isoformat(),
     )
 
@@ -359,13 +368,13 @@ async def list_posthog_event_definitions(
 
     try:
         events = await client.get_event_definitions(search=search, limit=limit)
+    except PostHogPermissionError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"PostHog rejected the request — check API key permissions ({e.scope_hint} scope required).",
+        )
     except httpx.HTTPStatusError as e:
         code = e.response.status_code
-        if code in (401, 403):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="PostHog rejected the request — check API key permissions (event_definition:read scope required).",
-            )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=f"PostHog API error (HTTP {code})",
@@ -377,3 +386,58 @@ async def list_posthog_event_definitions(
         )
 
     return {"events": events}
+
+
+@router.post("/{project_id}/posthog/clear-error")
+async def clear_posthog_error(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Re-validate PostHog permissions and clear the error status if all pass."""
+    project = await get_project_for_user_or_admin(db, project_id, user)
+
+    cred_result = await db.execute(
+        select(ProjectCredential).where(
+            ProjectCredential.project_id == project.id
+        )
+    )
+    credentials = cred_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="PostHog credentials not found for this project",
+        )
+
+    oauth_token = await get_valid_posthog_token(project.id, db)
+    api_key = oauth_token or credentials.posthog_api_key
+
+    client = PostHogClient(
+        api_key=api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+
+    try:
+        results = await client.test_all_permissions()
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not reach PostHog host.",
+        )
+
+    missing = [scope for scope, result in results.items() if not result["ok"]]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message": "PostHog API key is still missing required permissions.",
+                "missing_scopes": missing,
+            },
+        )
+
+    project.posthog_status = "ok"
+    project.posthog_status_message = None
+    await db.commit()
+
+    return {"ok": True}
