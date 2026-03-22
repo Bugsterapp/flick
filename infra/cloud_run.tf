@@ -79,6 +79,16 @@ resource "google_cloud_run_v2_service" "backend" {
         value = "false"
       }
 
+      # Video storage
+      env {
+        name  = "VIDEO_GCS_BUCKET"
+        value = google_storage_bucket.session_videos.name
+      }
+      env {
+        name  = "VIDEO_GCS_PREFIX"
+        value = "session-videos"
+      }
+
       # OAuth redirect URIs derived from frontend URL
       env {
         name  = "LINEAR_OAUTH_REDIRECT_URI"

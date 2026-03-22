@@ -97,6 +97,53 @@ def video_exists_in_gcs(project_id: str, session_id: str) -> bool:
         return False
 
 
+def _v2_gcs_path(
+    project_id: str, session_id: str, clip_filename: str,
+) -> str:
+    prefix = settings.VIDEO_GCS_PREFIX.strip("/")
+    return f"{prefix}/v2-clips/{project_id}/{session_id}/{clip_filename}"
+
+
+def upload_v2_clip(
+    local_path: Path,
+    project_id: str,
+    session_id: str,
+    clip_index: int,
+) -> str:
+    """Upload a V2 analysis clip to GCS. Returns the gs:// URI."""
+    ext = local_path.suffix or ".webm"
+    content_type = "video/mp4" if ext == ".mp4" else "video/webm"
+    filename = f"clip_{clip_index}{ext}"
+
+    bucket = _get_bucket()
+    gcs_path = _v2_gcs_path(project_id, session_id, filename)
+    blob = bucket.blob(gcs_path)
+    blob.upload_from_filename(str(local_path), content_type=content_type)
+    uri = f"gs://{settings.VIDEO_GCS_BUCKET}/{gcs_path}"
+    logger.info("Uploaded V2 clip %s -> %s", local_path.name, uri)
+    return uri
+
+
+def generate_v2_clip_signed_url(
+    project_id: str,
+    session_id: str,
+    clip_index: int,
+    ext: str = ".mp4",
+    expiry_minutes: Optional[int] = None,
+) -> str:
+    """Generate a signed URL for a V2 analysis clip."""
+    filename = f"clip_{clip_index}{ext}"
+    bucket = _get_bucket()
+    gcs_path = _v2_gcs_path(project_id, session_id, filename)
+    blob = bucket.blob(gcs_path)
+    if not blob.exists():
+        raise FileNotFoundError(f"V2 clip not found: {gcs_path}")
+    minutes = expiry_minutes or settings.VIDEO_SIGNED_URL_EXPIRY_MINUTES
+    return blob.generate_signed_url(
+        version="v4", expiration=timedelta(minutes=minutes), method="GET",
+    )
+
+
 def delete_session_video(project_id: str, session_id: str) -> None:
     bucket = _get_bucket()
     prefix = _gcs_path(project_id, session_id, "")

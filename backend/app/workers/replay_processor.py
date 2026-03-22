@@ -34,7 +34,7 @@ from app.services.analysis_progress import (
 from app.routers.integrations import get_valid_posthog_token
 from app.config import settings as app_settings
 from app.services.slack_client import SlackClient
-from app.services.llm_client import traced, current_span
+from app.services.llm_client import create_gemini_genai_client, traced, current_span
 from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
 from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRecordingMetadata
 from src.posthog_pipeline.detection.engine import run_all_detectors, DetectorStats
@@ -880,6 +880,8 @@ def _llm_issues_to_issue_dicts(
         }
         if braintrust_trace_url:
             tech["braintrust_trace_url"] = braintrust_trace_url
+        if issue_data.get("video_clip_gcs_path"):
+            tech["video_clip_gcs_path"] = issue_data["video_clip_gcs_path"]
         if replay_ts_ms is not None:
             tech["replay_timestamp_ms"] = replay_ts_ms
             total_secs = int(replay_ts_ms) // 1000
@@ -1313,9 +1315,7 @@ async def _process_single_recording(
                 current_session_total=session_total,
             )
 
-            from app.config import settings as _settings
-            from google.genai import Client as _GenAIClient
-            _agent_client = _GenAIClient(api_key=_settings.GEMINI_API_KEY)
+            _agent_client = create_gemini_genai_client()
 
             llm_issues = await run_agent_analysis(
                 gemini_client=_agent_client,
@@ -1327,6 +1327,42 @@ async def _process_single_recording(
             )
             if llm_issues:
                 detection_source = "agentic"
+
+        elif detection_mode == "video_v2":
+            # --- Video V2 analysis path ---
+            # Full video-based pipeline: epoch selection → clip recording
+            # → Gemini video analysis → LLM judge (placeholder).
+            from app.workers.video_analysis_pipeline import run_video_v2_pipeline
+
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_v2_extraction",
+                message=f"Phase 2: V2 video pipeline — extracting + epoch selection {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
+
+            llm_issues = await run_video_v2_pipeline(
+                ingestion_result=ingestion_result,
+                events=events,
+                session_duration=session_duration,
+                session_start_ms=session_start_ms,
+                session_id=session_id,
+                project_id=str(project_id),
+                llm_client=llm_client,
+                product_context=memory.product_context_text if memory else None,
+            )
+            if llm_issues:
+                detection_source = "video_v2"
 
         else:
             # --- Signal-guided analysis path ---
