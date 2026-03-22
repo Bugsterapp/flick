@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import Boolean, String, DateTime, ForeignKey
+from sqlalchemy import Boolean, String, Text, DateTime, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 
@@ -21,6 +21,8 @@ class Project(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
     analysis_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True, default=None)
+    posthog_status: Mapped[str] = mapped_column(String(20), default="ok", server_default="ok")
+    posthog_status_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default=None)
 
     credentials = relationship(
         "ProjectCredential",
