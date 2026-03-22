@@ -1,3 +1,6 @@
+#[allow(dead_code)]
+mod ui;
+
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
 use reqwest::StatusCode;
@@ -40,7 +43,7 @@ fn main() {
         .expect("Failed to create tokio runtime");
 
     if let Err(e) = rt.block_on(run(cli)) {
-        eprintln!("Error: {e}");
+        ui::error(&format!("{e}"));
         std::process::exit(1);
     }
 }
@@ -71,6 +74,12 @@ async fn get_bug_report(api_url: &str, project_id: &str, group_id: &str, token: 
         group_id
     );
 
+    let spinner = if ui::is_tty() {
+        Some(ui::spinner("Fetching bug report…"))
+    } else {
+        None
+    };
+
     let client = reqwest::Client::new();
     let resp = client
         .get(&url)
@@ -79,25 +88,34 @@ async fn get_bug_report(api_url: &str, project_id: &str, group_id: &str, token: 
         .await
         .context("Failed to connect to Flick API")?;
 
+    if let Some(sp) = &spinner {
+        sp.finish_and_clear();
+    }
+
     let status = resp.status();
     match status {
         StatusCode::OK => {
             let body = resp.text().await.context("Failed to read response body")?;
-            print!("{}", body);
+            if ui::is_tty() {
+                ui::print_bug_report(&body);
+            } else {
+                print!("{}", body);
+            }
             Ok(())
         }
         StatusCode::UNAUTHORIZED => {
-            bail!(
-                "Authentication failed (401). Your token may be expired.\n\
-                 Get a fresh token from the Flick web app and set FLICK_TOKEN."
-            )
+            ui::error_with_hint(
+                "Authentication failed (401).",
+                "Your token may be expired. Get a fresh one from the Flick web app and set FLICK_TOKEN.",
+            );
+            bail!("authentication failed")
         }
         StatusCode::NOT_FOUND => {
-            bail!(
-                "Issue group not found (404). Check your project_id and group_id.\n\
-                 These are UUIDs from the Flick dashboard URL:\n\
-                 https://app.flickai.co/dashboard/<project_id>/issues?issue=<group_id>"
-            )
+            ui::error_with_hint(
+                "Issue group not found (404).",
+                "Check your project_id and group_id — these are UUIDs from the Flick dashboard URL.",
+            );
+            bail!("issue group not found")
         }
         _ => {
             let body = resp.text().await.unwrap_or_default();
