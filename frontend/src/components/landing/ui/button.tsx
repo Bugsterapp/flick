@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -99,13 +100,13 @@ export function Button({
 
   if (href) {
     return (
-      <a
+      <Link
         href={href}
         className={classes}
         onMouseEnter={animateLabel}
       >
         {typeof children === "string" ? displayLabel : children}
-      </a>
+      </Link>
     );
   }
 
