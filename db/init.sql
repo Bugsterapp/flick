@@ -189,6 +189,7 @@ CREATE TABLE insight_reports (
     sessions_analyzed INT NOT NULL DEFAULT 0,
     issues_found INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE,
     UNIQUE(project_id, period_type, period_start)
 );
 

@@ -363,7 +363,7 @@ async def _upsert_report(
         existing.session_stats = session_stats
         existing.sessions_analyzed = sessions_analyzed
         existing.issues_found = issues_found
-        existing.created_at = datetime.now(timezone.utc)
+        existing.updated_at = datetime.now(timezone.utc)
         return existing
 
     report = InsightReport(

@@ -218,25 +218,35 @@ function EmptyState({ totalSummaries }: { totalSummaries: number }) {
   );
 }
 
+/** Split text into segments, bolding numbers and stat phrases */
+function BoldedText({ text, className }: { text: string; className?: string }) {
+  const parts = text.split(/(\d+%?|\d+\s+(?:users?|sessions?))/gi);
+  return (
+    <span>
+      {parts.map((part, i) =>
+        /^(\d+%?|\d+\s+(?:users?|sessions?))$/i.test(part) ? (
+          <strong key={i} className={className || "font-semibold"}>
+            {part}
+          </strong>
+        ) : (
+          <span key={i}>{part}</span>
+        )
+      )}
+    </span>
+  );
+}
+
 /** Parse the headline narrative into bullet-style highlights with bold key facts */
 function NarrativeHighlights({ text }: { text: string }) {
-  // Split into sentences
   const sentences = text
     .split(/(?<=[.!])\s+/)
     .filter((s) => s.trim().length > 0);
 
   if (sentences.length <= 1) {
-    // Single sentence — bold numbers and percentages
     return (
-      <p
-        className="text-sm text-dark-900 leading-relaxed"
-        dangerouslySetInnerHTML={{
-          __html: text.replace(
-            /(\d+%?|\d+\s+(?:users?|sessions?))/gi,
-            '<strong class="font-semibold text-dark-900">$1</strong>'
-          ),
-        }}
-      />
+      <p className="text-sm text-dark-900 leading-relaxed">
+        <BoldedText text={text} className="font-semibold text-dark-900" />
+      </p>
     );
   }
 
@@ -245,14 +255,7 @@ function NarrativeHighlights({ text }: { text: string }) {
       {sentences.map((sentence, i) => (
         <li key={i} className="flex items-start gap-2 text-sm text-dark-900">
           <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-amber-400 shrink-0" />
-          <span
-            dangerouslySetInnerHTML={{
-              __html: sentence.trim().replace(
-                /(\d+%?|\d+\s+(?:users?|sessions?))/gi,
-                '<strong class="font-semibold">$1</strong>'
-              ),
-            }}
-          />
+          <BoldedText text={sentence.trim()} />
         </li>
       ))}
     </ul>

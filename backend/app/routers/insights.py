@@ -148,13 +148,13 @@ async def get_insight_sessions(
         try:
             query = query.where(SessionSummary.session_date >= date.fromisoformat(date_from))
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail="Invalid date_from format, use YYYY-MM-DD")
 
     if date_to:
         try:
             query = query.where(SessionSummary.session_date <= date.fromisoformat(date_to))
         except ValueError:
-            pass
+            raise HTTPException(status_code=400, detail="Invalid date_to format, use YYYY-MM-DD")
 
     query = query.limit(limit)
     result = await db.execute(query)

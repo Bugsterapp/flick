@@ -283,13 +283,13 @@ async def generate_daily_insights():
                     previous_period_end=wprev_end,
                 )
 
-                await db.commit()
-
                 if daily_report:
                     generated += 1
                     sent = await _send_insights_slack_digest(db, project.id, daily_report)
                     if sent:
                         digests_sent += 1
+
+                await db.commit()
 
         except Exception as exc:
             logger.exception("Insight generation failed for project %s", project.id)
