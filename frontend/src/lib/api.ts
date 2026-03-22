@@ -120,8 +120,10 @@ export const projects = {
     }>(`/api/projects/${projectId}/posthog/event-definitions${qs ? `?${qs}` : ""}`);
   },
 
-  clearPostHogError: (id: string) =>
-    requestBackend<{ ok: boolean }>(`/api/projects/${id}/posthog/clear-error`, { method: "POST" }),
+  clearPostHogError: (id: string | undefined) =>
+    id
+      ? requestBackend<{ ok: boolean }>(`/api/projects/${id}/posthog/clear-error`, { method: "POST" })
+      : Promise.reject(new Error("No project selected")),
 };
 
 export const projectMembers = {

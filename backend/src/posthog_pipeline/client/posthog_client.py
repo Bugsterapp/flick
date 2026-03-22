@@ -185,14 +185,17 @@ class PipelinePostHogClient:
                 "status": e.response.status_code,
                 "error": e.response.text[:200],
             }
+        except httpx.RequestError:
+            raise  # network error — can't test anything
 
-        # 3. sharing_configuration:write — GET sharing on a fake session
+        # 3. sharing_configuration:write — PATCH sharing on a fake session
         #    404 = scope granted (session doesn't exist); 403 = scope denied
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
-                resp = await client.get(
+                resp = await client.patch(
                     f"{self.project_base_url}/session_recordings/__test__/sharing/",
                     headers=self.headers,
+                    json={"enabled": True},
                 )
                 resp.raise_for_status()
                 results["sharing_configuration:write"] = {"ok": True}
@@ -206,6 +209,8 @@ class PipelinePostHogClient:
                     "status": e.response.status_code,
                     "error": e.response.text[:200],
                 }
+        except httpx.RequestError:
+            raise  # network error — can't test anything
 
         return results
 
