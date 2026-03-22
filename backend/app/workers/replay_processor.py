@@ -145,7 +145,6 @@ async def process_single_session(
     project_id: str,
     run_id: str,
     session_id: str,
-    detection_mode: str = "video_v2",
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
 ) -> None:
@@ -229,7 +228,6 @@ async def discover_and_enqueue(
     session_count: int = 25,
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
-    detection_mode: str = "video_v2",
     filters: Optional[dict] = None,
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
@@ -306,7 +304,6 @@ async def discover_and_enqueue(
                     project_id=project_id,
                     run_id=run_id,
                     session_id=rec.id,
-                    detection_mode=detection_mode,
                     custom_event=custom_event,
                     investigation_context=investigation_context,
                 )
@@ -334,7 +331,6 @@ async def process_replays(
     session_count: int = 25,
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
-    detection_mode: str = "video_v2",
     filters: Optional[dict] = None,
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
@@ -1024,6 +1020,7 @@ async def _process_single_recording(
             session_id=session_id,
             project_id=str(project_id),
             llm_client=llm_client,
+            streams=streams,
             product_context=memory.product_context_text if memory else None,
         )
         detection_source = "video_v2" if llm_issues else "none"
