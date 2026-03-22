@@ -143,7 +143,6 @@ async def process_session(req: ProcessSessionRequest):
         project_id=req.project_id,
         run_id=req.run_id,
         session_id=req.session_id,
-        detection_mode=req.detection_mode,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
     )
@@ -166,7 +165,6 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         session_count=req.session_count,
         force_reprocess=req.force_reprocess,
         session_ids=req.session_ids,
-        detection_mode=req.detection_mode,
         filters=req.filters,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
@@ -278,7 +276,6 @@ async def discover_new_sessions():
                 run_id=str(run.id),
                 session_count=settings.MAX_SESSIONS_PER_ANALYSIS,
                 force_reprocess=False,
-                detection_mode="unified",
             )
             enqueued_runs += 1
         except Exception as exc:
