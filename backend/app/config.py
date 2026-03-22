@@ -44,6 +44,8 @@ class Settings(BaseSettings):
 
     # Video reconstruction
     VIDEO_OUTPUT_DIR: str = "session_videos"
+    VIDEO_DEBUG_ARCHIVE_ENABLED: bool = False
+    VIDEO_DEBUG_ARCHIVE_DIR: str = "session_videos/debug_archive"
     VIDEO_MAX_SESSION_DURATION_S: int = 600
     VIDEO_REPLAY_SPEED: int = 4
     VIDEO_GCS_BUCKET: str = ""
