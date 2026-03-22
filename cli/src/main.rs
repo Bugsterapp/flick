@@ -15,13 +15,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Fetch a formatted bug report for an issue group
+    /// Fetch a formatted bug report for an issue
     GetIssue {
         /// Flick project UUID
         project_id: String,
 
-        /// Issue group UUID (visible in the Flick dashboard URL as ?issue=<group_id>)
-        group_id: String,
+        /// Issue ID (visible in the Flick dashboard URL as ?issue=<issue_id>)
+        issue_id: String,
 
         /// Backend API base URL
         #[arg(long, env = "FLICK_API_URL", default_value = "http://localhost:8000")]
@@ -52,7 +52,7 @@ async fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Commands::GetIssue {
             project_id,
-            group_id,
+            issue_id,
             api_url,
             token,
         } => {
@@ -61,7 +61,7 @@ async fn run(cli: Cli) -> Result<()> {
                  You can get your token from the Flick web app (browser dev tools → Application → supabase auth token)."
             )?;
 
-            get_bug_report(&api_url, &project_id, &group_id, &token).await
+            get_bug_report(&api_url, &project_id, &issue_id, &token).await
         }
     }
 }
@@ -112,10 +112,10 @@ async fn get_bug_report(api_url: &str, project_id: &str, group_id: &str, token: 
         }
         StatusCode::NOT_FOUND => {
             ui::error_with_hint(
-                "Issue group not found (404).",
-                "Check your project_id and group_id — these are UUIDs from the Flick dashboard URL.",
+                "Issue not found (404).",
+                "Check your project_id and issue_id — these are UUIDs from the Flick dashboard URL.",
             );
-            bail!("issue group not found")
+            bail!("issue not found")
         }
         _ => {
             let body = resp.text().await.unwrap_or_default();
