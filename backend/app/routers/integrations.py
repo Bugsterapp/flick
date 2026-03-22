@@ -1001,7 +1001,7 @@ def _format_linear_description_from_group(group: IssueGroup) -> str:
 
 
 def _severity_to_linear_priority(severity: str) -> int:
-    return {"critical": 1, "high": 2, "medium": 3, "low": 4}.get(severity, 3)
+    return {"critical": 1, "warning": 2, "info": 3}.get(severity, 2)
 
 
 async def _get_integration_config(project_id: uuid.UUID, integration_type: str, db: AsyncSession) -> dict:

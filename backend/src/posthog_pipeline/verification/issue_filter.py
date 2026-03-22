@@ -11,18 +11,21 @@ from app.services.llm_client import traced, current_span
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """\
-You are an expert QA Engineer and UX/UI Specialist analyzing bugs found in a single user session replay.
+You are an expert QA Engineer analyzing bugs found in a single user session replay.
 You will be provided with a list of potential issues detected during the session.
 
-Your task is to review all the issues and select MAXIMUM ONE (1) issue that is the most critical and has the highest confidence of being a real, actionable bug.
+Your task is to review all the issues and select MAXIMUM ONE (1) issue that is the most impactful and has the highest confidence of being a real, actionable bug.
 EXCEPTION: In extremely rare cases where there are TWO distinctly different, hyper-critical issues that absolutely must both be reported, you may select TWO (2). 
-Never select more than 2 issues under any circumstances. If no issues are truly critical or have high confidence, you may select zero (0) issues.
+Never select more than 2 issues under any circumstances. If no issues are truly worth reporting or have high confidence, you may select zero (0) issues.
 
-Prioritization rules:
-1. UI/UX issues with clear evidence (e.g. from screenshots or clear DOM state) that severely impact the user experience are top priority.
-2. Critical errors (e.g., application crashes, unhandled exceptions breaking the flow, blank screens, major layout breakages) are high priority.
-3. Ignore minor visual glitches, non-user-facing console warnings, or low-confidence heuristic guesses if there is a more critical issue available.
-4. If multiple issues represent the same root cause (e.g., a failing network request causing a UI error), pick the one that best describes the user impact.
+Prioritization rules (by category priority):
+1. BROKEN_FLOW issues (user blocked by a technical failure) are top priority, especially with severity=critical.
+2. SILENT_FAILURE issues (action appeared to succeed but outcome is wrong) are high priority due to their hidden nature.
+3. PERFORMANCE_BLOCK issues (user materially blocked by slowness) are high priority when severity=critical.
+4. ABANDONED_JOURNEY issues in key flows (onboarding, checkout, activation) are important if the user clearly gave up.
+5. UX_CONFUSION and REPEATED_FRICTION are lower priority unless severity=critical.
+6. Ignore info-severity issues if a more impactful issue is available.
+7. If multiple issues represent the same root cause (e.g., a failing network request causing a UI error), pick the one that best describes the user impact.
 
 Return your response strictly as a JSON object with a single key "selected_indices" containing an array of integers representing the zero-based indices of the issues you have selected from the input list.
 
@@ -136,12 +139,12 @@ def _fallback_filter(issues: list[dict]) -> list[dict]:
     if not issues:
         return []
         
-    severity_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+    severity_rank = {"critical": 3, "warning": 2, "info": 1}
     
     # Sort descending by severity
     sorted_issues = sorted(
         issues, 
-        key=lambda i: severity_rank.get(i.get("severity", "low").lower(), 0), 
+        key=lambda i: severity_rank.get(i.get("severity", "info").lower(), 0), 
         reverse=True
     )
     

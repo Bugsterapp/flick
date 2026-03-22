@@ -1,22 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Users } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 const SEVERITY_COLORS: Record<string, string> = {
   critical: "bg-red-500",
-  high: "bg-orange-500",
-  medium: "bg-yellow-400",
-  low: "bg-gray-400",
-  improvement: "bg-sky-400",
+  warning: "bg-amber-400",
+  info: "bg-blue-400",
 };
 
 const SEVERITY_LABELS: Record<string, string> = {
   critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-  improvement: "Improvement",
+  warning: "Warning",
+  info: "Info",
 };
 
 function timeAgo(dateStr: string): string {
@@ -36,23 +32,36 @@ function timeAgo(dateStr: string): string {
 
 export function IssueTableRow({ group }: { group: any }) {
   const userCount = group.affected_users?.length ?? 0;
+  const isHighImpact = group.session_count > 1;
   return (
     <Link
       href={`/dashboard/issues/${group.id}`}
-      className="group grid grid-cols-[auto_1fr_80px_60px_100px] gap-4 items-center px-4 py-3 hover:bg-[#FAFAFA] transition-colors"
+      className="group grid grid-cols-[auto_1fr_80px_80px_80px_80px_24px] gap-4 items-center px-4 py-3 hover:bg-vanilla-200/50 transition-colors"
     >
       <div title={SEVERITY_LABELS[group.severity] || group.severity} className={`w-2 h-2 rounded-full shrink-0 ${SEVERITY_COLORS[group.severity] || "bg-gray-400"}`} />
-      <h3 className="text-sm font-medium text-dark-900 truncate">{group.title}</h3>
-      <span className="text-[11px] font-mono text-dark-600/50 text-center">
-        {group.session_count} sess.
+      <div className="min-w-0 flex flex-col">
+        <h3 className={`text-sm text-dark-900 transition-colors truncate ${isHighImpact ? "font-semibold" : "font-medium"}`}>
+          {group.title}
+        </h3>
+        <span className="text-[11px] text-dark-600/70 font-mono truncate mt-0.5">
+          {group.affected_element || group.description || "No preview available"}
+        </span>
+      </div>
+      <span className="text-[11px] font-mono text-dark-900 text-center">
+        {group.session_count}
       </span>
-      <span className="text-[11px] font-mono text-dark-600/50 text-center inline-flex items-center justify-center gap-1">
-        <Users className="h-3 w-3" />
+      <span className="text-[11px] font-mono text-dark-900 text-center">
         {userCount}
       </span>
-      <span className="text-xs font-mono text-dark-600/40 text-right">
+      <span className="text-xs font-mono text-dark-600/50 text-center">
+        {timeAgo(group.first_seen)}
+      </span>
+      <span className="text-xs font-mono text-dark-600/50 text-right">
         {timeAgo(group.last_seen)}
       </span>
+      <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+        <ChevronRight className="h-4 w-4 text-dark-400" />
+      </div>
     </Link>
   );
 }

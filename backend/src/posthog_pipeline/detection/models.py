@@ -20,8 +20,7 @@ class FindingEvidence(BaseModel):
 
 class Finding(BaseModel):
     detector: str
-    severity: Literal["low", "medium", "high", "critical"]
-    category: Literal["visual", "performance", "logic", "navigation"]
+    severity: Literal["critical", "warning", "info"]
     signal: str
     description: str
     timestamp: int

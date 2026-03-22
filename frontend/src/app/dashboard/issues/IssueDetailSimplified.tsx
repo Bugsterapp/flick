@@ -567,15 +567,12 @@ export function IssueDetailSimplifiedInner() {
 
     // Expected behavior derived from issue type
     const expectedMap: Record<string, string> = {
-      ui_bug: "The UI element should render correctly without visual defects.",
-      visual: "The UI element should render correctly without visual defects.",
-      functional: "The feature should work as intended without errors.",
-      logic: "The feature should work as intended without errors.",
-      performance: "The page or action should complete within acceptable time limits.",
-      crash: "The application should not crash or throw unhandled errors.",
-      error: "The application should not crash or throw unhandled errors.",
-      network: "The network request should succeed and return the expected data.",
-      api: "The network request should succeed and return the expected data.",
+      broken_flow: "The user action should complete successfully without errors or failures.",
+      ux_confusion: "The interface should clearly communicate what actions are available and how to proceed.",
+      performance_block: "The page or action should complete within acceptable time limits without blocking the user.",
+      silent_failure: "The action should produce the correct outcome and the system state should reflect the user's intent.",
+      abandoned_journey: "The user should be able to complete the full flow without dropping off mid-process.",
+      repeated_friction: "The user should be able to complete their task smoothly without repeated attempts or workarounds.",
     };
     const bugType = ((displayGroup as any).type || "").toLowerCase();
     const expectedBehavior = expectedMap[bugType] || "The feature should work without the described issue.";

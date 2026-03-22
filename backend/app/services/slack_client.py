@@ -5,16 +5,14 @@ SLACK_API_BASE = "https://slack.com/api"
 
 SEVERITY_COLORS = {
     "critical": "#DC2626",
-    "high": "#EA580C",
-    "medium": "#CA8A04",
-    "low": "#2563EB",
+    "warning": "#CA8A04",
+    "info": "#2563EB",
 }
 
 SEVERITY_EMOJI = {
     "critical": ":red_circle:",
-    "high": ":large_orange_circle:",
-    "medium": ":large_yellow_circle:",
-    "low": ":large_blue_circle:",
+    "warning": ":large_yellow_circle:",
+    "info": ":large_blue_circle:",
 }
 
 

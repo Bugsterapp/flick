@@ -4,9 +4,8 @@ import { X } from "lucide-react";
 
 const COLOR_MAP: Record<string, string> = {
   critical: "bg-red-50 border-red-200 text-red-700",
-  high: "bg-orange-50 border-orange-200 text-orange-700",
-  medium: "bg-yellow-50 border-yellow-200 text-yellow-700",
-  low: "bg-blue-50 border-blue-200 text-blue-700",
+  warning: "bg-amber-50 border-amber-200 text-amber-700",
+  info: "bg-blue-50 border-blue-200 text-blue-700",
 };
 
 export function FilterChip({

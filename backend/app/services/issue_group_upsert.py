@@ -16,9 +16,9 @@ from app.models.issue import Issue
 from app.models.issue_group import IssueGroup
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 
-_SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
 _RANK_SEVERITY = {v: k for k, v in _SEVERITY_RANK.items()}
-_ESCALATION_THRESHOLDS = [(50, "critical"), (15, "high"), (5, "medium")]
+_ESCALATION_THRESHOLDS = [(50, "critical"), (10, "warning")]
 
 
 def _auto_escalate(current_severity: str, session_count: int) -> str:
@@ -109,7 +109,7 @@ async def upsert_issue_group(
             project_id=project_id,
             fingerprint=fingerprint,
             type=issue_dict.get("type", "unknown"),
-            severity=issue_dict.get("severity", "medium"),
+            severity=issue_dict.get("severity", "warning"),
             title=_normalize_group_title(issue_dict.get("title", ""))[:500],
             description=issue_dict.get("description"),
             affected_element=issue_dict.get("affected_element"),
