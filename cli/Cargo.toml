@@ -5,7 +5,7 @@ edition = "2021"
 description = "Fetch Flick bug reports for coding agents"
 
 [[bin]]
-name = "flick-cli"
+name = "flick"
 path = "src/main.rs"
 
 [dependencies]

@@ -7,7 +7,7 @@ use reqwest::StatusCode;
 
 /// Fetch Flick bug reports for coding agents.
 #[derive(Parser)]
-#[command(name = "flick-cli", version, about)]
+#[command(name = "flick", version, about)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -17,11 +17,12 @@ struct Cli {
 enum Commands {
     /// Fetch a formatted bug report for an issue
     GetIssue {
-        /// Flick project UUID
-        project_id: String,
-
         /// Issue ID (visible in the Flick dashboard URL as ?issue=<issue_id>)
         issue_id: String,
+
+        /// Flick project UUID. Can also be set via FLICK_PROJECT_ID env var.
+        #[arg(long, env = "FLICK_PROJECT_ID")]
+        project: Option<String>,
 
         /// Backend API base URL
         #[arg(long, env = "FLICK_API_URL", default_value = "http://localhost:8000")]
@@ -51,17 +52,20 @@ fn main() {
 async fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Commands::GetIssue {
-            project_id,
             issue_id,
+            project,
             api_url,
             token,
         } => {
+            let project = project.context(
+                "Project ID required. Set FLICK_PROJECT_ID env var or pass --project."
+            )?;
             let token = token.context(
                 "Auth token required. Set FLICK_TOKEN env var or pass --token.\n\
                  You can get your token from the Flick web app (browser dev tools → Application → supabase auth token)."
             )?;
 
-            get_bug_report(&api_url, &project_id, &issue_id, &token).await
+            get_bug_report(&api_url, &project, &issue_id, &token).await
         }
     }
 }
@@ -113,7 +117,7 @@ async fn get_bug_report(api_url: &str, project_id: &str, group_id: &str, token: 
         StatusCode::NOT_FOUND => {
             ui::error_with_hint(
                 "Issue not found (404).",
-                "Check your project_id and issue_id — these are UUIDs from the Flick dashboard URL.",
+                "Check your --project and issue_id — these are UUIDs from the Flick dashboard URL.",
             );
             bail!("issue not found")
         }
