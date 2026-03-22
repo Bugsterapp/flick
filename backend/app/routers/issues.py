@@ -14,6 +14,7 @@ from app.models.project_credential import ProjectCredential
 from app.models.issue import Issue
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 from app.services.posthog_client import PostHogClient
+from src.posthog_pipeline.client.posthog_client import PostHogPermissionError
 
 logger = logging.getLogger(__name__)
 
@@ -271,14 +272,15 @@ async def enable_replay_embed(
 
     try:
         embed_token = await posthog.enable_sharing(issue.session_id)
+    except PostHogPermissionError as e:
+        logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
+        raise HTTPException(
+            status_code=403,
+            detail=f"PostHog API key missing '{e.scope_hint}' scope. "
+                   "Update your key at PostHog > Settings > Personal API Keys.",
+        )
     except httpx.HTTPStatusError as e:
         logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)
-        if e.response.status_code == 403:
-            raise HTTPException(
-                status_code=403,
-                detail="PostHog API key missing 'sharing_configuration:write' scope. "
-                       "Update your key at PostHog > Settings > Personal API Keys.",
-            )
         raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
     except Exception as e:
         logger.warning("Failed to enable sharing for session %s: %s", issue.session_id, e)

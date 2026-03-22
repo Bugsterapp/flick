@@ -62,7 +62,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,posthog_status,posthog_status_message,created_at")
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
     if (error) {
@@ -77,7 +77,7 @@ export const projects = {
     const supabase = getSupabaseBrowserClient();
     const { data, error } = await supabase
       .from("projects")
-      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,created_at")
+      .select("id,name,posthog_host,posthog_project_id,review_required,analysis_filters,posthog_status,posthog_status_message,created_at")
       .eq("id", id)
       .single();
     if (error) {
@@ -119,6 +119,11 @@ export const projects = {
       }>;
     }>(`/api/projects/${projectId}/posthog/event-definitions${qs ? `?${qs}` : ""}`);
   },
+
+  clearPostHogError: (id: string | undefined) =>
+    id
+      ? requestBackend<{ ok: boolean }>(`/api/projects/${id}/posthog/clear-error`, { method: "POST" })
+      : Promise.reject(new Error("No project selected")),
 };
 
 export const projectMembers = {

@@ -16,6 +16,7 @@ export default function NewProjectPage() {
   const [apiKey, setApiKey] = useState("");
   const [projectId, setProjectId] = useState("");
   const [error, setError] = useState("");
+  const [missingScopes, setMissingScopes] = useState<string[]>([]);
 
   const create = useMutation({
     mutationFn: () =>
@@ -38,7 +39,16 @@ export default function NewProjectPage() {
       });
       router.push("/dashboard");
     },
-    onError: (err: any) => setError(err.message || "Failed to create project"),
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && Array.isArray(detail?.missing_scopes)) {
+        setMissingScopes(detail.missing_scopes);
+        setError(detail.message || "Your PostHog API key is missing required permissions.");
+      } else {
+        setMissingScopes([]);
+        setError(err.message || "Failed to create project");
+      }
+    },
   });
 
   const handleNext = () => {
@@ -69,9 +79,23 @@ export default function NewProjectPage() {
 
         <div className="bg-white border border-dark-900/10 rounded-2xl p-8 shadow-sm">
           {error && (
-            <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-600 flex items-start gap-2 font-medium">
-              <AlertCircle className="h-5 w-5 shrink-0" />
-              <span>{error}</span>
+            <div className="mb-6 bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-600 font-medium">
+              <div className="flex items-start gap-2">
+                <AlertCircle className="h-5 w-5 shrink-0" />
+                <span>{error}</span>
+              </div>
+              {missingScopes.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5 ml-7">
+                  {missingScopes.map((scope) => (
+                    <span
+                      key={scope}
+                      className="px-2 py-0.5 text-[11px] font-mono font-medium rounded-md bg-red-100 text-red-700 border border-red-300"
+                    >
+                      {scope}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

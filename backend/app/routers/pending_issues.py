@@ -22,6 +22,7 @@ from app.models.pending_issue import PendingIssue
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
 from app.services.posthog_client import PostHogClient
+from src.posthog_pipeline.client.posthog_client import PostHogPermissionError
 from app.services.slack_client import SlackClient
 from src.posthog_pipeline.client.types import SessionRecordingMetadata
 
@@ -659,13 +660,15 @@ async def enable_replay_embed(
 
     try:
         embed_token = await posthog.enable_sharing(pending.session_id)
+    except PostHogPermissionError as e:
+        logger.warning("Failed to enable sharing for session %s: %s", pending.session_id, e)
+        raise HTTPException(
+            status_code=403,
+            detail=f"PostHog API key missing '{e.scope_hint}' scope. "
+                   "Update your key at PostHog > Settings > Personal API Keys.",
+        )
     except httpx.HTTPStatusError as e:
         logger.warning("Failed to enable sharing for session %s: %s", pending.session_id, e)
-        if e.response.status_code == 403:
-            raise HTTPException(
-                status_code=403,
-                detail="PostHog API key missing 'sharing_configuration:write' scope.",
-            )
         raise HTTPException(status_code=502, detail="Could not enable PostHog sharing")
     except Exception as e:
         logger.warning("Failed to enable sharing for session %s: %s", pending.session_id, e)

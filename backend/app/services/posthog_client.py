@@ -29,6 +29,10 @@ class PostHogClient:
         """Test if the API key and project ID are valid."""
         return await self.pipeline_client.test_connection()
 
+    async def test_all_permissions(self) -> dict[str, dict]:
+        """Test all required PostHog API scopes and return per-scope results."""
+        return await self.pipeline_client.test_all_permissions()
+
     async def list_recordings(
         self,
         limit: int = 25,
