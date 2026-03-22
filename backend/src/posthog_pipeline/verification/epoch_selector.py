@@ -38,15 +38,13 @@ You receive a structured timeline of user events, console logs, and network requ
 Your task: identify up to 3 specific moments in the session that are MOST LIKELY
 to contain a real UX issue worth investigating on video.
 
-## What to look for
-- Rage clicks or dead clicks (user frustration signals)
-- Erratic navigation (going back and forth repeatedly)
-- Unusual wait times or stalled interactions
-- Console errors or exceptions close to user interactions
-- Network failures (4xx, 5xx) or extremely slow requests near user actions
-- Flow abandonment (user starts a task but never completes it)
-- Sudden page reloads or redirects after user actions
-- Form submission followed by errors or no visible response
+## What to look for (mapped to issue categories)
+- BROKEN_FLOW signals: HTTP errors (4xx/5xx), clicks producing no response, form submissions with no server response, redirect loops, console exceptions during interactions
+- UX_CONFUSION signals: clicks on non-interactive elements, ping-pong navigation (A→B→A→B), excessive time on a simple step, repeated form field edits
+- PERFORMANCE_BLOCK signals: API responses >5s, visible spinners >8s, user abandoning during loading states
+- SILENT_FAILURE signals: action completed but expected state change did not happen, values unchanged after an action
+- ABANDONED_JOURNEY signals: user enters a multi-step flow and exits before completion, session ends mid-flow
+- REPEATED_FRICTION signals: rage clicks (3+ rapid clicks), multiple corrections on same input, extensive scrolling to find an element
 
 ## Rules
 - Return UP TO 3 epochs. If the session looks normal, return 0.

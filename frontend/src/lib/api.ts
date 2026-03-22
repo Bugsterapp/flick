@@ -609,6 +609,14 @@ export const videoApi = {
 
   downloadUrl: (projectId: string, sessionId: string) =>
     `${API_BASE}/api/projects/${projectId}/sessions/${sessionId}/video/download`,
+
+  v2ClipDownloadUrl: (projectId: string, sessionId: string, clipIndex: number) =>
+    `${API_BASE}/api/projects/${projectId}/sessions/${sessionId}/video/v2-clip/download?clip_index=${clipIndex}`,
+
+  parseV2ClipIndex: (gcsPath: string): number | null => {
+    const match = gcsPath.match(/clip_(\d+)\.\w+$/);
+    return match ? parseInt(match[1], 10) : null;
+  },
 };
 
 export const auditLogs = {

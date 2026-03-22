@@ -49,9 +49,8 @@ class SourceCount(BaseModel):
 class IssueStatsResponse(BaseModel):
     total: int
     critical: int
-    high: int
-    medium: int
-    low: int
+    warning: int
+    info: int
     open: int
     resolved: int
     by_source: List[SourceCount]
@@ -123,9 +122,8 @@ async def get_issue_stats(
 
     total = await db.scalar(select(func.count()).where(Issue.project_id == pid))
     critical = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "critical"))
-    high = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "high"))
-    medium = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "medium"))
-    low = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "low"))
+    warning = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "warning"))
+    info = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.severity == "info"))
     open_count = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "open"))
     resolved = await db.scalar(select(func.count()).where(Issue.project_id == pid, Issue.status == "resolved"))
 
@@ -138,8 +136,8 @@ async def get_issue_stats(
     by_source = [SourceCount(source=row[0], count=row[1]) for row in source_rows]
 
     return IssueStatsResponse(
-        total=total or 0, critical=critical or 0, high=high or 0,
-        medium=medium or 0, low=low or 0, open=open_count or 0, resolved=resolved or 0,
+        total=total or 0, critical=critical or 0, warning=warning or 0,
+        info=info or 0, open=open_count or 0, resolved=resolved or 0,
         by_source=by_source,
     )
 

@@ -872,10 +872,17 @@ function DashboardContent() {
             <div className="max-w-[1400px] mx-auto w-full">
               <div className="bg-white border border-dark-900/10 rounded-xl overflow-hidden">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="flex items-center gap-4 px-4 py-3 border-b border-dark-900/10 last:border-b-0">
+                  <div key={i} className="grid grid-cols-[auto_1fr_80px_80px_80px_80px_24px] gap-4 items-center px-4 py-3 border-b border-dark-900/10 last:border-b-0">
                     <div className="w-2 h-2 rounded-full bg-gray-200 animate-pulse" />
-                    <div className="flex-1 h-4 bg-gray-100 rounded animate-pulse" />
-                    <div className="h-4 w-16 bg-gray-100 rounded animate-pulse" />
+                    <div className="min-w-0 flex flex-col gap-1.5">
+                      <div className="w-3/4 h-4 bg-gray-200 rounded animate-pulse" />
+                      <div className="w-1/2 h-3 bg-gray-100 rounded animate-pulse" />
+                    </div>
+                    <div className="h-4 w-8 mx-auto bg-gray-200 rounded animate-pulse" />
+                    <div className="h-4 w-8 mx-auto bg-gray-200 rounded animate-pulse" />
+                    <div className="h-4 w-12 mx-auto bg-gray-200 rounded animate-pulse" />
+                    <div className="h-4 w-12 ml-auto bg-gray-200 rounded animate-pulse" />
+                    <div className="h-4 w-4 bg-gray-200 rounded animate-pulse" />
                   </div>
                 ))}
               </div>
@@ -944,7 +951,7 @@ function DashboardContent() {
             }`}
           >
             <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
-              <div className="grid grid-cols-[auto_1fr_80px_60px_100px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
+              <div className="grid grid-cols-[auto_1fr_80px_80px_80px_80px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
                 <div className="w-2" />
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider">
                   Issue
@@ -955,9 +962,13 @@ function DashboardContent() {
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider text-center">
                   Users
                 </span>
+                <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider text-center">
+                  First Seen
+                </span>
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider text-right">
                   Last Seen
                 </span>
+                <div className="w-6" />
               </div>
 
               <div className="divide-y divide-dark-900/5">

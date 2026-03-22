@@ -31,9 +31,8 @@ class DetectionSourceCount(BaseModel):
 
 class SeverityDistribution(BaseModel):
     critical: int = 0
-    high: int = 0
-    medium: int = 0
-    low: int = 0
+    warning: int = 0
+    info: int = 0
 
 
 class OverviewMetrics(BaseModel):
@@ -196,9 +195,8 @@ async def get_overview_metrics(
         avg_processing_time_ms=round(float(avg_time), 1) if avg_time else None,
         severity_distribution=SeverityDistribution(
             critical=sev_map.get("critical", 0),
-            high=sev_map.get("high", 0),
-            medium=sev_map.get("medium", 0),
-            low=sev_map.get("low", 0),
+            warning=sev_map.get("warning", 0),
+            info=sev_map.get("info", 0),
         ),
     )
 
@@ -303,9 +301,8 @@ async def get_detector_metrics(
             top_signals=[SignalCount(signal=s, count=c) for s, c in top_signals],
             severity_distribution=SeverityDistribution(
                 critical=sev_dict.get("critical", 0),
-                high=sev_dict.get("high", 0),
-                medium=sev_dict.get("medium", 0),
-                low=sev_dict.get("low", 0),
+                warning=sev_dict.get("warning", 0),
+                info=sev_dict.get("info", 0),
             ),
             avg_execution_time_ms=round(float(avg_time), 1),
             error_count=error_count,

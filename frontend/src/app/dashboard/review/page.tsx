@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { pendingIssues as pendingApi } from "@/lib/api";
+import { pendingIssues as pendingApi, videoApi } from "@/lib/api";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import Link from "next/link";
@@ -17,6 +17,7 @@ import {
   CheckCheck,
   ExternalLink,
   X,
+  Video,
 } from "lucide-react";
 
 function timeAgo(dateStr: string): string {
@@ -355,6 +356,37 @@ export default function ReviewPage() {
                       )}
                     </div>
                   )}
+                  {item.technical_details?.video_clip_gcs_path && item.session_id && (() => {
+                    const clipIndex = videoApi.parseV2ClipIndex(item.technical_details.video_clip_gcs_path);
+                    if (clipIndex == null) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          try {
+                            const { getAccessToken } = await import("@/lib/auth");
+                            const token = await getAccessToken();
+                            const url = videoApi.v2ClipDownloadUrl(project.id, item.session_id, clipIndex);
+                            const res = await fetch(url, {
+                              headers: { Authorization: `Bearer ${token}` },
+                              redirect: "follow",
+                            });
+                            if (!res.ok) throw new Error(`Failed: ${res.status}`);
+                            const blob = await res.blob();
+                            const blobUrl = URL.createObjectURL(blob);
+                            window.open(blobUrl, "_blank");
+                          } catch {
+                            // silent fail
+                          }
+                        }}
+                        className="p-1.5 text-dark-600/40 hover:text-emerald-600 transition-colors"
+                        title="Watch analyzed video clip"
+                      >
+                        <Video className="h-3.5 w-3.5" />
+                      </button>
+                    );
+                  })()}
                   {item.technical_details?.braintrust_trace_url && (
                     <a
                       href={item.technical_details.braintrust_trace_url}

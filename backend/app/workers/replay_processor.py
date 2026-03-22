@@ -655,7 +655,7 @@ async def _send_slack_notifications(
     dashboard_url = f"{app_settings.FRONTEND_URL}/dashboard"
     await client.send_analysis_summary(sessions_processed, all_issues, dashboard_url=dashboard_url)
 
-    notify_severities = config.get("notify_severities", ["critical", "high"])
+    notify_severities = config.get("notify_severities", ["critical"])
     matching = [
         i for i in all_issues if i.severity in notify_severities
     ][:5]
@@ -663,9 +663,9 @@ async def _send_slack_notifications(
         await client.send_critical_alert(issue)
 
 
-_SEVERITY_RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
 _RANK_SEVERITY = {v: k for k, v in _SEVERITY_RANK.items()}
-_ESCALATION_THRESHOLDS = [(50, "critical"), (15, "high"), (5, "medium")]
+_ESCALATION_THRESHOLDS = [(50, "critical"), (10, "warning")]
 
 
 async def _upsert_issue_group(
@@ -890,7 +890,7 @@ def _llm_issues_to_issue_dicts(
             "project_id": project_id,
             "session_id": session_id,
             "type": issue_type,
-            "severity": issue_data.get("severity", "medium"),
+            "severity": issue_data.get("severity", "warning"),
             "title": title,
             "description": issue_data.get("description"),
             "affected_element": affected,

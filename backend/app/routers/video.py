@@ -242,6 +242,38 @@ async def get_thumbnail(
 
 
 # ---------------------------------------------------------------------------
+# V2 analysis clip endpoint
+# ---------------------------------------------------------------------------
+
+@router.get("/v2-clip/download")
+async def download_v2_clip(
+    project_id: str,
+    session_id: str,
+    clip_index: int = Query(0, ge=0),
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Redirect to a signed GCS URL for a V2 analysis clip."""
+    await get_project_for_user_or_admin(db, project_id, user)
+
+    from app.services.video_storage import is_gcs_enabled, generate_v2_clip_signed_url
+
+    if not is_gcs_enabled():
+        raise HTTPException(status_code=404, detail="Cloud storage not configured")
+
+    for ext in (".webm", ".mp4"):
+        try:
+            signed_url = generate_v2_clip_signed_url(
+                project_id, session_id, clip_index, ext=ext,
+            )
+            return RedirectResponse(url=signed_url, status_code=302)
+        except FileNotFoundError:
+            continue
+
+    raise HTTPException(status_code=404, detail="V2 clip not found")
+
+
+# ---------------------------------------------------------------------------
 # Clip endpoints
 # ---------------------------------------------------------------------------
 

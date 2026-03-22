@@ -5,16 +5,14 @@ SLACK_API_BASE = "https://slack.com/api"
 
 SEVERITY_COLORS = {
     "critical": "#DC2626",
-    "high": "#EA580C",
-    "medium": "#CA8A04",
-    "low": "#2563EB",
+    "warning": "#CA8A04",
+    "info": "#2563EB",
 }
 
 SEVERITY_EMOJI = {
     "critical": ":red_circle:",
-    "high": ":large_orange_circle:",
-    "medium": ":large_yellow_circle:",
-    "low": ":large_blue_circle:",
+    "warning": ":large_yellow_circle:",
+    "info": ":large_blue_circle:",
 }
 
 
@@ -208,8 +206,8 @@ class SlackClient:
             f"{SEVERITY_EMOJI.get(s, ':white_circle:')} {s.capitalize()}: *{c}*"
             for s, c in sorted(
                 severity_counts.items(),
-                key=lambda x: ["critical", "high", "medium", "low"].index(x[0])
-                if x[0] in ["critical", "high", "medium", "low"]
+                key=lambda x: ["critical", "warning", "info"].index(x[0])
+                if x[0] in ["critical", "warning", "info"]
                 else 99,
             )
         )
@@ -235,7 +233,7 @@ class SlackClient:
         ]
 
         top_issues = [
-            i for i in issues if getattr(i, "severity", "") in ("critical", "high")
+            i for i in issues if getattr(i, "severity", "") in ("critical", "warning")
         ][:3]
         if top_issues:
             preview_lines = []

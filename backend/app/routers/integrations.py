@@ -496,7 +496,7 @@ async def slack_oauth_callback(
         "channel_id": "",
         "channel_name": "",
         "auto_notify": False,
-        "notify_severities": ["critical", "high"],
+        "notify_severities": ["critical", "warning"],
     }
 
     result = await db.execute(
@@ -1001,7 +1001,7 @@ def _format_linear_description_from_group(group: IssueGroup) -> str:
 
 
 def _severity_to_linear_priority(severity: str) -> int:
-    return {"critical": 1, "high": 2, "medium": 3, "low": 4}.get(severity, 3)
+    return {"critical": 1, "warning": 2, "info": 3}.get(severity, 2)
 
 
 async def _get_integration_config(project_id: uuid.UUID, integration_type: str, db: AsyncSession) -> dict:
@@ -1043,7 +1043,7 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
             "channel_id": config.get("channel_id", ""),
             "channel_name": config.get("channel_name", ""),
             "auto_notify": bool(config.get("auto_notify")),
-            "notify_severities": config.get("notify_severities", ["critical", "high"]),
+            "notify_severities": config.get("notify_severities", ["critical", "warning"]),
             "has_bot_token": bool(config.get("bot_token")),
         }
     if integration_type == "posthog":

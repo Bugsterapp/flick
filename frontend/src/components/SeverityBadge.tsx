@@ -2,14 +2,12 @@ import { cn } from "@/lib/utils";
 
 const config: Record<string, { bg: string; text: string; label: string }> = {
   critical: { bg: "bg-red-50 border-red-200", text: "text-red-700", label: "Critical" },
-  high: { bg: "bg-orange-50 border-orange-200", text: "text-orange-700", label: "High" },
-  medium: { bg: "bg-vanilla-200 border-dark-900/10", text: "text-dark-600", label: "Medium" },
-  low: { bg: "bg-vanilla-100 border-dark-900/10", text: "text-dark-600", label: "Low" },
-  improvement: { bg: "bg-slate-100 border-slate-300", text: "text-slate-700", label: "Improvement" },
+  warning: { bg: "bg-amber-50 border-amber-200", text: "text-amber-700", label: "Warning" },
+  info: { bg: "bg-blue-50 border-blue-200", text: "text-blue-700", label: "Info" },
 };
 
 export function SeverityBadge({ severity }: { severity: string }) {
-  const c = config[severity] || config.medium;
+  const c = config[severity] || config.warning;
   return (
     <span
       className={cn(
