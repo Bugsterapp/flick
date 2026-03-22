@@ -9,6 +9,7 @@ import {
   BarChart3,
   Blocks,
   ClipboardCheck,
+  Eye,
   FileText,
   LayoutDashboard,
   ScrollText,
@@ -166,6 +167,7 @@ export default function DashboardLayout({
 
   const mainNav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
+    { href: "/dashboard/watchers", label: "Watchers", icon: Eye, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
@@ -185,7 +187,8 @@ export default function DashboardLayout({
     pathname.startsWith("/dashboard/settings") ||
     pathname.startsWith("/dashboard/new") ||
     pathname.startsWith("/dashboard/context") ||
-    pathname.startsWith("/dashboard/integrations");
+    pathname.startsWith("/dashboard/integrations") ||
+    pathname.startsWith("/dashboard/watchers");
 
   useEffect(() => {
     if (ready && !isAdmin && isAdminRoute) {
@@ -264,6 +267,7 @@ export default function DashboardLayout({
             const active =
               pathname === item.href ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues")) ||
+              (item.href === "/dashboard/watchers" && pathname.startsWith("/dashboard/watchers")) ||
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
               (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
