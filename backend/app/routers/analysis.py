@@ -148,12 +148,8 @@ async def start_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
-    detection_mode = req.detection_mode
     custom_event = req.custom_event
     investigation_context = req.investigation_context
-
-    if custom_event:
-        detection_mode = "event_centric"
 
     filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
     if custom_event:
@@ -168,7 +164,6 @@ async def start_analysis(
                 session_count=requested_count,
                 force_reprocess=req.force_reprocess,
                 session_ids=session_ids,
-                detection_mode=detection_mode,
                 filters=filters_dict,
                 custom_event=custom_event,
                 investigation_context=investigation_context,
@@ -182,7 +177,6 @@ async def start_analysis(
                 session_count=requested_count,
                 force_reprocess=req.force_reprocess,
                 session_ids=session_ids,
-                detection_mode=detection_mode,
                 filters=filters_dict,
                 custom_event=custom_event,
                 investigation_context=investigation_context,
