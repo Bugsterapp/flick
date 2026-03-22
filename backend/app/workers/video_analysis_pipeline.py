@@ -49,12 +49,10 @@ async def run_video_v2_pipeline(
     project_id: str,
     llm_client: Any,
     *,
+    streams: SessionStreams | None = None,
     product_context: str | None = None,
 ) -> list[dict[str, Any]]:
     """Run the full V2 video analysis pipeline for a single session.
-
-    This function is called from ``_process_single_recording`` in
-    ``replay_processor.py`` when ``detection_mode == "video_v2"``.
 
     Returns a list of LLM issue dicts compatible with
     ``_llm_issues_to_issue_dicts``.
@@ -68,11 +66,12 @@ async def run_video_v2_pipeline(
     # Step 2: Extract streams + LLM Epoch Selection
     # ------------------------------------------------------------------
     logger.info("V2 Pipeline [%s]: Step 2 — extracting streams + epoch selection", session_id)
-    streams: SessionStreams = await asyncio.to_thread(
-        extract_all_streams,
-        ingestion_result.blob_events,
-        query_events=events,
-    )
+    if streams is None:
+        streams = await asyncio.to_thread(
+            extract_all_streams,
+            ingestion_result.blob_events,
+            query_events=events,
+        )
 
     epochs = await select_epochs(
         events=events,
@@ -405,14 +404,17 @@ def _find_clip_for_timestamp(
     replay_timestamp_ms: int,
 ) -> int | None:
     """Find which clip index covers a given replay timestamp."""
-    for i, (_path, _epochs, clip_start_ms) in enumerate(clip_data):
-        # Each epoch in the clip has its own timestamp. If any epoch in
-        # this clip is the closest to the issue timestamp, this is the clip.
-        for epoch in _epochs:
-            if epoch.replay_timestamp_ms == replay_timestamp_ms:
-                return i
-    # Fallback: return the first clip (most common case — single clip)
-    return 0 if clip_data else None
+    if not clip_data:
+        return None
+    best_idx = 0
+    best_diff = float("inf")
+    for i, (_path, epochs, _clip_start_ms) in enumerate(clip_data):
+        for epoch in epochs:
+            diff = abs(epoch.replay_timestamp_ms - replay_timestamp_ms)
+            if diff < best_diff:
+                best_diff = diff
+                best_idx = i
+    return best_idx
 
 
 def _cleanup_clips(session_id: str) -> None:
