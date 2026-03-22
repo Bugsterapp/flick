@@ -129,9 +129,17 @@ def _create_genai_client(api_key: str) -> BaseGenAIClient:
     return TracedClient(api_key=api_key)
 
 
+def create_gemini_genai_client(api_key: str | None = None) -> BaseGenAIClient:
+    """Create a Gemini client with Braintrust wrapping when configured."""
+    resolved_api_key = api_key or settings.GEMINI_API_KEY
+    if not resolved_api_key:
+        raise ValueError("GEMINI_API_KEY is required to create a Gemini client")
+    return _create_genai_client(resolved_api_key)
+
+
 class GeminiClient:
     def __init__(self, api_key: str):
-        self.client = _create_genai_client(api_key)
+        self.client = create_gemini_genai_client(api_key)
         self._untraced_client = BaseGenAIClient(api_key=api_key)
         self.default_model = GEMINI_FLASH
 

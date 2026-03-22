@@ -12,6 +12,8 @@ from src.posthog_pipeline.client.types import SessionDiscoveryFilters, SessionRe
 
 logger = logging.getLogger(__name__)
 
+MIN_SESSION_DURATION_S = 60
+
 
 class DiscoveryTriggerMode(StrEnum):
     MANUAL_UI = "manual_ui"
@@ -83,6 +85,11 @@ async def _hogql_first_discovery(
 
     hogql_limit = min(session_limit * 3, 2000)
     filters = context.filters if (context.filters and not context.filters.is_empty()) else None
+
+    if filters is None:
+        filters = SessionDiscoveryFilters(min_duration_seconds=MIN_SESSION_DURATION_S)
+    elif not filters.min_duration_seconds or filters.min_duration_seconds < MIN_SESSION_DURATION_S:
+        filters = filters.model_copy(update={"min_duration_seconds": MIN_SESSION_DURATION_S})
 
     candidate_ids = await client.query_filtered_session_ids(
         filters=filters,

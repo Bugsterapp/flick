@@ -88,7 +88,6 @@ def enqueue_process_session(
     project_id: str,
     run_id: str,
     session_id: str,
-    detection_mode: str = "unified",
     custom_event: str | None = None,
     investigation_context: str | None = None,
 ) -> str | None:
@@ -96,7 +95,6 @@ def enqueue_process_session(
         "project_id": project_id,
         "run_id": run_id,
         "session_id": session_id,
-        "detection_mode": detection_mode,
     }
     if custom_event:
         payload["custom_event"] = custom_event
@@ -111,7 +109,6 @@ def enqueue_discover_and_process(
     session_count: int,
     force_reprocess: bool = False,
     session_ids: list[str] | None = None,
-    detection_mode: str = "unified",
     filters: dict | None = None,
     custom_event: str | None = None,
     investigation_context: str | None = None,
@@ -122,7 +119,6 @@ def enqueue_discover_and_process(
         "session_count": session_count,
         "force_reprocess": force_reprocess,
         "session_ids": session_ids,
-        "detection_mode": detection_mode,
         "filters": filters,
     }
     if custom_event:

@@ -28,6 +28,11 @@ output "ci_cd_service_account" {
   value       = google_service_account.ci_cd.email
 }
 
+output "video_storage_bucket" {
+  description = "GCS bucket for session video storage"
+  value       = google_storage_bucket.session_videos.name
+}
+
 output "monitoring_dashboard_url" {
   description = "Direct link to the GCP Monitoring dashboard"
   value       = "https://console.cloud.google.com/monitoring/dashboards/builder/${google_monitoring_dashboard.flick.id}?project=${var.project_id}"

@@ -13,8 +13,6 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "gemini"
     LLM_TIMEOUT_SECONDS: float = 120.0
     BRAINTRUST_API_KEY: str = ""
-    ENABLE_HEURISTIC_USER_JOURNEY: bool = True
-    SAVE_DEBUG_FRAMES: bool = False
     MAX_SESSIONS_PER_ANALYSIS: int = 50
     LINEAR_OAUTH_CLIENT_ID: str = ""
     LINEAR_OAUTH_CLIENT_SECRET: str = ""
@@ -31,19 +29,11 @@ class Settings(BaseSettings):
     SENTRY_ENVIRONMENT: str = "development"
     ADMIN_EMAILS: str = ""
     SLACK_AUTO_NOTIFY_ENABLED: bool = False
-    MAX_CLUSTERS_PER_SESSION: int = 3
-
-    # Detectors
-    ENABLE_DETECTOR_REDIRECT_ISSUES: bool = True
-    ENABLE_DETECTOR_PAYLOAD_BLOAT: bool = True
-    ENABLE_DETECTOR_SILENT_FAILURES: bool = True
-    ENABLE_DETECTOR_INACTIVITY_GAPS: bool = True
-    ENABLE_DETECTOR_FORM_STATE_CORRUPTION: bool = True
-    ENABLE_DETECTOR_ERROR_PAGE_TEXT: bool = True
-    ENABLE_DETECTOR_POSTHOG_EVENT_SIGNALS: bool = True
 
     # Video reconstruction
     VIDEO_OUTPUT_DIR: str = "session_videos"
+    VIDEO_DEBUG_ARCHIVE_ENABLED: bool = False
+    VIDEO_DEBUG_ARCHIVE_DIR: str = "session_videos/debug_archive"
     VIDEO_MAX_SESSION_DURATION_S: int = 600
     VIDEO_REPLAY_SPEED: int = 4
     VIDEO_GCS_BUCKET: str = ""

@@ -31,9 +31,8 @@ function phaseLabel(phase?: string): string {
     queued: "Queued",
     phase0_discovery: "Discovering sessions",
     phase1_ingestion: "Ingesting replay",
-    phase2_extraction: "Extracting events",
-    phase3_detection: "Detecting issues",
-    phase4_journey: "Generating journeys",
+    phase2_v2_pipeline: "Analyzing video",
+    phase3_issue_filtering: "Filtering issues",
     analysis: "Analyzing with LLM",
     persisting: "Saving results",
     notifying: "Notifying integrations",
@@ -91,7 +90,7 @@ function DashboardContent() {
   const [toast, setToast] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
-  const [detectionMode, setDetectionMode] = useState<"unified" | "llm_only">("unified");
+  const [detectionMode, setDetectionMode] = useState<"video_v2">("video_v2");
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userSearch, setUserSearch] = useState("");
@@ -671,11 +670,10 @@ function DashboardContent() {
                 </label>
                 <select
                   value={detectionMode}
-                  onChange={(e) => setDetectionMode(e.target.value as "unified" | "llm_only")}
+                  onChange={(e) => setDetectionMode(e.target.value as "video_v2")}
                   className="px-2 py-1.5 text-xs font-medium text-dark-700 bg-white border border-dark-900/10 rounded-lg outline-none focus:ring-1 focus:ring-dark-900/20 cursor-pointer"
                 >
-                  <option value="unified">Unified</option>
-                  <option value="llm_only">LLM Only</option>
+                  <option value="video_v2">Video V2</option>
                 </select>
                 <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
                   <input

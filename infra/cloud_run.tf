@@ -35,10 +35,6 @@ resource "google_cloud_run_v2_service" "backend" {
         value = var.llm_provider
       }
       env {
-        name  = "ENABLE_HEURISTIC_USER_JOURNEY"
-        value = "true"
-      }
-      env {
         name  = "MAX_SESSIONS_PER_ANALYSIS"
         value = "500"
       }
@@ -71,12 +67,18 @@ resource "google_cloud_run_v2_service" "backend" {
         value = var.cloud_run_service_url
       }
       env {
-        name  = "SAVE_DEBUG_FRAMES"
-        value = "false"
-      }
-      env {
         name  = "SLACK_AUTO_NOTIFY_ENABLED"
         value = "false"
+      }
+
+      # Video storage
+      env {
+        name  = "VIDEO_GCS_BUCKET"
+        value = google_storage_bucket.session_videos.name
+      }
+      env {
+        name  = "VIDEO_GCS_PREFIX"
+        value = "session-videos"
       }
 
       # OAuth redirect URIs derived from frontend URL
