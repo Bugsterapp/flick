@@ -49,6 +49,8 @@ SENTRY_ORG=""
 SENTRY_PROJECT=""
 SENTRY_AUTH_TOKEN=""
 NEXT_PUBLIC_POSTHOG_KEY=""
+GCP_PROJECT_ID=""
+VIDEO_GCS_BUCKET=""
 
 interactive_setup() {
   echo -e "${BOLD}${CYAN}═══════════════════════════════════════════════════${NC}"
@@ -105,6 +107,12 @@ interactive_setup() {
   read -rp "  SENTRY_AUTH_TOKEN: " SENTRY_AUTH_TOKEN
   echo ""
 
+  # ── Optional: GCP / Video Storage ──
+  echo -e "${BOLD}${YELLOW}GCP / Video Storage (optional — needed for View Analyzed Clip)${NC}"
+  read -rp "  GCP_PROJECT_ID: " GCP_PROJECT_ID
+  read -rp "  VIDEO_GCS_BUCKET: " VIDEO_GCS_BUCKET
+  echo ""
+
   # ── Optional: PostHog Analytics ──
   echo -e "${BOLD}${YELLOW}PostHog Analytics for frontend (optional)${NC}"
   read -rp "  NEXT_PUBLIC_POSTHOG_KEY (phc_...): " NEXT_PUBLIC_POSTHOG_KEY
@@ -148,6 +156,9 @@ interactive_setup() {
     printf '%s\n' "SENTRY_AUTH_TOKEN=${SENTRY_AUTH_TOKEN}"
     printf '\n%s\n' "# ── PostHog Analytics in frontend (optional) ──"
     printf '%s\n' "NEXT_PUBLIC_POSTHOG_KEY=${NEXT_PUBLIC_POSTHOG_KEY}"
+    printf '\n%s\n' "# ── GCP / Video Storage (optional) ──"
+    printf '%s\n' "GCP_PROJECT_ID=${GCP_PROJECT_ID}"
+    printf '%s\n' "VIDEO_GCS_BUCKET=${VIDEO_GCS_BUCKET}"
   } > "$SECRETS_FILE"
 
   echo -e "${GREEN}Saved secrets to ${SECRETS_FILE}${NC}"
@@ -202,6 +213,9 @@ fi
   printf '\n%s\n' "# Defaults"
   printf '%s\n' "SAVE_DEBUG_FRAMES=false"
   printf '%s\n' "ENABLE_HEURISTIC_USER_JOURNEY=true"
+  printf '\n%s\n' "# GCP / Cloud Tasks"
+  printf '%s\n' "GCP_PROJECT_ID=${GCP_PROJECT_ID}"
+  printf '%s\n' "VIDEO_GCS_BUCKET=${VIDEO_GCS_BUCKET}"
 } > "$BACKEND_DIR/.env"
 
 {
