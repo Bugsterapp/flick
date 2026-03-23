@@ -3,8 +3,8 @@ resource "google_cloud_tasks_queue" "session_processing" {
   location = var.region
 
   rate_limits {
-    max_dispatches_per_second = 5
-    max_concurrent_dispatches = 5
+    max_dispatches_per_second = 25
+    max_concurrent_dispatches = 20
   }
 
   retry_config {

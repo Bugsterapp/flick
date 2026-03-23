@@ -13,16 +13,16 @@ resource "google_monitoring_notification_channel" "email" {
 }
 
 # ---------------------------------------------------------------------------
-# Uptime check – verifies /api/health every 60 seconds
+# Uptime check – verifies /api/health/live every 300 seconds
 # ---------------------------------------------------------------------------
 
 resource "google_monitoring_uptime_check_config" "health" {
   display_name = "flick-backend-health"
-  timeout      = "10s"
-  period       = "60s"
+  timeout      = "30s"
+  period       = "300s"
 
   http_check {
-    path         = "/api/health"
+    path         = "/api/health/live"
     port         = 443
     use_ssl      = true
     request_method = "GET"
@@ -143,7 +143,7 @@ resource "google_monitoring_alert_policy" "high_latency" {
 
   notification_channels = [google_monitoring_notification_channel.email.name]
   alert_strategy {
-    auto_close = "1800s"
+    auto_close = "3600s"
   }
 
   depends_on = [google_project_service.apis["monitoring.googleapis.com"]]
@@ -165,10 +165,10 @@ resource "google_monitoring_alert_policy" "uptime_failure" {
       threshold_value = 1
       duration        = "120s"
       aggregations {
-        alignment_period   = "60s"
-        per_series_aligner = "ALIGN_NEXT_OLDER"
+        alignment_period     = "300s"
+        per_series_aligner   = "ALIGN_NEXT_OLDER"
         cross_series_reducer = "REDUCE_COUNT_FALSE"
-        group_by_fields    = ["resource.label.host"]
+        group_by_fields      = ["resource.label.host"]
       }
     }
   }

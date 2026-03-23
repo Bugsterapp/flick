@@ -140,6 +140,14 @@ app.include_router(insights.router)
 app.include_router(session_rules.router)
 
 
+@app.get("/api/health/live")
+async def health_live():
+    """Lightweight liveness probe — no external dependencies."""
+    from datetime import datetime, timezone
+
+    return {"status": "ok", "timestamp": datetime.now(timezone.utc).isoformat()}
+
+
 @app.get("/api/health")
 async def health():
     from datetime import datetime, timezone
