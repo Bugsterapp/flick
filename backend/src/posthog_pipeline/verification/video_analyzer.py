@@ -162,6 +162,34 @@ Returning 0 issues is the expected outcome for most clips.
 ## Additional context about this video clip
 {epoch_context}
 
+## Grouping Key Format
+
+The grouping_key determines how issues are deduplicated across sessions. Two issues
+with the same grouping_key are treated as the same bug. Use this exact format:
+
+    {{category}}::{{element_identifier}}::{{qualifier}}
+
+Category-specific rules:
+
+| Category | element_identifier | qualifier |
+|---|---|---|
+| broken_flow | Failing endpoint ("POST /api/checkout") or element ("submit-button") | Error type: status code ("500"), "no-response", "redirect-loop" |
+| ux_confusion | Element interacted with incorrectly ("pricing-toggle", "hero-banner") | "click-on-non-interactive", "ping-pong-nav", "excessive-time" |
+| performance_block | Slow resource: endpoint ("GET /api/dashboard") or page ("/dashboard") | "slow-response", "long-spinner", "blocked-interaction" |
+| silent_failure | Action that silently failed ("save-settings", "POST /api/update-plan") | "state-unchanged", "wrong-value", "missing-update" |
+| abandoned_journey | Flow being abandoned ("/onboarding", "/checkout") | Step where abandonment occurred: "step-2", "payment-form" |
+| repeated_friction | Element causing frustration ("search-input", "date-picker") | "rage-click", "repeated-correction", "scroll-hunt" |
+
+Examples:
+- "broken_flow::POST /api/checkout::500"
+- "ux_confusion::hero-banner::click-on-non-interactive"
+- "performance_block::GET /api/dashboard::slow-response"
+- "abandoned_journey::/onboarding::step-2"
+- "repeated_friction::date-picker::rage-click"
+
+IMPORTANT: The grouping_key identifies WHAT broke and HOW, not WHERE the user was
+navigating. Do not include page-specific context — that goes in page_pattern instead.
+
 ## Output format
 You MUST return a JSON object with keys "issues" and "summary". Never return a bare array.
 ```json
@@ -174,7 +202,7 @@ You MUST return a JSON object with keys "issues" and "summary". Never return a b
       "description": "Detailed description of what happened and why it matters",
       "video_timestamp_s": 45.5,
       "affected_element": "Submit button on checkout form",
-      "grouping_key": "checkout_submit_failure",
+      "grouping_key": "broken_flow::checkout-submit::no-response",
       "page_pattern": "/checkout",
       "user_journey": ["User filled out form", "Clicked submit", "Nothing happened", "User clicked again"],
       "technical_details": "Any technical observations from the video"

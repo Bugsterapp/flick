@@ -24,6 +24,8 @@ import {
   Download,
   CheckCircle2,
   AlertCircle,
+  Merge,
+  MousePointerClick,
 } from "lucide-react";
 
 function phaseLabel(phase?: string): string {
@@ -114,6 +116,24 @@ function DashboardContent() {
   } | null>(null);
   const videoPollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const mergeMut = useMutation({
+    mutationFn: () => groupsApi.merge(project.id, Array.from(selected)),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["issue-groups"] });
+      setSelected(new Set());
+      setSelectMode(false);
+      setToast("Groups merged successfully");
+      setTimeout(() => setToast(""), 4000);
+    },
+    onError: (err: any) => {
+      setToast(`Merge failed: ${err.message || "Unknown error"}`);
+      setTimeout(() => setToast(""), 6000);
+    },
+  });
+
   // URL-synced state
   const statusFilter = (searchParams.get("view") as IssueTab) || "open";
   const sortBy = (searchParams.get("sort") as SortBy) || "last_seen";
@@ -121,6 +141,14 @@ function DashboardContent() {
   const page = Number(searchParams.get("page") || "0");
   const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
   const debouncedSearch = useDebounce(searchQuery, 300);
+
+  // Clear selection when leaving select mode or changing filters
+  useEffect(() => {
+    if (!selectMode) setSelected(new Set());
+  }, [selectMode]);
+  useEffect(() => {
+    setSelected(new Set());
+  }, [statusFilter, sortBy, userFilter, debouncedSearch, page]);
 
   const updateURL = useCallback(
     (updates: Record<string, string | null>) => {
@@ -838,6 +866,19 @@ function DashboardContent() {
 
         <div className="ml-auto" />
 
+        {/* Select mode toggle */}
+        <button
+          onClick={() => setSelectMode(!selectMode)}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-medium rounded-lg border transition-colors ${
+            selectMode
+              ? "bg-dark-900 text-white border-dark-900"
+              : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+          }`}
+        >
+          <MousePointerClick className="h-3.5 w-3.5" />
+          {selectMode ? "Cancel" : "Select"}
+        </button>
+
         {/* Sort */}
         <div className="relative" ref={sortRef}>
           <button
@@ -951,7 +992,23 @@ function DashboardContent() {
             }`}
           >
             <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
-              <div className="grid grid-cols-[auto_1fr_80px_80px_80px_80px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
+              <div className={`grid ${selectMode ? "grid-cols-[32px_auto_1fr_80px_80px_80px_80px_24px]" : "grid-cols-[auto_1fr_80px_80px_80px_80px_24px]"} gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]`}>
+                {selectMode && (
+                  <div className="flex items-center justify-center">
+                    <input
+                      type="checkbox"
+                      checked={allGroups.length > 0 && selected.size === allGroups.length}
+                      onChange={() => {
+                        if (selected.size === allGroups.length) {
+                          setSelected(new Set());
+                        } else {
+                          setSelected(new Set(allGroups.map((g: any) => g.id)));
+                        }
+                      }}
+                      className="h-4 w-4 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer"
+                    />
+                  </div>
+                )}
                 <div className="w-2" />
                 <span className="text-xs font-mono font-bold text-dark-600/70 uppercase tracking-wider">
                   Issue
@@ -973,10 +1030,42 @@ function DashboardContent() {
 
               <div className="divide-y divide-dark-900/5">
                 {allGroups.map((group: any) => (
-                  <IssueTableRow key={group.id} group={group} />
+                  <IssueTableRow
+                    key={group.id}
+                    group={group}
+                    selectable={selectMode}
+                    isSelected={selected.has(group.id)}
+                    onToggle={(id) =>
+                      setSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(id)) next.delete(id);
+                        else next.add(id);
+                        return next;
+                      })
+                    }
+                  />
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Floating merge bar */}
+        {selectMode && selected.size >= 2 && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-dark-900 text-white px-5 py-3 rounded-xl shadow-2xl">
+            <span className="text-sm font-mono">{selected.size} selected</span>
+            <button
+              onClick={() => mergeMut.mutate()}
+              disabled={mergeMut.isPending}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-sky-500 text-white rounded-lg hover:bg-sky-400 disabled:opacity-50 transition-colors"
+            >
+              {mergeMut.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Merge className="h-3.5 w-3.5" />
+              )}
+              Merge Groups
+            </button>
           </div>
         )}
 

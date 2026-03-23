@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import String, DateTime, Integer, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import Boolean, String, DateTime, Integer, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 
@@ -35,6 +35,7 @@ class IssueGroup(Base):
     source: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     feedback: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     feedback_note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     project = relationship("Project", back_populates="issue_groups")

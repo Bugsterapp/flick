@@ -62,6 +62,12 @@ class RejectRequest(BaseModel):
     reason: Optional[str] = None
 
 
+class BulkActionRequest(BaseModel):
+    canonical_pending_ids: list[str]
+    action: str  # "approve" | "reject"
+    reason: Optional[str] = None
+
+
 class StatsResponse(BaseModel):
     pending: int
     approved: int
@@ -345,6 +351,56 @@ async def approve_all(
         "approved_count": len(pending_list),
         "has_more": len(pending_list) == batch_size,
     }
+
+
+@router.post("/bulk-action")
+async def bulk_action(
+    project_id: str,
+    body: BulkActionRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if not is_admin(user):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required")
+    await _get_project_for_user(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    if body.action not in ("approve", "reject"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="action must be 'approve' or 'reject'")
+    if not body.canonical_pending_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No issues selected")
+
+    affected = 0
+    approved_issues: list[Issue] = []
+
+    for cid in body.canonical_pending_ids:
+        try:
+            aid = uuid.UUID(cid)
+        except ValueError:
+            continue
+
+        try:
+            anchor, sessions = await _load_bundle_rows(db, pid, aid, lock=True)
+        except HTTPException:
+            continue  # skip missing bundles
+
+        for p in sessions:
+            if body.action == "reject":
+                if p.review_status == "rejected":
+                    continue
+                _reject_single(p, user.id, body.reason)
+                affected += 1
+            else:  # approve
+                if p.review_status == "approved":
+                    continue
+                issue = await _approve_single(db, p, user.id)
+                approved_issues.append(issue)
+                affected += 1
+
+    await db.commit()
+    await _notify_slack_for_approved_issues(db, pid, approved_issues)
+
+    return {"ok": True, "affected_count": affected}
 
 
 EXCLUDED_FROM_GROUP_REASON = "Excluded from group approval (session not a bug)"
