@@ -345,6 +345,21 @@ export const issueGroups = {
     requestBackend<string[]>(
       `/api/projects/${projectId}/issue-groups/affected-users`,
     ),
+
+  merge: (projectId: string, groupIds: string[]) =>
+    requestBackend<any>(`/api/projects/${projectId}/issue-groups/merge`, {
+      method: "POST",
+      body: JSON.stringify({ group_ids: groupIds }),
+    }),
+
+  split: (projectId: string, groupId: string, issueIds: string[], title?: string) =>
+    requestBackend<{ original_group: any; new_group: any }>(
+      `/api/projects/${projectId}/issue-groups/${groupId}/split`,
+      {
+        method: "POST",
+        body: JSON.stringify({ issue_ids: issueIds, title }),
+      },
+    ),
 };
 
 export const analysis = {
@@ -583,6 +598,12 @@ export const pendingIssues = {
     requestBackend<any>(
       `/api/projects/${projectId}/pending-issues/${id}/enable-replay-embed`,
       { method: "POST" },
+    ),
+
+  bulkAction: (projectId: string, body: { canonical_pending_ids: string[]; action: string; reason?: string }) =>
+    requestBackend<{ ok: boolean; affected_count: number }>(
+      `/api/projects/${projectId}/pending-issues/bulk-action`,
+      { method: "POST", body: JSON.stringify(body) },
     ),
 };
 

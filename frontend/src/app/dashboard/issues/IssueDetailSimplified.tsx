@@ -38,6 +38,7 @@ import {
   Terminal,
   Wifi,
   Video,
+  Scissors,
 } from "lucide-react";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 
@@ -283,6 +284,8 @@ export function IssueDetailSimplifiedInner() {
   const [reportCopied, setReportCopied] = useState(false);
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const [includedPendingIds, setIncludedPendingIds] = useState<Set<string>>(new Set());
+  const [splitMode, setSplitMode] = useState(false);
+  const [splitSelected, setSplitSelected] = useState<Set<string>>(new Set());
   const statusRef = useRef<HTMLDivElement>(null);
   const embedFixAttempted = useRef<string | null>(null);
 
@@ -442,6 +445,26 @@ export function IssueDetailSimplifiedInner() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["issue-groups"] });
       router.push("/dashboard");
+    },
+  });
+
+  const splitMut = useMutation({
+    mutationFn: () =>
+      groupsApi.split(project.id, id as string, Array.from(splitSelected)),
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["issue-group"] });
+      queryClient.invalidateQueries({ queryKey: ["issue-groups"] });
+      queryClient.invalidateQueries({ queryKey: ["issue-group-occurrences"] });
+      setSplitSelected(new Set());
+      setSplitMode(false);
+      setToast({
+        message: `Split into new group: ${data.new_group?.title || "New group"}`,
+      });
+      setTimeout(() => setToast(null), 4000);
+    },
+    onError: (err: any) => {
+      setToast({ message: `Split failed: ${err.message || "Unknown error"}` });
+      setTimeout(() => setToast(null), 6000);
     },
   });
 
@@ -932,6 +955,22 @@ export function IssueDetailSimplifiedInner() {
               Slack
             </button>
           )}
+          {displayOccurrences.length > 1 && (
+            <button
+              onClick={() => {
+                setSplitMode(!splitMode);
+                setSplitSelected(new Set());
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                splitMode
+                  ? "bg-dark-900 text-white border-dark-900"
+                  : "border-dark-900/10 text-dark-600 hover:bg-vanilla-100"
+              }`}
+            >
+              <Scissors className="h-3.5 w-3.5" />
+              {splitMode ? "Cancel Split" : "Split"}
+            </button>
+          )}
           <button
             onClick={() => {
               if (window.confirm("Delete this issue permanently?")) deleteGroup.mutate();
@@ -951,6 +990,22 @@ export function IssueDetailSimplifiedInner() {
           <div className="w-full bg-white border border-dark-900/10 rounded-2xl shadow-sm overflow-hidden flex flex-col">
             <div className="flex items-center justify-between gap-4 px-5 py-3 border-b border-dark-900/10 bg-[#FAFAFA]">
               <div className="flex items-center gap-3 min-w-0">
+                {splitMode && selectedOcc && (
+                  <input
+                    type="checkbox"
+                    checked={splitSelected.has(selectedOcc.id)}
+                    onChange={() => {
+                      const oid = selectedOcc.id as string;
+                      setSplitSelected((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(oid)) next.delete(oid);
+                        else next.add(oid);
+                        return next;
+                      });
+                    }}
+                    className="h-4 w-4 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer shrink-0"
+                  />
+                )}
                 <span className="text-sm font-semibold text-dark-900 shrink-0">
                   Session {currentIdx + 1} of {displayOccurrences.length}
                 </span>
@@ -960,6 +1015,29 @@ export function IssueDetailSimplifiedInner() {
                     {occMeta.person || selectedOcc.session_id?.slice(0, 16) || "Anonymous"}
                     {selectedOcc.created_at && ` · ${timeAgo(selectedOcc.created_at)}`}
                   </span>
+                )}
+                {displayOccurrences.length > 1 && (
+                  <div className="flex items-center gap-1 ml-auto shrink-0">
+                    <button
+                      onClick={() => currentIdx > 0 && setSelectedOcc(displayOccurrences[currentIdx - 1])}
+                      disabled={currentIdx <= 0}
+                      className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
+                      title="Previous Session"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() =>
+                        currentIdx < displayOccurrences.length - 1 &&
+                        setSelectedOcc(displayOccurrences[currentIdx + 1])
+                      }
+                      disabled={currentIdx >= displayOccurrences.length - 1}
+                      className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
+                      title="Next Session"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
                 )}
               </div>
               {reviewMode &&
@@ -1107,30 +1185,6 @@ export function IssueDetailSimplifiedInner() {
                     <span className="hidden sm:inline">{reviewMode ? "See in PostHog" : "PostHog"}</span>
                   </a>
                 )}
-                <div className="w-px h-4 bg-dark-900/10" />
-                {displayOccurrences.length > 1 && (
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => currentIdx > 0 && setSelectedOcc(displayOccurrences[currentIdx - 1])}
-                      disabled={currentIdx <= 0}
-                      className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
-                      title="Previous Session"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      onClick={() =>
-                        currentIdx < displayOccurrences.length - 1 &&
-                        setSelectedOcc(displayOccurrences[currentIdx + 1])
-                      }
-                      disabled={currentIdx >= displayOccurrences.length - 1}
-                      className="p-1.5 border border-dark-900/10 rounded-lg hover:bg-vanilla-100 disabled:opacity-40 transition-colors text-dark-600"
-                      title="Next Session"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
             {selectedOcc && (
@@ -1224,6 +1278,29 @@ export function IssueDetailSimplifiedInner() {
           </div>
         </div>
 
+        {/* Floating split bar */}
+        {splitMode && splitSelected.size > 0 && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-dark-900 text-white px-5 py-3 rounded-xl shadow-2xl">
+            <span className="text-sm font-mono">{splitSelected.size} session{splitSelected.size > 1 ? "s" : ""} selected</span>
+            <button
+              onClick={() => splitMut.mutate()}
+              disabled={splitMut.isPending || splitSelected.size === displayOccurrences.length}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium bg-sky-500 text-white rounded-lg hover:bg-sky-400 disabled:opacity-50 transition-colors"
+              title={splitSelected.size === displayOccurrences.length ? "Must leave at least 1 session in original group" : undefined}
+            >
+              {splitMut.isPending ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Scissors className="h-3.5 w-3.5" />
+              )}
+              Split into New Group
+            </button>
+            {splitSelected.size === displayOccurrences.length && (
+              <span className="text-[11px] text-amber-300">Leave at least 1 in original</span>
+            )}
+          </div>
+        )}
+
         <div className="flex-[4] border-l border-dark-900/10 bg-white flex flex-col overflow-y-auto">
           <div className="p-6 lg:p-10 space-y-10">
             <section>
@@ -1231,7 +1308,7 @@ export function IssueDetailSimplifiedInner() {
                 Issue Details
               </h2>
               <p className="text-base text-dark-600 leading-relaxed">
-                {displayGroup.description || displayGroup.affected_element || "No detailed description provided."}
+                {selectedOcc?.description || selectedOcc?.affected_element || displayGroup.description || displayGroup.affected_element || "No detailed description provided."}
               </p>
             </section>
             {reviewMode &&

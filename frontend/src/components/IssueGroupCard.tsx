@@ -30,14 +30,36 @@ function timeAgo(dateStr: string): string {
   return `${diffMonths}mo ago`;
 }
 
-export function IssueTableRow({ group }: { group: any }) {
+export function IssueTableRow({
+  group,
+  selectable,
+  isSelected,
+  onToggle,
+}: {
+  group: any;
+  selectable?: boolean;
+  isSelected?: boolean;
+  onToggle?: (id: string) => void;
+}) {
   const userCount = group.affected_users?.length ?? 0;
   const isHighImpact = group.session_count > 1;
-  return (
-    <Link
-      href={`/dashboard/issues/${group.id}`}
-      className="group grid grid-cols-[auto_1fr_80px_80px_80px_80px_24px] gap-4 items-center px-4 py-3 hover:bg-vanilla-200/50 transition-colors"
-    >
+
+  const gridCols = selectable
+    ? "grid-cols-[32px_auto_1fr_80px_80px_80px_80px_24px]"
+    : "grid-cols-[auto_1fr_80px_80px_80px_80px_24px]";
+
+  const content = (
+    <>
+      {selectable && (
+        <div className="flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={isSelected}
+            onChange={() => onToggle?.(group.id)}
+            className="h-4 w-4 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer"
+          />
+        </div>
+      )}
       <div title={SEVERITY_LABELS[group.severity] || group.severity} className={`w-2 h-2 rounded-full shrink-0 ${SEVERITY_COLORS[group.severity] || "bg-gray-400"}`} />
       <div className="min-w-0 flex flex-col">
         <h3 className={`text-sm text-dark-900 transition-colors truncate ${isHighImpact ? "font-semibold" : "font-medium"}`}>
@@ -62,6 +84,28 @@ export function IssueTableRow({ group }: { group: any }) {
       <div className="flex justify-end opacity-0 group-hover:opacity-100 transition-opacity">
         <ChevronRight className="h-4 w-4 text-dark-400" />
       </div>
+    </>
+  );
+
+  if (selectable) {
+    return (
+      <div
+        className={`group grid ${gridCols} gap-4 items-center px-4 py-3 hover:bg-vanilla-200/50 transition-colors cursor-pointer ${
+          isSelected ? "bg-sky-50/50" : ""
+        }`}
+        onClick={() => onToggle?.(group.id)}
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      href={`/dashboard/issues/${group.id}`}
+      className={`group grid ${gridCols} gap-4 items-center px-4 py-3 hover:bg-vanilla-200/50 transition-colors`}
+    >
+      {content}
     </Link>
   );
 }

@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
     ADMIN_EMAILS: str = ""
+    DEV_AUTH_TOKEN: str = ""
+    DEV_AUTH_USER_ID: str = ""
+    DEV_AUTH_EMAIL: str = ""
     SLACK_AUTO_NOTIFY_ENABLED: bool = False
 
     # Video reconstruction
@@ -39,6 +42,10 @@ class Settings(BaseSettings):
     VIDEO_GCS_BUCKET: str = ""
     VIDEO_GCS_PREFIX: str = "session-videos"
     VIDEO_SIGNED_URL_EXPIRY_MINUTES: int = 60
+
+    # Experiments / debug flags
+    save_debug_frames: bool = False
+    enable_heuristic_user_journey: bool = False
 
     # GCP / Cloud Tasks (leave empty for local dev to use BackgroundTasks fallback)
     GCP_PROJECT_ID: str = ""
