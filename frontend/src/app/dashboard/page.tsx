@@ -64,8 +64,11 @@ function useDebounce(value: string, ms: number): string {
  */
 function useURLSearchParams(tick: number) {
   const pathname = usePathname();
-  const [params, setParams] = useState(
-    () => new URLSearchParams(window.location.search),
+  const [params, setParams] = useState<URLSearchParams>(
+    () =>
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : new URLSearchParams(),
   );
 
   useEffect(() => {
