@@ -705,9 +705,15 @@ async def _persist_session_summary(
     session_start = _parse_ts(recording.start_time)
     session_date = session_start.date() if session_start else datetime.now(timezone.utc).date()
 
-    summary = SessionSummary(
-        project_id=project_id,
-        session_id=session_result.session_id,
+    result = await db.execute(
+        select(SessionSummary).where(
+            SessionSummary.project_id == project_id,
+            SessionSummary.session_id == session_result.session_id,
+        )
+    )
+    existing = result.scalar_one_or_none()
+
+    fields = dict(
         summary_text=summary_data.get("summary_text", ""),
         pages_visited=summary_data.get("pages_visited", []),
         friction_points=summary_data.get("friction_points", []),
@@ -721,7 +727,16 @@ async def _persist_session_summary(
         issues_found=len(session_result.issues),
         session_date=session_date,
     )
-    db.add(summary)
+
+    if existing:
+        for k, v in fields.items():
+            setattr(existing, k, v)
+    else:
+        db.add(SessionSummary(
+            project_id=project_id,
+            session_id=session_result.session_id,
+            **fields,
+        ))
 
 
 _SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
