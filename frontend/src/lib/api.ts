@@ -325,6 +325,11 @@ export const issueGroups = {
       `/api/projects/${projectId}/issue-groups/${groupId}/occurrences`,
     ),
 
+  occurrenceDetail: (projectId: string, groupId: string, occurrenceId: string) =>
+    requestBackend<any>(
+      `/api/projects/${projectId}/issue-groups/${groupId}/occurrences/${occurrenceId}`,
+    ),
+
   stats: (projectId: string) =>
     requestBackend<{ by_severity: Record<string, number>; by_status: Record<string, number>; by_source: Record<string, number> }>(
       `/api/projects/${projectId}/issue-groups/stats`,
