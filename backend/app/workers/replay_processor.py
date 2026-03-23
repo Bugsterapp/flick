@@ -60,6 +60,8 @@ class SessionResult:
     duration_ms: Optional[int] = None
     detection_source: Optional[str] = None
     replay_url: Optional[str] = None
+    clip_summaries: list[str] = field(default_factory=list)
+    session_metadata: Optional[dict] = None
 
 
 @dataclass
@@ -563,7 +565,7 @@ async def _persist_session_result(
     db, session_result: SessionResult, recording: SessionRecordingMetadata,
     project_id: uuid.UUID, run: AnalysisRun,
 ) -> None:
-    """Write a SessionResult to the database (issues, logs)."""
+    """Write a SessionResult to the database (issues, logs, session summary)."""
     if session_result.status != "failed":
         project = await db.get(Project, project_id)
         for issue_dict in session_result.issues:
@@ -597,6 +599,21 @@ async def _persist_session_result(
                 db.add(issue)
                 await db.flush()
                 await _upsert_issue_group(db, issue, issue_dict, recording)
+
+    # Persist session summary if we have clip summaries
+    if session_result.clip_summaries and session_result.status == "success":
+        try:
+            await _persist_session_summary(
+                db=db,
+                project_id=project_id,
+                session_result=session_result,
+                recording=recording,
+            )
+        except Exception as e:
+            logger.warning(
+                "Failed to persist session summary for %s: %s",
+                session_result.session_id, e,
+            )
 
     log = SessionProcessingLog(
         project_id=project_id,
@@ -661,6 +678,65 @@ async def _send_slack_notifications(
     ][:5]
     for issue in matching:
         await client.send_critical_alert(issue)
+
+
+async def _persist_session_summary(
+    db,
+    project_id: uuid.UUID,
+    session_result: SessionResult,
+    recording: SessionRecordingMetadata,
+) -> None:
+    """Synthesize clip summaries via Gemini and persist as a SessionSummary."""
+    from app.models.session_summary import SessionSummary
+    from app.services.session_summary_synthesizer import synthesize_session_summary
+    from app.services.llm_client import create_gemini_genai_client
+    from app.config import settings as app_settings
+
+    session_meta = session_result.session_metadata or {}
+
+    gemini_client = create_gemini_genai_client(app_settings.GEMINI_API_KEY)
+    summary_data = await synthesize_session_summary(
+        gemini_client=gemini_client,
+        clip_summaries=session_result.clip_summaries,
+        session_metadata=session_meta,
+        issues_found=len(session_result.issues),
+    )
+
+    session_start = _parse_ts(recording.start_time)
+    session_date = session_start.date() if session_start else datetime.now(timezone.utc).date()
+
+    result = await db.execute(
+        select(SessionSummary).where(
+            SessionSummary.project_id == project_id,
+            SessionSummary.session_id == session_result.session_id,
+        )
+    )
+    existing = result.scalar_one_or_none()
+
+    fields = dict(
+        summary_text=summary_data.get("summary_text", ""),
+        pages_visited=summary_data.get("pages_visited", []),
+        friction_points=summary_data.get("friction_points", []),
+        drop_off_page=summary_data.get("drop_off_page"),
+        drop_off_reason=summary_data.get("drop_off_reason"),
+        user_sentiment=summary_data.get("user_sentiment"),
+        session_outcome=summary_data.get("session_outcome"),
+        session_duration=recording.recording_duration,
+        distinct_id=recording.distinct_id,
+        replay_url=session_result.replay_url,
+        issues_found=len(session_result.issues),
+        session_date=session_date,
+    )
+
+    if existing:
+        for k, v in fields.items():
+            setattr(existing, k, v)
+    else:
+        db.add(SessionSummary(
+            project_id=project_id,
+            session_id=session_result.session_id,
+            **fields,
+        ))
 
 
 _SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
@@ -1050,7 +1126,7 @@ async def _process_single_recording(
         all_console_entries = [e.model_dump() for e in streams.console]
         all_network_requests = [e.model_dump() for e in streams.network]
 
-        llm_issues = await run_video_v2_pipeline(
+        pipeline_result = await run_video_v2_pipeline(
             ingestion_result=ingestion_result,
             events=events,
             session_duration=session_duration,
@@ -1061,6 +1137,8 @@ async def _process_single_recording(
             streams=streams,
             product_context=memory.product_context_text if memory else None,
         )
+        llm_issues = pipeline_result.issues
+        clip_summaries = pipeline_result.clip_summaries
         detection_source = "video_v2" if llm_issues else "none"
 
         # Convert LLM issues to issue dicts
@@ -1101,6 +1179,8 @@ async def _process_single_recording(
             duration_ms=elapsed,
             detection_source=detection_source,
             replay_url=embed_url,
+            clip_summaries=clip_summaries,
+            session_metadata=session_meta,
         )
 
     except Exception as e:

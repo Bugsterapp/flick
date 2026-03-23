@@ -40,10 +40,22 @@ class VideoIssue:
     technical_details: str | None = None
 
 
+@dataclass(slots=True)
+class ClipAnalysisResult:
+    issues: list[VideoIssue]
+    summary: str
+
+
 VIDEO_ANALYSIS_SYSTEM_PROMPT = """\
 You are a senior UX analyst reviewing a video recording of a real user session
 on a web application. The video is played at 4x speed, so 1 second of video
 corresponds to 4 seconds of real user time.
+
+## Timestamp reporting
+Report `video_timestamp_s` as the exact second mark in the video where you
+observe the issue. For example, if you see the bug 30 seconds into the video,
+report 30.0. Do NOT multiply or adjust for playback speed — just report the
+position on the video timeline as you see it.
 
 ## Your task
 Watch the video carefully and identify user experience issues. Classify each
@@ -221,13 +233,48 @@ async def _upload_and_wait(
     return uploaded
 
 
+def _interpolate_replay_time(
+    video_ts_s: float,
+    time_mapping: list[tuple[float, int]],
+) -> int | None:
+    """Convert a video timestamp to session-relative replay time.
+
+    Uses linear interpolation on a captured mapping of
+    (video_elapsed_s, replay_timestamp_ms) pairs recorded during playback.
+    Returns replay_timestamp_ms relative to session start, or None if
+    the mapping is insufficient.
+    """
+    if not time_mapping or len(time_mapping) < 2:
+        return None
+
+    mapping = sorted(time_mapping, key=lambda x: x[0])
+
+    if video_ts_s <= mapping[0][0]:
+        return mapping[0][1]
+    if video_ts_s >= mapping[-1][0]:
+        return mapping[-1][1]
+
+    for i in range(len(mapping) - 1):
+        v0, r0 = mapping[i]
+        v1, r1 = mapping[i + 1]
+        if v0 <= video_ts_s <= v1:
+            if v1 == v0:
+                return r0
+            t = (video_ts_s - v0) / (v1 - v0)
+            return int(r0 + t * (r1 - r0))
+
+    return mapping[-1][1]
+
+
 async def analyze_video_clip(
     gemini_client: GenAIClient,
     video_path: Path,
     epochs: list[Any],
     clip_start_ms: int,
     clip_window_ms: int = 180_000,
-) -> list[VideoIssue]:
+    time_mapping: list[tuple[float, int]] | None = None,
+    session_duration_ms: int | None = None,
+) -> ClipAnalysisResult:
     """Upload a video clip to Gemini and analyze it for UX issues.
 
     A single clip may cover multiple merged epochs. All epoch contexts
@@ -246,12 +293,12 @@ async def analyze_video_clip(
     """
     if not video_path.exists():
         logger.warning("Video file not found: %s", video_path)
-        return []
+        return ClipAnalysisResult(issues=[], summary="")
 
     file_size = video_path.stat().st_size
     if file_size < 10_000:
         logger.warning("Video file too small (%d bytes), skipping: %s", file_size, video_path)
-        return []
+        return ClipAnalysisResult(issues=[], summary="")
 
     uploaded_file = await _upload_and_wait(gemini_client, video_path)
 
@@ -301,14 +348,16 @@ async def analyze_video_clip(
         data = json.loads(cleaned)
     except (json.JSONDecodeError, ValueError) as e:
         logger.warning("Video analysis: failed to parse Gemini response: %s", e)
-        return []
+        return ClipAnalysisResult(issues=[], summary="")
 
+    clip_summary = ""
     if isinstance(data, list):
         raw_issues = data
     else:
         raw_issues = data.get("issues", [])
+        clip_summary = data.get("summary", "")
     if not isinstance(raw_issues, list):
-        return []
+        return ClipAnalysisResult(issues=[], summary=clip_summary)
 
     issues: list[VideoIssue] = []
     for item in raw_issues:
@@ -318,11 +367,22 @@ async def analyze_video_clip(
         if not isinstance(video_ts_s, (int, float)):
             video_ts_s = 0
 
-        # Convert video timestamp (at 4x speed) back to real session time.
-        # video_timestamp_s at 4x -> real seconds = video_ts * 4
-        # Then add to clip start to get replay_timestamp_ms
-        real_offset_ms = int(video_ts_s * 4 * 1000)
-        issue_replay_ts_ms = max(0, clip_start_ms + real_offset_ms)
+        # Convert video timestamp to real session time.
+        # Prefer the captured time mapping (accounts for skipInactive compression).
+        # Fall back to linear 4x formula when mapping is unavailable.
+        if time_mapping and len(time_mapping) >= 2:
+            interpolated = _interpolate_replay_time(video_ts_s, time_mapping)
+            if interpolated is not None:
+                issue_replay_ts_ms = max(0, interpolated)
+            else:
+                real_offset_ms = int(video_ts_s * 4 * 1000)
+                issue_replay_ts_ms = max(0, clip_start_ms + real_offset_ms)
+        else:
+            real_offset_ms = int(video_ts_s * 4 * 1000)
+            issue_replay_ts_ms = max(0, clip_start_ms + real_offset_ms)
+
+        if session_duration_ms is not None and session_duration_ms > 0:
+            issue_replay_ts_ms = min(issue_replay_ts_ms, session_duration_ms)
 
         issue_type = item.get("type", "unknown")
         severity = item.get("severity", "warning")
@@ -352,14 +412,22 @@ async def analyze_video_clip(
         "Video analysis for clip (epochs: %s): found %d issues (from %d raw)",
         epoch_labels, len(issues), len(raw_issues),
     )
-    return issues
+    return ClipAnalysisResult(issues=issues, summary=clip_summary)
+
+
+@dataclass(slots=True)
+class ParallelAnalysisResult:
+    issues: list[VideoIssue]
+    clip_summaries: list[str]
 
 
 async def analyze_clips_parallel(
     gemini_client: GenAIClient,
     clip_data: list[tuple[Path, list[Any], int]],
     clip_window_ms: int = 180_000,
-) -> list[VideoIssue]:
+    time_mappings: list[list[tuple[float, int]] | None] | None = None,
+    session_duration_ms: int | None = None,
+) -> ParallelAnalysisResult:
     """Analyze up to 3 clips in parallel and merge results.
 
     Args:
@@ -367,10 +435,16 @@ async def analyze_clips_parallel(
         clip_data: List of (video_path, epochs_for_clip, clip_start_ms) tuples.
             Each clip may cover one or more merged epochs.
         clip_window_ms: Half-window size in ms.
+        time_mappings: Per-clip time mappings from recording. Each mapping is a
+            list of (video_elapsed_s, replay_timestamp_ms) pairs, or None.
+        session_duration_ms: Total session duration for clamping.
 
     Returns:
-        Merged list of all VideoIssue instances across all clips.
+        ParallelAnalysisResult with merged issues and per-clip summaries.
     """
+    if time_mappings is None:
+        time_mappings = [None] * len(clip_data)
+
     tasks = [
         analyze_video_clip(
             gemini_client=gemini_client,
@@ -378,23 +452,28 @@ async def analyze_clips_parallel(
             epochs=epochs,
             clip_start_ms=start_ms,
             clip_window_ms=clip_window_ms,
+            time_mapping=time_mappings[i] if i < len(time_mappings) else None,
+            session_duration_ms=session_duration_ms,
         )
-        for path, epochs, start_ms in clip_data
+        for i, (path, epochs, start_ms) in enumerate(clip_data)
     ]
 
     results = await asyncio.gather(*tasks, return_exceptions=True)
 
     all_issues: list[VideoIssue] = []
+    clip_summaries: list[str] = []
     for i, result in enumerate(results):
         if isinstance(result, Exception):
             logger.error(
                 "Video analysis failed for clip %d: %s", i, result,
             )
             continue
-        all_issues.extend(result)
+        all_issues.extend(result.issues)
+        if result.summary:
+            clip_summaries.append(result.summary)
 
     logger.info(
-        "Parallel video analysis complete: %d clips -> %d total issues",
-        len(clip_data), len(all_issues),
+        "Parallel video analysis complete: %d clips -> %d total issues, %d summaries",
+        len(clip_data), len(all_issues), len(clip_summaries),
     )
-    return all_issues
+    return ParallelAnalysisResult(issues=all_issues, clip_summaries=clip_summaries)

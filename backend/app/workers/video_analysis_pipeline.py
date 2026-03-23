@@ -15,6 +15,7 @@ import asyncio
 import datetime as dt
 import logging
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -30,6 +31,7 @@ from src.posthog_pipeline.verification.llm_judge import evaluate_issues
 from src.posthog_pipeline.verification.video_analyzer import (
     VideoIssue,
     analyze_clips_parallel,
+    ParallelAnalysisResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,12 @@ CLIP_WINDOW_MS = 180_000  # 3 minutes each side
 CLIP_SPEED = 4
 # Sessions shorter than 2 * CLIP_WINDOW fit entirely in one clip
 SHORT_SESSION_THRESHOLD_S = (2 * CLIP_WINDOW_MS) / 1000  # 360s = 6 min
+
+
+@dataclass
+class V2PipelineResult:
+    issues: list[dict[str, Any]]
+    clip_summaries: list[str]
 
 
 async def run_video_v2_pipeline(
@@ -51,11 +59,10 @@ async def run_video_v2_pipeline(
     *,
     streams: SessionStreams | None = None,
     product_context: str | None = None,
-) -> list[dict[str, Any]]:
+) -> V2PipelineResult:
     """Run the full V2 video analysis pipeline for a single session.
 
-    Returns a list of LLM issue dicts compatible with
-    ``_llm_issues_to_issue_dicts``.
+    Returns a V2PipelineResult with LLM issue dicts and clip summaries.
     """
     # ------------------------------------------------------------------
     # Step 1: Data Ingestion (already done — reuse ingestion_result)
@@ -83,7 +90,7 @@ async def run_video_v2_pipeline(
 
     if not epochs:
         logger.info("V2 Pipeline [%s]: no epochs selected — exiting cleanly", session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=[])
 
     # ------------------------------------------------------------------
     # Step 3: Clip Selection & Recording
@@ -96,17 +103,18 @@ async def run_video_v2_pipeline(
             "recording full session as single clip with all %d epoch contexts",
             session_id, session_duration, SHORT_SESSION_THRESHOLD_S, len(epochs),
         )
-        clip_data = await _record_full_session_clip(
+        clip_data, time_mappings = await _record_full_session_clip(
             blob_events=ingestion_result.blob_events,
             epochs=epochs,
             session_id=session_id,
+            session_start_ms=session_start_ms,
         )
     else:
         logger.info(
             "V2 Pipeline [%s]: Step 3 — recording clips for %d epochs",
             session_id, len(epochs),
         )
-        clip_data = await _record_and_match_epoch_clips(
+        clip_data, time_mappings = await _record_and_match_epoch_clips(
             blob_events=ingestion_result.blob_events,
             epochs=epochs,
             session_id=session_id,
@@ -115,11 +123,13 @@ async def run_video_v2_pipeline(
 
     if not clip_data:
         logger.warning("V2 Pipeline [%s]: no clips produced — exiting", session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=[])
 
     # ------------------------------------------------------------------
     # Step 4: Gemini Video Analysis (parallel)
     # ------------------------------------------------------------------
+    session_duration_ms = int(session_duration * 1000) if session_duration else None
+
     logger.info(
         "V2 Pipeline [%s]: Step 4 — Gemini video analysis (%d clips, %d total epochs)",
         session_id,
@@ -129,16 +139,20 @@ async def run_video_v2_pipeline(
 
     gemini_client = create_gemini_genai_client(app_settings.GEMINI_API_KEY)
 
-    video_issues = await analyze_clips_parallel(
+    analysis_result = await analyze_clips_parallel(
         gemini_client=gemini_client,
         clip_data=clip_data,
         clip_window_ms=CLIP_WINDOW_MS,
+        time_mappings=time_mappings,
+        session_duration_ms=session_duration_ms,
     )
+    video_issues = analysis_result.issues
+    clip_summaries = analysis_result.clip_summaries
 
     if not video_issues:
         logger.info("V2 Pipeline [%s]: Gemini found no issues — exiting", session_id)
         _cleanup_clips(session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=clip_summaries)
 
     # ------------------------------------------------------------------
     # Step 5: LLM Judge (placeholder — passthrough)
@@ -152,7 +166,7 @@ async def run_video_v2_pipeline(
     if not judged_issues:
         logger.info("V2 Pipeline [%s]: judge filtered all issues — exiting", session_id)
         _cleanup_clips(session_id)
-        return []
+        return V2PipelineResult(issues=[], clip_summaries=clip_summaries)
 
     # ------------------------------------------------------------------
     # Step 6: Upload clips to GCS + return issue dicts
@@ -177,7 +191,7 @@ async def run_video_v2_pipeline(
     )
 
     _cleanup_clips(session_id)
-    return judged_issues
+    return V2PipelineResult(issues=judged_issues, clip_summaries=clip_summaries)
 
 
 # ------------------------------------------------------------------
@@ -190,11 +204,14 @@ async def _record_full_session_clip(
     blob_events: list,
     epochs: list[Epoch],
     session_id: str,
-) -> list[ClipData]:
+    session_start_ms: int | None = None,
+) -> tuple[list[ClipData], list[list[tuple[float, int]] | None]]:
     """Fast path for short sessions: record the entire session as one clip.
 
     Skips per-epoch timestamp planning since the whole session fits in a
     single clip window. All epoch contexts are bundled together.
+
+    Returns (clip_data, time_mappings) where time_mappings are session-relative.
     """
     from src.posthog_pipeline.rendering.video_capture import (
         convert_webm_to_mp4,
@@ -206,7 +223,7 @@ async def _record_full_session_clip(
     webm_path = output_dir / f"{session_id}_full.webm"
 
     try:
-        await record_session_video(
+        recording_result = await record_session_video(
             blob_events=blob_events,
             output_path=webm_path,
             speed=CLIP_SPEED,
@@ -214,20 +231,30 @@ async def _record_full_session_clip(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception("V2 Pipeline [%s]: full session recording failed", session_id)
-        return []
+        return [], []
 
-    if not webm_path.exists() or webm_path.stat().st_size < 1000:
+    video_path = recording_result.path
+    raw_time_mapping = recording_result.time_mapping
+
+    if not video_path.exists() or video_path.stat().st_size < 1000:
         logger.warning("V2 Pipeline [%s]: full session video too small or missing", session_id)
-        return []
+        return [], []
 
-    try:
-        video_path = await convert_webm_to_mp4(webm_path, remove_webm=True)
-    except RuntimeError:
-        logger.warning("ffmpeg not available, using WebM: %s", webm_path.name)
-        video_path = webm_path
+    if video_path.suffix == ".webm":
+        try:
+            video_path = await convert_webm_to_mp4(video_path, remove_webm=True)
+        except RuntimeError:
+            logger.warning("ffmpeg not available, using WebM: %s", video_path.name)
 
-    # clip_start_ms = 0 since this is the full session from the beginning
-    return [(video_path, epochs, 0)]
+    # Convert time mapping from absolute to session-relative
+    session_rel_mapping: list[tuple[float, int]] | None = None
+    if raw_time_mapping and session_start_ms is not None:
+        session_rel_mapping = [
+            (video_s, max(0, abs_ts - session_start_ms))
+            for video_s, abs_ts in raw_time_mapping
+        ]
+
+    return [(video_path, epochs, 0)], [session_rel_mapping]
 
 
 async def _record_and_match_epoch_clips(
@@ -235,13 +262,15 @@ async def _record_and_match_epoch_clips(
     epochs: list[Epoch],
     session_id: str,
     session_start_ms: int | None,
-) -> list[ClipData]:
+) -> tuple[list[ClipData], list[list[tuple[float, int]] | None]]:
     """Record clips around epoch timestamps and match them correctly.
 
     When ``record_session_clips`` merges overlapping clips, this function
     uses the merged clip labels (e.g. "clip_1+clip_2") to figure out
     which epochs belong to each clip, so all epoch contexts are passed
     to Gemini together.
+
+    Returns (clip_data, time_mappings) where time_mappings are session-relative.
     """
     from src.posthog_pipeline.rendering.video_capture import (
         _plan_clips,
@@ -265,13 +294,13 @@ async def _record_and_match_epoch_clips(
     prepared = _prepare_events(blob_events)
     if prepared is None:
         logger.warning("V2 Pipeline [%s]: no replayable events", session_id)
-        return []
+        return [], []
     _, first_ts, last_ts = prepared
     planned_clips = _plan_clips(absolute_timestamps, first_ts, last_ts, CLIP_WINDOW_MS)
 
     if not planned_clips:
         logger.warning("V2 Pipeline [%s]: clip planning produced no clips", session_id)
-        return []
+        return [], []
 
     # Build a mapping: planned_clip_index -> list of epoch indices
     # _plan_clips merges clips with labels like "clip_1+clip_2"
@@ -306,7 +335,7 @@ async def _record_and_match_epoch_clips(
 
     # Record the clips
     try:
-        webm_paths = await record_session_clips(
+        recording_results = await record_session_clips(
             blob_events=blob_events,
             timestamps_ms=absolute_timestamps,
             output_dir=output_dir,
@@ -317,23 +346,26 @@ async def _record_and_match_epoch_clips(
     except Exception as e:
         sentry_sdk.capture_exception(e)
         logger.exception("V2 Pipeline [%s]: clip recording failed", session_id)
-        return []
+        return [], []
 
-    if not webm_paths:
-        return []
+    if not recording_results:
+        return [], []
 
-    # Convert to MP4
+    # Convert to MP4 and extract time mappings
     video_paths: list[Path] = []
-    for webm_path in webm_paths:
+    raw_time_mappings: list[list[tuple[float, int]]] = []
+    for rec in recording_results:
         try:
-            mp4_path = await convert_webm_to_mp4(webm_path, remove_webm=True)
+            mp4_path = await convert_webm_to_mp4(rec.path, remove_webm=True)
             video_paths.append(mp4_path)
         except RuntimeError:
-            logger.warning("ffmpeg not available, using WebM: %s", webm_path.name)
-            video_paths.append(webm_path)
+            logger.warning("ffmpeg not available, using WebM: %s", rec.path.name)
+            video_paths.append(rec.path)
+        raw_time_mappings.append(rec.time_mapping)
 
     # Build clip_data with correct epoch groupings
     clip_data: list[ClipData] = []
+    time_mappings: list[list[tuple[float, int]] | None] = []
     for i, video_path in enumerate(video_paths):
         if i < len(planned_clips) and i < len(clip_epoch_map):
             clip = planned_clips[i]
@@ -342,13 +374,24 @@ async def _record_and_match_epoch_clips(
             # clip_start_ms relative to session start
             clip_start_rel = clip.start_ms - (session_start_ms or 0)
             clip_data.append((video_path, clip_epochs, clip_start_rel))
+
+            # Convert time mapping from absolute to session-relative
+            raw_mapping = raw_time_mappings[i] if i < len(raw_time_mappings) else []
+            if raw_mapping and session_start_ms is not None:
+                session_rel_mapping: list[tuple[float, int]] | None = [
+                    (video_s, max(0, abs_ts - session_start_ms))
+                    for video_s, abs_ts in raw_mapping
+                ]
+            else:
+                session_rel_mapping = None
+            time_mappings.append(session_rel_mapping)
         else:
             logger.warning(
                 "V2 Pipeline [%s]: extra clip %d has no planned mapping",
                 session_id, i,
             )
 
-    return clip_data
+    return clip_data, time_mappings
 
 
 def _video_issue_to_llm_dict(vi: VideoIssue) -> dict[str, Any]:

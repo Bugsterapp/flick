@@ -70,6 +70,13 @@ class SlackClient:
                 f"not_in_channel — {hint} (Slack error: {error})",
             )
 
+    async def send_blocks(self, blocks: list[dict]) -> dict:
+        """Post an arbitrary Block Kit message to the configured channel."""
+        return await self._post("chat.postMessage", {
+            "channel": self.channel,
+            "blocks": blocks,
+        })
+
     async def send_issue(self, issue) -> None:
         color = SEVERITY_COLORS.get(issue.severity, "#6B7280")
         emoji = SEVERITY_EMOJI.get(issue.severity, ":white_circle:")

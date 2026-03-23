@@ -12,6 +12,7 @@ import {
   ClipboardCheck,
   FileText,
   LayoutDashboard,
+  Lightbulb,
   Loader2,
   ScrollText,
   Settings,
@@ -195,6 +196,7 @@ export default function DashboardLayout({
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
       ? [
+          { href: "/dashboard/insights", label: "Insights", icon: Lightbulb, badge: 0 },
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
             : []),
@@ -203,7 +205,7 @@ export default function DashboardLayout({
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics"];
+  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -292,6 +294,7 @@ export default function DashboardLayout({
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
               (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
+              (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
               (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
             return (
