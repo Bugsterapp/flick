@@ -469,17 +469,16 @@ export default function ReviewPage() {
                           try {
                             const { getAccessToken } = await import("@/lib/auth");
                             const token = await getAccessToken();
-                            const url = videoApi.v2ClipDownloadUrl(project.id, item.session_id, clipIndex);
+                            const url = videoApi.v2ClipDownloadUrl(project.id, item.session_id, clipIndex) + "&redirect=false";
                             const res = await fetch(url, {
                               headers: { Authorization: `Bearer ${token}` },
-                              redirect: "follow",
                             });
                             if (!res.ok) throw new Error(`Failed: ${res.status}`);
-                            const blob = await res.blob();
-                            const blobUrl = URL.createObjectURL(blob);
-                            window.open(blobUrl, "_blank");
+                            const { url: signedUrl } = await res.json();
+                            window.open(signedUrl, "_blank");
                           } catch {
-                            // silent fail
+                            const fallback = videoApi.gcsConsoleUrl(item.technical_details.video_clip_gcs_path);
+                            if (fallback) window.open(fallback, "_blank");
                           }
                         }}
                         className="p-1.5 text-dark-600/40 hover:text-emerald-600 transition-colors"

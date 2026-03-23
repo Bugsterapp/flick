@@ -1179,7 +1179,7 @@ export function IssueDetailSimplifiedInner() {
                           const { url: signedUrl } = await res.json();
                           window.open(signedUrl, "_blank");
                         } catch {
-                          const fallback = posthogExternalUrl || replayUrl;
+                          const fallback = videoApi.gcsConsoleUrl(gcsPath);
                           if (fallback) window.open(fallback, "_blank");
                         }
                       }}

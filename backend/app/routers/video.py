@@ -272,6 +272,12 @@ async def download_v2_clip(
             return RedirectResponse(url=signed_url, status_code=302)
         except FileNotFoundError:
             continue
+        except Exception:
+            logger.exception("Failed to generate signed URL for v2 clip")
+            raise HTTPException(
+                status_code=502,
+                detail="Failed to generate signed URL — check GCS credentials",
+            )
 
     raise HTTPException(status_code=404, detail="V2 clip not found")
 
