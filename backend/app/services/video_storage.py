@@ -144,6 +144,27 @@ def generate_v2_clip_signed_url(
     )
 
 
+def stream_v2_clip(
+    project_id: str,
+    session_id: str,
+    clip_index: int,
+) -> tuple[Any, str] | tuple[None, None]:
+    """Find a V2 clip blob and return (blob, content_type) for streaming.
+
+    Used as a fallback when signed URL generation is not possible
+    (e.g. local dev with user credentials instead of a service account).
+    """
+    bucket = _get_bucket()
+    for ext in (".webm", ".mp4"):
+        content_type = "video/mp4" if ext == ".mp4" else "video/webm"
+        filename = f"clip_{clip_index}{ext}"
+        gcs_path = _v2_gcs_path(project_id, session_id, filename)
+        blob = bucket.blob(gcs_path)
+        if blob.exists():
+            return blob, content_type
+    return None, None
+
+
 def delete_session_video(project_id: str, session_id: str) -> None:
     bucket = _get_bucket()
     prefix = _gcs_path(project_id, session_id, "")

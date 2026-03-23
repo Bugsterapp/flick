@@ -1159,7 +1159,7 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
-                {reviewMode && (() => {
+                {(reviewMode || isAdmin) && (() => {
                   const gcsPath = enrichedSelectedOcc?.technical_details?.video_clip_gcs_path;
                   if (!gcsPath || !selectedOcc?.session_id) return null;
                   const clipIndex = videoApi.parseV2ClipIndex(gcsPath);
@@ -1171,17 +1171,26 @@ export function IssueDetailSimplifiedInner() {
                         try {
                           const { getAccessToken } = await import("@/lib/auth");
                           const token = await getAccessToken();
-                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex);
+                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex) + "&redirect=false";
                           const res = await fetch(url, {
                             headers: { Authorization: `Bearer ${token}` },
-                            redirect: "follow",
                           });
                           if (!res.ok) throw new Error(`Failed: ${res.status}`);
-                          const blob = await res.blob();
-                          const blobUrl = URL.createObjectURL(blob);
-                          window.open(blobUrl, "_blank");
+                          const data = await res.json();
+                          if (data.proxy) {
+                            // Signed URLs unavailable (local dev) — fetch video through proxy and open as blob
+                            const proxyRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${data.url}`, {
+                              headers: { Authorization: `Bearer ${token}` },
+                            });
+                            if (!proxyRes.ok) throw new Error(`Proxy failed: ${proxyRes.status}`);
+                            const blob = await proxyRes.blob();
+                            window.open(URL.createObjectURL(blob), "_blank");
+                          } else {
+                            window.open(data.url, "_blank");
+                          }
                         } catch {
-                          // silent fail
+                          const fallback = videoApi.gcsConsoleUrl(gcsPath);
+                          if (fallback) window.open(fallback, "_blank");
                         }
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"

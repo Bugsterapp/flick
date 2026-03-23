@@ -469,17 +469,25 @@ export default function ReviewPage() {
                           try {
                             const { getAccessToken } = await import("@/lib/auth");
                             const token = await getAccessToken();
-                            const url = videoApi.v2ClipDownloadUrl(project.id, item.session_id, clipIndex);
+                            const url = videoApi.v2ClipDownloadUrl(project.id, item.session_id, clipIndex) + "&redirect=false";
                             const res = await fetch(url, {
                               headers: { Authorization: `Bearer ${token}` },
-                              redirect: "follow",
                             });
                             if (!res.ok) throw new Error(`Failed: ${res.status}`);
-                            const blob = await res.blob();
-                            const blobUrl = URL.createObjectURL(blob);
-                            window.open(blobUrl, "_blank");
+                            const data = await res.json();
+                            if (data.proxy) {
+                              const proxyRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${data.url}`, {
+                                headers: { Authorization: `Bearer ${token}` },
+                              });
+                              if (!proxyRes.ok) throw new Error(`Proxy failed: ${proxyRes.status}`);
+                              const blob = await proxyRes.blob();
+                              window.open(URL.createObjectURL(blob), "_blank");
+                            } else {
+                              window.open(data.url, "_blank");
+                            }
                           } catch {
-                            // silent fail
+                            const fallback = videoApi.gcsConsoleUrl(item.technical_details.video_clip_gcs_path);
+                            if (fallback) window.open(fallback, "_blank");
                           }
                         }}
                         className="p-1.5 text-dark-600/40 hover:text-emerald-600 transition-colors"

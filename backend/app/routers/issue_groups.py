@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, desc, update, delete, text, or_, and_, case
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.database import get_db
 from app.models.project import Project
@@ -198,6 +199,8 @@ def _occurrence_to_summary(i: Issue) -> OccurrenceSummaryResponse:
         session_id=i.session_id,
         severity=i.severity,
         title=i.title,
+        description=i.description,
+        affected_element=i.affected_element,
         user_journey=i.user_journey,
         replay_url=i.replay_url,
         replay_embed_token=i.replay_embed_token,
@@ -508,6 +511,7 @@ async def list_group_occurrences(
     result = await db.execute(
         select(Issue)
         .where(Issue.group_id == gid, Issue.project_id == pid)
+        .options(defer(Issue.technical_details))
         .order_by(desc(Issue.created_at))
         .limit(limit)
         .offset(offset)

@@ -643,6 +643,13 @@ export const videoApi = {
     const match = gcsPath.match(/clip_(\d+)\.\w+$/);
     return match ? parseInt(match[1], 10) : null;
   },
+
+  /** Convert a gs:// URI to a GCS console URL for direct browser access. */
+  gcsConsoleUrl: (gcsUri: string): string | null => {
+    const match = gcsUri.match(/^gs:\/\/([^/]+)\/(.+)$/);
+    if (!match) return null;
+    return `https://console.cloud.google.com/storage/browser/_details/${match[1]}/${match[2]}`;
+  },
 };
 
 export const insights = {
