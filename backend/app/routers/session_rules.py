@@ -130,7 +130,7 @@ async def create_session_rule(
 @router.get("/{rule_id}", response_model=SessionRuleResponse)
 async def get_session_rule(
     project_id: str,
-    rule_id: str,
+    rule_id: uuid.UUID,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -139,7 +139,7 @@ async def get_session_rule(
 
     result = await db.execute(
         select(SessionRule).where(
-            SessionRule.id == uuid.UUID(rule_id),
+            SessionRule.id == rule_id,
             SessionRule.project_id == pid,
         )
     )
@@ -152,7 +152,7 @@ async def get_session_rule(
 @router.patch("/{rule_id}", response_model=SessionRuleResponse)
 async def update_session_rule(
     project_id: str,
-    rule_id: str,
+    rule_id: uuid.UUID,
     req: SessionRuleUpdateRequest,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -162,7 +162,7 @@ async def update_session_rule(
 
     result = await db.execute(
         select(SessionRule).where(
-            SessionRule.id == uuid.UUID(rule_id),
+            SessionRule.id == rule_id,
             SessionRule.project_id == pid,
         )
     )
@@ -183,7 +183,7 @@ async def update_session_rule(
 @router.delete("/{rule_id}", status_code=204)
 async def delete_session_rule(
     project_id: str,
-    rule_id: str,
+    rule_id: uuid.UUID,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -192,7 +192,7 @@ async def delete_session_rule(
 
     result = await db.execute(
         select(SessionRule).where(
-            SessionRule.id == uuid.UUID(rule_id),
+            SessionRule.id == rule_id,
             SessionRule.project_id == pid,
         )
     )
@@ -217,7 +217,7 @@ class TriggerRuleResponse(BaseModel):
 @router.post("/{rule_id}/trigger", response_model=TriggerRuleResponse, status_code=201)
 async def trigger_session_rule(
     project_id: str,
-    rule_id: str,
+    rule_id: uuid.UUID,
     req: TriggerRuleRequest,
     background_tasks: BackgroundTasks,
     user: AuthUser = Depends(get_current_user),
@@ -229,7 +229,7 @@ async def trigger_session_rule(
 
     result = await db.execute(
         select(SessionRule).where(
-            SessionRule.id == uuid.UUID(rule_id),
+            SessionRule.id == rule_id,
             SessionRule.project_id == pid,
         )
     )

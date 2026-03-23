@@ -122,7 +122,7 @@ function DashboardContent() {
   const mergeMut = useMutation({
     mutationFn: () => groupsApi.merge(project.id, Array.from(selected)),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["issue-groups"] });
+      queryClient.refetchQueries({ queryKey: ["issue-groups"] });
       setSelected(new Set());
       setSelectMode(false);
       setToast("Groups merged successfully");

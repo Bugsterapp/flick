@@ -102,8 +102,8 @@ class IssueGroupResponse(BaseModel):
     type: str
     severity: str
     title: str
-    description: Optional[str]
-    affected_element: Optional[str]
+    description: Optional[str] = None
+    affected_element: Optional[str] = None
     first_seen: str
     last_seen: str
     occurrence_count: int
@@ -152,8 +152,8 @@ class OccurrenceSummaryResponse(BaseModel):
     session_id: str
     severity: str
     title: str
-    description: Optional[str]
-    affected_element: Optional[str]
+    description: Optional[str] = None
+    affected_element: Optional[str] = None
     user_journey: Optional[list]
     replay_url: Optional[str]
     replay_embed_token: Optional[str]
@@ -689,12 +689,20 @@ async def merge_groups(
         )
         await db.delete(g)
 
+    surviving_id = surviving.id
+    first_seen = min(g.first_seen for g in groups)
+    last_seen = max(g.last_seen for g in groups)
+
     await db.flush()
+    db.expire_all()
+    # Re-fetch surviving group after expiring identity map
+    surviving = (await db.execute(
+        select(IssueGroup).where(IssueGroup.id == surviving_id)
+    )).scalar_one()
     await _recalculate_group_stats(db, surviving)
     surviving.pinned = True
-    # Update first/last seen from merged groups
-    surviving.first_seen = min(g.first_seen for g in groups)
-    surviving.last_seen = max(g.last_seen for g in groups)
+    surviving.first_seen = first_seen
+    surviving.last_seen = last_seen
     await db.commit()
     await db.refresh(surviving)
 
