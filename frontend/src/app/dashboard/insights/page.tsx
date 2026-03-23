@@ -296,6 +296,7 @@ export default function InsightsPage() {
 
   const [period, setPeriod] = useState<PeriodType>("weekly");
   const [dateOffset, setDateOffset] = useState(0);
+  const [generateError, setGenerateError] = useState<string | null>(null);
 
   if (!isAdmin) return null;
 
@@ -322,9 +323,13 @@ export default function InsightsPage() {
     mutationFn: () =>
       insightsApi.generate(project.id, { period, date: dateStr }),
     onSuccess: () => {
+      setGenerateError(null);
       queryClient.invalidateQueries({
         queryKey: ["insight-report", project?.id],
       });
+    },
+    onError: (err: Error) => {
+      setGenerateError(err.message || "Failed to generate insights");
     },
   });
 
@@ -397,6 +402,13 @@ export default function InsightsPage() {
           </button>
         </div>
       </div>
+
+      {generateError && (
+        <div className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+          {generateError}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex items-center justify-center h-64 text-dark-600/50">

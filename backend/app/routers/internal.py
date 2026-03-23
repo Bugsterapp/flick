@@ -402,10 +402,7 @@ async def _send_insights_slack_digest(
     })
 
     try:
-        await client._post("chat.postMessage", {
-            "channel": client.channel,
-            "blocks": blocks,
-        })
+        await client.send_blocks(blocks)
         return True
     except Exception as e:
         logger.warning("Failed to send Slack digest for project %s: %s", project_id, e)

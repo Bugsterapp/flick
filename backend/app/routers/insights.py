@@ -139,7 +139,8 @@ async def get_insight_sessions(
             query = query.where(SessionSummary.session_id.in_(ids_list))
 
     if drop_off_page:
-        query = query.where(SessionSummary.drop_off_page.ilike(f"%{drop_off_page}%"))
+        escaped = drop_off_page.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(SessionSummary.drop_off_page.ilike(f"%{escaped}%", escape="\\"))
 
     if sentiment:
         query = query.where(SessionSummary.user_sentiment == sentiment)
