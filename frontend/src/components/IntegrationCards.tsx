@@ -199,6 +199,10 @@ function PostHogConnectedCard({ project }: { project: any }) {
       setToast("Session tagging disabled.");
       setTimeout(() => setToast(""), 4000);
     },
+    onError: (err: any) => {
+      setToast(`Failed to disable: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    },
   });
 
   function handleSave() {

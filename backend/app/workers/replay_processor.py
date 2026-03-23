@@ -93,6 +93,22 @@ async def _log_session_failure(
     await db_retry(_do_log)
 
 
+async def _send_posthog_capture(capture_url: str, payload: dict, session_id: str) -> None:
+    """Send a single capture event to PostHog. Runs as a background task."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(capture_url, json=payload)
+            if resp.status_code == 200:
+                logger.info("Tagged session %s as bugster_processed in PostHog", session_id)
+            else:
+                logger.warning(
+                    "Failed to tag session %s in PostHog: %d %s",
+                    session_id, resp.status_code, resp.text[:200],
+                )
+    except Exception:
+        logger.warning("Failed to tag session %s in PostHog", session_id, exc_info=True)
+
+
 async def _tag_session_in_posthog(
     db,
     project_id: uuid.UUID,
@@ -104,8 +120,8 @@ async def _tag_session_in_posthog(
     """Fire a bugster_processed event to PostHog so the session shows as analyzed.
 
     The event is backdated to the session's end_time so it appears at the end
-    of the replay timeline. This is fire-and-forget — failures are logged but
-    never block processing.
+    of the replay timeline. The HTTP call is dispatched as a background task
+    so it doesn't hold the DB connection open.
     """
     if not recording.distinct_id or not recording.end_time:
         return
@@ -126,7 +142,7 @@ async def _tag_session_in_posthog(
             return
 
         project = await db.get(Project, project_id)
-        if not project:
+        if not project or not project.posthog_host:
             return
 
         capture_url = f"{project.posthog_host.rstrip('/')}/capture/"
@@ -137,20 +153,13 @@ async def _tag_session_in_posthog(
             "timestamp": recording.end_time,
             "properties": {
                 "$session_id": session_id,
+                "$insert_id": f"bugster_processed_{session_id}",
                 "bugster_status": status,
                 "bugster_issues_found": issues_found,
             },
         }
 
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.post(capture_url, json=payload)
-            if resp.status_code == 200:
-                logger.info("Tagged session %s as bugster_processed in PostHog", session_id)
-            else:
-                logger.warning(
-                    "Failed to tag session %s in PostHog: %d %s",
-                    session_id, resp.status_code, resp.text[:200],
-                )
+        asyncio.create_task(_send_posthog_capture(capture_url, payload, session_id))
     except Exception:
         logger.warning("Failed to tag session %s in PostHog", session_id, exc_info=True)
 
