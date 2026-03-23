@@ -1159,7 +1159,7 @@ export function IssueDetailSimplifiedInner() {
                 )}
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
-                {reviewMode && (() => {
+                {(reviewMode || isAdmin) && (() => {
                   const gcsPath = enrichedSelectedOcc?.technical_details?.video_clip_gcs_path;
                   if (!gcsPath || !selectedOcc?.session_id) return null;
                   const clipIndex = videoApi.parseV2ClipIndex(gcsPath);
