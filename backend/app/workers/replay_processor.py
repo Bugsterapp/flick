@@ -46,6 +46,7 @@ from src.posthog_pipeline.ingestion.session_discovery import (
     SessionDiscoveryContext,
 )
 from app.models.project_context import ProjectContext
+from app.models.session_rule import SessionRule
 from src.posthog_pipeline.verification.product_context import render_product_context
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ class SessionResult:
 class ProjectMemory:
     """Loaded product context for a project."""
     product_context_text: Optional[str] = None
+    session_rules: list = field(default_factory=list)
 
 
 async def _log_session_failure(
@@ -93,7 +95,9 @@ async def _log_session_failure(
 
 
 async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
-    """Load product context from the DB."""
+    """Load product context and active session rules from the DB."""
+    from app.workers.custom_rule_pipeline import MatchedRule
+
     memory = ProjectMemory()
 
     ctx_result = await db.execute(
@@ -104,6 +108,24 @@ async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
         memory.product_context_text = render_product_context(
             ctx.product_description,
         )
+
+    rules_result = await db.execute(
+        select(SessionRule).where(
+            SessionRule.project_id == project_id,
+            SessionRule.active == True,  # noqa: E712
+        )
+    )
+    for rule in rules_result.scalars().all():
+        memory.session_rules.append(MatchedRule(
+            rule_id=str(rule.id),
+            rule_name=rule.name,
+            posthog_event_name=rule.posthog_event_name,
+            property_filters=rule.property_filters or {},
+            verification_prompt=rule.verification_prompt,
+            window_before_ms=rule.window_before_ms,
+            window_after_ms=rule.window_after_ms,
+            output_categories=rule.output_categories,
+        ))
 
     return memory
 
@@ -163,6 +185,7 @@ async def process_single_session(
     session_id: str,
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
+    forced_rule_id: Optional[str] = None,
 ) -> None:
     """Process one session end-to-end. Called by the /internal/process-session endpoint."""
     from app.services.analysis_progress import try_complete_run
@@ -203,6 +226,7 @@ async def process_single_session(
             session_total=sessions_total,
             project_id=project.id,
             memory=memory,
+            forced_rule_id=forced_rule_id,
         )
 
         async def _do_persist(db):
@@ -255,6 +279,7 @@ async def discover_and_enqueue(
     filters: Optional[dict] = None,
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
+    forced_rule_id: Optional[str] = None,
 ) -> None:
     """Discover sessions for a run and enqueue Cloud Tasks for each one."""
     from app.services.cloud_tasks import enqueue_process_session
@@ -330,6 +355,7 @@ async def discover_and_enqueue(
                     session_id=rec.id,
                     custom_event=custom_event,
                     investigation_context=investigation_context,
+                    forced_rule_id=forced_rule_id,
                 )
                 enqueued += 1
 
@@ -366,6 +392,7 @@ async def process_replays(
     filters: Optional[dict] = None,
     custom_event: Optional[str] = None,
     investigation_context: Optional[str] = None,
+    forced_rule_id: Optional[str] = None,
 ):
     """Background task: fetch recordings from PostHog, analyze them, save issues.
 
@@ -474,6 +501,7 @@ async def process_replays(
                         session_total=len(recordings),
                         project_id=project.id,
                         memory=memory,
+                        forced_rule_id=forced_rule_id,
                     )
                     for idx, rec in enumerate(batch)
                 ]
@@ -1004,6 +1032,7 @@ async def _process_single_recording(
     session_total: int,
     project_id: uuid.UUID,
     memory: Optional[ProjectMemory] = None,
+    forced_rule_id: Optional[str] = None,
 ) -> SessionResult:
     """Process a single recording through the V2 video analysis pipeline."""
     from app.services.llm_client import create_llm_client
@@ -1036,9 +1065,14 @@ async def _process_single_recording(
             current_session_index=session_index,
             current_session_total=session_total,
         )
+        extra_event_names = None
+        if memory and memory.session_rules:
+            extra_event_names = list({r.posthog_event_name for r in memory.session_rules})
+
         ingestion_result = await ingest_session_for_analysis(
             client=retrieval_client,
             recording=recording,
+            extra_event_names=extra_event_names,
         )
         events = ingestion_result.analyzer_events
         parity = ingestion_result.parity_diagnostics
@@ -1116,7 +1150,122 @@ async def _process_single_recording(
         }
         session_start_ms = _session_start_epoch_ms(session_meta)
 
-        # --- V2 Video Analysis Pipeline ---
+        # --- Custom Rule Routing ---
+        # Check if session events match any active custom rule.
+        # If yes, route to custom rule pipeline (skip generic LLM detection).
+        from app.workers.custom_rule_pipeline import (
+            match_session_events_to_rules,
+            run_custom_rule_pipeline,
+        )
+
+        rule_matches = []
+        if forced_rule_id and memory and memory.session_rules:
+            forced_rules = [r for r in memory.session_rules if r.rule_id == forced_rule_id]
+            if forced_rules:
+                rule_matches = match_session_events_to_rules(
+                    events=events,
+                    rules=forced_rules,
+                    session_start_ms=session_start_ms,
+                )
+        elif memory and memory.session_rules:
+            rule_matches = match_session_events_to_rules(
+                events=events,
+                rules=memory.session_rules,
+                session_start_ms=session_start_ms,
+            )
+
+        if rule_matches:
+            logger.info(
+                "Session %s: matched %d custom rule(s), routing to custom pipeline",
+                session_id, len(rule_matches),
+            )
+            update_run_progress(
+                run_id=run_id,
+                phase="phase2_custom_rule",
+                message=f"Phase 2: custom rule analysis {session_index}/{session_total}",
+                current_session_id=session_id,
+                current_session_index=session_index,
+                current_session_total=session_total,
+            )
+
+            streams = await asyncio.to_thread(
+                extract_all_streams,
+                ingestion_result.blob_events,
+                query_events=events,
+            )
+            all_console_entries = [e.model_dump() for e in streams.console]
+            all_network_requests = [e.model_dump() for e in streams.network]
+
+            all_custom_issues: list[dict] = []
+            all_clip_summaries: list[str] = []
+
+            for rule_match in rule_matches:
+                cr_result = await run_custom_rule_pipeline(
+                    ingestion_result=ingestion_result,
+                    events=events,
+                    session_duration=session_duration,
+                    session_start_ms=session_start_ms,
+                    session_id=session_id,
+                    project_id=str(project_id),
+                    rule_match=rule_match,
+                    streams=streams,
+                    product_context=memory.product_context_text if memory else None,
+                )
+                all_custom_issues.extend(cr_result.issues)
+                all_clip_summaries.extend(cr_result.clip_summaries)
+
+            detection_source = "custom_rule" if all_custom_issues else "none"
+
+            issue_dicts = _llm_issues_to_issue_dicts(
+                all_custom_issues,
+                project_id=project_id,
+                session_id=session_id,
+                embed_url=embed_url,
+                embed_token=embed_token,
+                blob_events_count=ingestion_result.blob_events_count,
+                session_metadata=session_meta,
+                detection_source=detection_source,
+                braintrust_trace_id=braintrust_trace_id,
+                braintrust_trace_url=braintrust_trace_url,
+                all_console_entries=all_console_entries,
+                all_network_requests=all_network_requests,
+                session_start_ms=session_start_ms,
+            )
+
+            elapsed = int((time.monotonic() - t_start) * 1000)
+            logger.info(
+                "Session %s (custom rule): found %d issues in %dms",
+                session_id, len(issue_dicts), elapsed,
+            )
+            return SessionResult(
+                session_id=session_id,
+                status="success",
+                issues=issue_dicts,
+                duration_ms=elapsed,
+                detection_source=detection_source,
+                replay_url=embed_url,
+                clip_summaries=all_clip_summaries,
+                session_metadata=session_meta,
+            )
+
+        # If this is a forced rule trigger and no rule matched, skip the session
+        if forced_rule_id and not rule_matches:
+            elapsed = int((time.monotonic() - t_start) * 1000)
+            logger.info(
+                "Session %s: forced rule %s did not match, skipping",
+                session_id, forced_rule_id,
+            )
+            return SessionResult(
+                session_id=session_id,
+                status="success",
+                issues=[],
+                duration_ms=elapsed,
+                detection_source="none",
+                replay_url=embed_url,
+                session_metadata=session_meta,
+            )
+
+        # --- V2 Video Analysis Pipeline (generic — no custom rule match) ---
         llm_client = create_llm_client()
 
         update_run_progress(

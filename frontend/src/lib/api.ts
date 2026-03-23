@@ -689,6 +689,72 @@ export const insights = {
     ),
 };
 
+export interface SessionRuleData {
+  id: string;
+  project_id: string;
+  name: string;
+  posthog_event_name: string;
+  property_filters: Record<string, string | string[]>;
+  verification_prompt: string;
+  window_before_ms: number;
+  window_after_ms: number;
+  output_categories: string[] | null;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const sessionRules = {
+  list: (projectId: string) =>
+    requestBackend<SessionRuleData[]>(`/api/projects/${projectId}/session-rules/`),
+
+  create: (projectId: string, data: {
+    name: string;
+    posthog_event_name: string;
+    property_filters?: Record<string, string | string[]>;
+    verification_prompt: string;
+    window_before_ms?: number;
+    window_after_ms?: number;
+    output_categories?: string[] | null;
+  }) =>
+    requestBackend<SessionRuleData>(`/api/projects/${projectId}/session-rules/`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  get: (projectId: string, ruleId: string) =>
+    requestBackend<SessionRuleData>(`/api/projects/${projectId}/session-rules/${ruleId}`),
+
+  update: (projectId: string, ruleId: string, data: {
+    name?: string;
+    posthog_event_name?: string;
+    property_filters?: Record<string, string | string[]>;
+    verification_prompt?: string;
+    window_before_ms?: number;
+    window_after_ms?: number;
+    output_categories?: string[] | null;
+    active?: boolean;
+  }) =>
+    requestBackend<SessionRuleData>(`/api/projects/${projectId}/session-rules/${ruleId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+
+  delete: (projectId: string, ruleId: string) =>
+    requestBackend<void>(`/api/projects/${projectId}/session-rules/${ruleId}`, {
+      method: "DELETE",
+    }),
+
+  trigger: (projectId: string, ruleId: string, sessionCount: number) =>
+    requestBackend<{ run_id: string; status: string; sessions_total: number }>(
+      `/api/projects/${projectId}/session-rules/${ruleId}/trigger`,
+      {
+        method: "POST",
+        body: JSON.stringify({ session_count: sessionCount }),
+      },
+    ),
+};
+
 export const auditLogs = {
   list: async (projectId: string, params?: Record<string, string>) => {
     const qs = new URLSearchParams();

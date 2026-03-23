@@ -90,6 +90,7 @@ def enqueue_process_session(
     session_id: str,
     custom_event: str | None = None,
     investigation_context: str | None = None,
+    forced_rule_id: str | None = None,
 ) -> str | None:
     payload: dict = {
         "project_id": project_id,
@@ -100,6 +101,8 @@ def enqueue_process_session(
         payload["custom_event"] = custom_event
     if investigation_context:
         payload["investigation_context"] = investigation_context
+    if forced_rule_id:
+        payload["forced_rule_id"] = forced_rule_id
     return enqueue_task("/internal/process-session", payload)
 
 
@@ -112,6 +115,7 @@ def enqueue_discover_and_process(
     filters: dict | None = None,
     custom_event: str | None = None,
     investigation_context: str | None = None,
+    forced_rule_id: str | None = None,
 ) -> str | None:
     payload: dict = {
         "project_id": project_id,
@@ -125,6 +129,8 @@ def enqueue_discover_and_process(
         payload["custom_event"] = custom_event
     if investigation_context:
         payload["investigation_context"] = investigation_context
+    if forced_rule_id:
+        payload["forced_rule_id"] = forced_rule_id
     return enqueue_task("/internal/discover-and-enqueue", payload)
 
 

@@ -93,6 +93,7 @@ class ProcessSessionRequest(BaseModel):
     detection_mode: str = "unified"
     custom_event: Optional[str] = None
     investigation_context: Optional[str] = None
+    forced_rule_id: Optional[str] = None
 
 
 class DiscoverAndEnqueueRequest(BaseModel):
@@ -105,6 +106,7 @@ class DiscoverAndEnqueueRequest(BaseModel):
     filters: Optional[dict] = None
     custom_event: Optional[str] = None
     investigation_context: Optional[str] = None
+    forced_rule_id: Optional[str] = None
 
 
 class ArchiveDeleteRequest(BaseModel):
@@ -145,6 +147,7 @@ async def process_session(req: ProcessSessionRequest):
         session_id=req.session_id,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
+        forced_rule_id=req.forced_rule_id,
     )
     return {"status": "ok"}
 
@@ -168,6 +171,7 @@ async def discover_and_enqueue(req: DiscoverAndEnqueueRequest):
         filters=req.filters,
         custom_event=req.custom_event,
         investigation_context=req.investigation_context,
+        forced_rule_id=req.forced_rule_id,
     )
     return {"status": "ok"}
 

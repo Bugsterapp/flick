@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Lightbulb,
   Loader2,
+  Microscope,
   ScrollText,
   Settings,
   LogOut,
@@ -193,6 +194,7 @@ export default function DashboardLayout({
   const mainNav = [
     { href: "/dashboard", label: "Issues", icon: LayoutDashboard, badge: 0 },
     { href: "/dashboard/context", label: "Context", icon: FileText, badge: 0 },
+    { href: "/dashboard/research-agents", label: "Research Agents", icon: Microscope, badge: 0 },
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
       ? [
@@ -212,6 +214,7 @@ export default function DashboardLayout({
     pathname.startsWith("/dashboard/settings") ||
     pathname.startsWith("/dashboard/new") ||
     pathname.startsWith("/dashboard/context") ||
+    pathname.startsWith("/dashboard/research-agents") ||
     pathname.startsWith("/dashboard/integrations");
 
   useEffect(() => {
@@ -296,6 +299,7 @@ export default function DashboardLayout({
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
               (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
+              (item.href === "/dashboard/research-agents" && pathname.startsWith("/dashboard/research-agents")) ||
               (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
             return (
               <Link

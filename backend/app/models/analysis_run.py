@@ -20,6 +20,9 @@ class AnalysisRun(Base):
     issues_found: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    triggered_rule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("session_rules.id", ondelete="SET NULL"), nullable=True,
+    )
 
     project = relationship("Project", back_populates="analysis_runs")
     session_processing_logs = relationship("SessionProcessingLog", back_populates="analysis_run", cascade="all, delete-orphan")
