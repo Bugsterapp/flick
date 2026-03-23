@@ -93,6 +93,9 @@ async def _log_session_failure(
     await db_retry(_do_log)
 
 
+_background_tasks: set = set()
+
+
 async def _send_posthog_capture(capture_url: str, payload: dict, session_id: str) -> None:
     """Send a single capture event to PostHog. Runs as a background task."""
     try:
@@ -159,7 +162,9 @@ async def _tag_session_in_posthog(
             },
         }
 
-        asyncio.create_task(_send_posthog_capture(capture_url, payload, session_id))
+        task = asyncio.create_task(_send_posthog_capture(capture_url, payload, session_id))
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
     except Exception:
         logger.warning("Failed to tag session %s in PostHog", session_id, exc_info=True)
 

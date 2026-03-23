@@ -91,6 +91,7 @@ async def main() -> None:
         "timestamp": recording.end_time,
         "properties": {
             "$session_id": session_id,
+            "$insert_id": f"bugster_processed_{session_id}",
         },
     }
 
