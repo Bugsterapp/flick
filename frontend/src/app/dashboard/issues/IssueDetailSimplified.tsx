@@ -1176,8 +1176,18 @@ export function IssueDetailSimplifiedInner() {
                             headers: { Authorization: `Bearer ${token}` },
                           });
                           if (!res.ok) throw new Error(`Failed: ${res.status}`);
-                          const { url: signedUrl } = await res.json();
-                          window.open(signedUrl, "_blank");
+                          const data = await res.json();
+                          if (data.proxy) {
+                            // Signed URLs unavailable (local dev) — fetch video through proxy and open as blob
+                            const proxyRes = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${data.url}`, {
+                              headers: { Authorization: `Bearer ${token}` },
+                            });
+                            if (!proxyRes.ok) throw new Error(`Proxy failed: ${proxyRes.status}`);
+                            const blob = await proxyRes.blob();
+                            window.open(URL.createObjectURL(blob), "_blank");
+                          } else {
+                            window.open(data.url, "_blank");
+                          }
                         } catch {
                           const fallback = videoApi.gcsConsoleUrl(gcsPath);
                           if (fallback) window.open(fallback, "_blank");

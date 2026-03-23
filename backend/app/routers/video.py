@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import io
 import logging
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
@@ -257,7 +258,7 @@ async def download_v2_clip(
     """Redirect to a signed GCS URL for a V2 analysis clip."""
     await get_project_for_user_or_admin(db, project_id, user)
 
-    from app.services.video_storage import is_gcs_enabled, generate_v2_clip_signed_url
+    from app.services.video_storage import is_gcs_enabled, generate_v2_clip_signed_url, stream_v2_clip
 
     if not is_gcs_enabled():
         raise HTTPException(status_code=404, detail="Cloud storage not configured")
@@ -273,10 +274,25 @@ async def download_v2_clip(
         except FileNotFoundError:
             continue
         except Exception:
-            logger.exception("Failed to generate signed URL for v2 clip")
-            raise HTTPException(
-                status_code=502,
-                detail="Failed to generate signed URL — check GCS credentials",
+            # Signed URLs require a service account private key. With user
+            # credentials (local dev via gcloud ADC) signing is impossible,
+            # so fall back to proxying the blob content through the backend.
+            logger.info("Signed URL generation failed, falling back to streaming proxy")
+            blob, content_type = stream_v2_clip(project_id, session_id, clip_index)
+            if blob is None:
+                raise HTTPException(status_code=404, detail="V2 clip not found")
+            if not redirect:
+                # Return a proxy URL the frontend can open in a new tab
+                proxy_url = f"/api/projects/{project_id}/sessions/{session_id}/video/v2-clip/download?clip_index={clip_index}&redirect=true"
+                return {"url": proxy_url, "proxy": True}
+            # Stream the blob content directly
+            buf = io.BytesIO()
+            blob.download_to_file(buf)
+            buf.seek(0)
+            return StreamingResponse(
+                buf,
+                media_type=content_type,
+                headers={"Content-Disposition": f"inline; filename=clip_{clip_index}{ext}"},
             )
 
     raise HTTPException(status_code=404, detail="V2 clip not found")
