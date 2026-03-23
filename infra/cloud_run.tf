@@ -6,11 +6,11 @@ resource "google_cloud_run_v2_service" "backend" {
     service_account = google_service_account.cloud_run.email
 
     scaling {
-      min_instance_count = 1
+      min_instance_count = 2
       max_instance_count = 10
     }
 
-    max_instance_request_concurrency = 10
+    max_instance_request_concurrency = 50
     timeout                          = "3600s"
 
     containers {

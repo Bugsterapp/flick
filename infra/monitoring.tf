@@ -18,11 +18,11 @@ resource "google_monitoring_notification_channel" "email" {
 
 resource "google_monitoring_uptime_check_config" "health" {
   display_name = "flick-backend-health"
-  timeout      = "10s"
-  period       = "60s"
+  timeout      = "30s"
+  period       = "300s"
 
   http_check {
-    path         = "/api/health"
+    path         = "/api/health/live"
     port         = 443
     use_ssl      = true
     request_method = "GET"
@@ -143,7 +143,7 @@ resource "google_monitoring_alert_policy" "high_latency" {
 
   notification_channels = [google_monitoring_notification_channel.email.name]
   alert_strategy {
-    auto_close = "1800s"
+    auto_close = "3600s"
   }
 
   depends_on = [google_project_service.apis["monitoring.googleapis.com"]]

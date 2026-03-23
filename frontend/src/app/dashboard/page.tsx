@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
@@ -58,23 +58,32 @@ function useDebounce(value: string, ms: number): string {
   return debounced;
 }
 
-export default function DashboardPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex flex-col h-full bg-vanilla-100">
-          <div className="shrink-0 flex items-center px-6 md:px-10 py-5 bg-white border-b border-dark-900/10">
-            <div className="h-6 w-24 bg-gray-200 rounded animate-pulse" />
-          </div>
-          <div className="flex-1 flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-dark-600/30" />
-          </div>
-        </div>
-      }
-    >
-      <DashboardContent />
-    </Suspense>
+/**
+ * Non-suspending alternative to Next.js useSearchParams().
+ * Avoids the Suspense hang that can leave the Issues tab stuck on a loading skeleton.
+ */
+function useURLSearchParams(tick: number) {
+  const pathname = usePathname();
+  const [params, setParams] = useState(
+    () => new URLSearchParams(window.location.search),
   );
+
+  useEffect(() => {
+    setParams(new URLSearchParams(window.location.search));
+  }, [pathname, tick]);
+
+  useEffect(() => {
+    const onPopState = () =>
+      setParams(new URLSearchParams(window.location.search));
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  return params;
+}
+
+export default function DashboardPage() {
+  return <DashboardContent />;
 }
 
 function DashboardContent() {
@@ -82,7 +91,8 @@ function DashboardContent() {
   const { isAuthenticated, isAdmin } = useDashboardAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const [searchParamsTick, setSearchParamsTick] = useState(0);
+  const searchParams = useURLSearchParams(searchParamsTick);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const analysisFilters: AnalysisFilters = project?.analysis_filters ?? {};
@@ -165,6 +175,7 @@ function DashboardContent() {
       }
       const qs = params.toString();
       router.replace(`/dashboard${qs ? `?${qs}` : ""}`, { scroll: false });
+      setSearchParamsTick((t) => t + 1);
     },
     [router],
   );
