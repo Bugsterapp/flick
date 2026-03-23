@@ -136,7 +136,8 @@ class IssueGroupUpdateRequest(BaseModel):
     feedback_note: Optional[str] = None
 
 
-class OccurrenceResponse(BaseModel):
+class OccurrenceSummaryResponse(BaseModel):
+    """Lightweight occurrence without technical_details (used for list view)."""
     id: str
     session_id: str
     severity: str
@@ -145,10 +146,14 @@ class OccurrenceResponse(BaseModel):
     replay_url: Optional[str]
     replay_embed_token: Optional[str]
     session_metadata: Optional[dict]
-    technical_details: Optional[dict]
     source: Optional[str]
     braintrust_trace_id: Optional[str]
     created_at: str
+
+
+class OccurrenceResponse(OccurrenceSummaryResponse):
+    """Full occurrence including technical_details."""
+    technical_details: Optional[dict]
 
 
 def _group_to_response(g: IssueGroup) -> IssueGroupResponse:
@@ -173,6 +178,22 @@ def _group_to_response(g: IssueGroup) -> IssueGroupResponse:
         feedback=g.feedback,
         feedback_note=g.feedback_note,
         created_at=g.created_at.isoformat(),
+    )
+
+
+def _occurrence_to_summary(i: Issue) -> OccurrenceSummaryResponse:
+    return OccurrenceSummaryResponse(
+        id=str(i.id),
+        session_id=i.session_id,
+        severity=i.severity,
+        title=i.title,
+        user_journey=i.user_journey,
+        replay_url=i.replay_url,
+        replay_embed_token=i.replay_embed_token,
+        session_metadata=i.session_metadata,
+        source=i.source,
+        braintrust_trace_id=i.braintrust_trace_id,
+        created_at=i.created_at.isoformat(),
     )
 
 
@@ -269,21 +290,20 @@ async def list_issue_groups(
             IssueGroup.title.ilike(ilike_pattern),
             IssueGroup.description.ilike(ilike_pattern),
         )
+        base_with_ilike = base.where(ilike_filter)
 
-        ilike_count = await db.scalar(
+        # Try ILIKE first — only fall back to similarity if no results
+        probe = await db.scalar(
             select(func.count()).select_from(
-                base.where(ilike_filter).subquery()
+                base_with_ilike.limit(1).subquery()
             )
         ) or 0
 
-        if ilike_count > 0:
-            base = base.where(ilike_filter)
+        if probe > 0:
+            base = base_with_ilike
         else:
             similarity_expr = func.similarity(IssueGroup.title, search_term)
             base = base.where(similarity_expr > 0.15)
-
-    count_query = select(func.count()).select_from(base.subquery())
-    total = await db.scalar(count_query) or 0
 
     # Sorting
     if sort_by == "users":
@@ -294,9 +314,18 @@ async def list_issue_groups(
     else:
         query = base.order_by(desc(IssueGroup.last_seen))
 
-    query = query.limit(limit).offset(offset)
+    # Use window function to get total count in the same query as data
+    total_count_col = func.count().over().label("total_count")
+    query = query.add_columns(total_count_col).limit(limit).offset(offset)
     result = await db.execute(query)
-    groups = result.scalars().all()
+    rows = result.all()
+
+    if rows:
+        groups = [row[0] for row in rows]
+        total = rows[0][1]
+    else:
+        groups = []
+        total = 0
 
     return IssueGroupListResponse(
         data=[_group_to_response(g) for g in groups],
@@ -314,18 +343,24 @@ async def get_issue_group_stats(
     pid = uuid.UUID(project_id)
 
     rows = await db.execute(
-        select(IssueGroup.severity, IssueGroup.status, IssueGroup.source)
+        select(
+            IssueGroup.severity,
+            IssueGroup.status,
+            IssueGroup.source,
+            func.count().label("cnt"),
+        )
         .where(IssueGroup.project_id == pid)
+        .group_by(IssueGroup.severity, IssueGroup.status, IssueGroup.source)
     )
 
     by_severity: dict[str, int] = {}
     by_status: dict[str, int] = {}
     by_source: dict[str, int] = {}
-    for sev, st, src in rows:
-        by_severity[sev] = by_severity.get(sev, 0) + 1
-        by_status[st] = by_status.get(st, 0) + 1
+    for sev, st, src, cnt in rows:
+        by_severity[sev] = by_severity.get(sev, 0) + cnt
+        by_status[st] = by_status.get(st, 0) + cnt
         if src:
-            by_source[src] = by_source.get(src, 0) + 1
+            by_source[src] = by_source.get(src, 0) + cnt
 
     return IssueGroupStatsResponse(
         by_severity=by_severity,
@@ -438,7 +473,7 @@ async def get_issue_group(
     return _group_to_response(group)
 
 
-@router.get("/{group_id}/occurrences", response_model=List[OccurrenceResponse])
+@router.get("/{group_id}/occurrences", response_model=List[OccurrenceSummaryResponse])
 async def list_group_occurrences(
     project_id: str, group_id: str,
     limit: int = Query(50, le=200),
@@ -456,6 +491,7 @@ async def list_group_occurrences(
     if not grp.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Issue group not found")
 
+    # Exclude technical_details from list — fetch via dedicated endpoint per occurrence
     result = await db.execute(
         select(Issue)
         .where(Issue.group_id == gid, Issue.project_id == pid)
@@ -465,7 +501,33 @@ async def list_group_occurrences(
     )
     issues = result.scalars().all()
 
-    return [_occurrence_to_response(i) for i in issues]
+    return [_occurrence_to_summary(i) for i in issues]
+
+
+@router.get("/{group_id}/occurrences/{occurrence_id}", response_model=OccurrenceResponse)
+async def get_occurrence_detail(
+    project_id: str, group_id: str, occurrence_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Get full occurrence details including technical_details."""
+    await _verify_project(project_id, user, db)
+    pid = _parse_uuid(project_id, "project ID")
+    gid = _parse_uuid(group_id, "group ID")
+    oid = _parse_uuid(occurrence_id, "occurrence ID")
+
+    result = await db.execute(
+        select(Issue).where(
+            Issue.id == oid,
+            Issue.group_id == gid,
+            Issue.project_id == pid,
+        )
+    )
+    issue = result.scalar_one_or_none()
+    if not issue:
+        raise HTTPException(status_code=404, detail="Occurrence not found")
+
+    return _occurrence_to_response(issue)
 
 
 @router.patch("/{group_id}", response_model=IssueGroupResponse)

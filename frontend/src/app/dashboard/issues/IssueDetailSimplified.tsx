@@ -301,7 +301,7 @@ export function IssueDetailSimplifiedInner() {
   const { data: occurrences = [] } = useQuery({
     queryKey: ["issue-group-occurrences", project?.id, id],
     queryFn: () => groupsApi.occurrences(project.id, id as string),
-    enabled: !!project?.id && !!id && !reviewMode && !!group,
+    enabled: !!project?.id && !!id && !reviewMode,
   });
 
   const isLoading = reviewMode ? pendingLoading : groupLoading;
@@ -327,6 +327,7 @@ export function IssueDetailSimplifiedInner() {
     queryKey: ["integrations", project?.id],
     queryFn: () => intApi.list(project.id),
     enabled: !!project?.id,
+    staleTime: 300_000,
   });
 
   useEffect(() => {
@@ -360,6 +361,24 @@ export function IssueDetailSimplifiedInner() {
     }
     if (!selectedOcc) setSelectedOcc(occurrences[0]);
   }, [reviewMode, occurrences, occurrenceParam, selectedOcc]);
+
+  // Fetch full occurrence detail (with technical_details) on demand for the selected occurrence
+  const { data: occurrenceDetail } = useQuery({
+    queryKey: ["occurrence-detail", project?.id, id, selectedOcc?.id],
+    queryFn: () => groupsApi.occurrenceDetail(project.id, id as string, selectedOcc.id),
+    enabled: !!project?.id && !!id && !!selectedOcc?.id && !reviewMode,
+    staleTime: 120_000,
+  });
+
+  // Merge technical_details from the detail query into selectedOcc for rendering
+  const enrichedSelectedOcc = useMemo(() => {
+    if (!selectedOcc) return null;
+    if (reviewMode) return selectedOcc;
+    if (occurrenceDetail && occurrenceDetail.id === selectedOcc.id) {
+      return { ...selectedOcc, technical_details: occurrenceDetail.technical_details };
+    }
+    return selectedOcc;
+  }, [selectedOcc, occurrenceDetail, reviewMode]);
 
   const enableEmbed = useMutation({
     mutationFn: (issueId: string) =>
@@ -592,7 +611,7 @@ export function IssueDetailSimplifiedInner() {
     }
 
     // Console errors (ERROR level only)
-    const consoleErrors = (selectedOcc?.technical_details?.console_logs ?? [])
+    const consoleErrors = (enrichedSelectedOcc?.technical_details?.console_logs ?? [])
       .filter((e: any) => e.level?.toLowerCase() === "error");
     if (consoleErrors.length) {
       const logLines = consoleErrors
@@ -606,7 +625,7 @@ export function IssueDetailSimplifiedInner() {
     }
 
     // Failed network requests (4xx/5xx only)
-    const failedRequests = (selectedOcc?.technical_details?.network_requests ?? [])
+    const failedRequests = (enrichedSelectedOcc?.technical_details?.network_requests ?? [])
       .filter((r: any) => r.status != null && r.status >= 400);
     if (failedRequests.length) {
       const netLines = failedRequests
@@ -631,7 +650,7 @@ export function IssueDetailSimplifiedInner() {
     // Session replay link
     const replayLink = posthogExternalUrl || replayUrl;
     if (replayLink) {
-      const timestamp = selectedOcc?.technical_details?.replay_timestamp;
+      const timestamp = enrichedSelectedOcc?.technical_details?.replay_timestamp;
       parts.push(`## Session replay\n${replayLink}${timestamp ? ` (bug at ${timestamp})` : ""}`);
     }
 
@@ -669,7 +688,7 @@ export function IssueDetailSimplifiedInner() {
   const sampleReplayUrl = !reviewMode && group ? group.sample_replay_url : undefined;
   const replayUrl = selectedOcc?.replay_url || sampleReplayUrl;
   const replayEmbedToken = selectedOcc?.replay_embed_token;
-  const replayTimestampMs: number | undefined = selectedOcc?.technical_details?.replay_timestamp_ms;
+  const replayTimestampMs: number | undefined = enrichedSelectedOcc?.technical_details?.replay_timestamp_ms;
   const replaySeekUrl =
     replayUrl && replayTimestampMs != null
       ? `${replayUrl.split("?")[0]}?t=${Math.floor(replayTimestampMs / 1000)}`
@@ -1063,7 +1082,7 @@ export function IssueDetailSimplifiedInner() {
               </div>
               <div className="flex items-center gap-3 shrink-0 ml-auto">
                 {reviewMode && (() => {
-                  const gcsPath = selectedOcc?.technical_details?.video_clip_gcs_path;
+                  const gcsPath = enrichedSelectedOcc?.technical_details?.video_clip_gcs_path;
                   if (!gcsPath || !selectedOcc?.session_id) return null;
                   const clipIndex = videoApi.parseV2ClipIndex(gcsPath);
                   if (clipIndex == null) return null;
@@ -1138,8 +1157,8 @@ export function IssueDetailSimplifiedInner() {
                 <div className="flex items-center border-b border-dark-900/10 bg-[#FAFAFA]">
                   {([
                     { id: "session" as const, label: "Session", icon: Globe },
-                    { id: "console" as const, label: "Console", icon: Terminal, count: (selectedOcc.technical_details?.console_logs ?? []).length },
-                    { id: "network" as const, label: "Network", icon: Wifi, count: (selectedOcc.technical_details?.network_requests ?? []).length },
+                    { id: "console" as const, label: "Console", icon: Terminal, count: (enrichedSelectedOcc?.technical_details?.console_logs ?? []).length },
+                    { id: "network" as const, label: "Network", icon: Wifi, count: (enrichedSelectedOcc?.technical_details?.network_requests ?? []).length },
                   ] as const).map((tab) => {
                     const active = contextTab === tab.id;
                     return (
@@ -1207,15 +1226,15 @@ export function IssueDetailSimplifiedInner() {
 
                   {contextTab === "console" && (
                     <ConsoleLogsList
-                      entries={selectedOcc.technical_details?.console_logs ?? []}
-                      bugTimestampMs={selectedOcc.technical_details?.replay_timestamp_ms}
+                      entries={enrichedSelectedOcc?.technical_details?.console_logs ?? []}
+                      bugTimestampMs={enrichedSelectedOcc?.technical_details?.replay_timestamp_ms}
                     />
                   )}
 
                   {contextTab === "network" && (
                     <NetworkRequestsList
-                      requests={selectedOcc.technical_details?.network_requests ?? []}
-                      bugTimestampMs={selectedOcc.technical_details?.replay_timestamp_ms}
+                      requests={enrichedSelectedOcc?.technical_details?.network_requests ?? []}
+                      bugTimestampMs={enrichedSelectedOcc?.technical_details?.replay_timestamp_ms}
                     />
                   )}
                 </div>
