@@ -134,6 +134,12 @@ class ClipRange:
         return self.end_ms - self.start_ms
 
 
+@dataclass
+class RecordingResult:
+    path: Path
+    time_mapping: list[tuple[float, int]]  # (video_elapsed_s, absolute_event_ts_ms)
+
+
 _CLIP_MERGE_GAP_MS = 5_000
 _MAX_CLIPS = 3
 _DEFAULT_CLIP_WINDOW_MS = 180_000  # 3 minutes each side
@@ -250,7 +256,7 @@ async def record_session_clips(
     window_ms: int = _DEFAULT_CLIP_WINDOW_MS,
     viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
     speed: int = 4,
-) -> list[Path]:
+) -> list[RecordingResult]:
     """Record short clips around specific timestamps in a session.
 
     For each timestamp, records a window of [-window_ms, +window_ms] around
@@ -290,7 +296,7 @@ async def record_session_clips(
     except ImportError:
         raise RuntimeError("playwright is not installed")
 
-    result_paths: list[Path] = []
+    result_paths: list[RecordingResult] = []
 
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(headless=True, args=_BROWSER_ARGS)
@@ -338,6 +344,10 @@ async def record_session_clips(
 
                     await page.set_content(_MINIMAL_HTML)
                     await page.add_script_tag(path=str(_RRWEB_JS))
+
+                    await page.evaluate(
+                        "window.__timeMapping = []; window.__videoStartTime = performance.now();"
+                    )
 
                     clip_timeout_ms = min(
                         (clip.duration_ms // speed) + 30_000 * len(window_chain),
@@ -430,18 +440,50 @@ async def record_session_clips(
                             (window_span // speed) + 30_000,
                             _MAX_REPLAY_TIMEOUT_MS,
                         )
+                        first_event_ts = _event_ts(events[0])
                         try:
-                            result = await page.evaluate("""(timeoutMs) => {
+                            result = await page.evaluate("""(args) => {
+                                const { timeoutMs, firstEventTs } = args;
+                                if (!window.__timeMapping) window.__timeMapping = [];
+                                if (!window.__videoStartTime) window.__videoStartTime = performance.now();
+
+                                if (window.__mapInterval) {
+                                    clearInterval(window.__mapInterval);
+                                    window.__mapInterval = null;
+                                }
+
+                                const startElapsed = (performance.now() - window.__videoStartTime) / 1000;
+                                window.__timeMapping.push([startElapsed, firstEventTs]);
+
+                                window.__mapInterval = setInterval(() => {
+                                    try {
+                                        const elapsed = (performance.now() - window.__videoStartTime) / 1000;
+                                        const rt = window.__replayer.getCurrentTime();
+                                        window.__timeMapping.push([elapsed, firstEventTs + rt]);
+                                    } catch(e) {}
+                                }, 500);
+
                                 return new Promise((resolve) => {
                                     const replayer = window.__replayer;
-                                    const timer = setTimeout(() => resolve('timeout'), timeoutMs);
+                                    const timer = setTimeout(() => {
+                                        clearInterval(window.__mapInterval);
+                                        window.__mapInterval = null;
+                                        resolve('timeout');
+                                    }, timeoutMs);
                                     replayer.on('finish', () => {
                                         clearTimeout(timer);
+                                        clearInterval(window.__mapInterval);
+                                        window.__mapInterval = null;
+                                        try {
+                                            const elapsed = (performance.now() - window.__videoStartTime) / 1000;
+                                            const rt = replayer.getCurrentTime();
+                                            window.__timeMapping.push([elapsed, firstEventTs + rt]);
+                                        } catch(e) {}
                                         resolve('finished');
                                     });
                                     replayer.play();
                                 });
-                            }""", win_timeout)
+                            }""", {"timeoutMs": win_timeout, "firstEventTs": first_event_ts})
                             logger.info(
                                 "Clip %s window %d/%d: %s",
                                 clip.label, win_idx + 1, len(window_chain), result,
@@ -453,6 +495,14 @@ async def record_session_clips(
                             )
                         await page.wait_for_timeout(300)
 
+                    try:
+                        raw_mapping = await page.evaluate("window.__timeMapping || []")
+                        clip_time_mapping = [
+                            (float(v), int(a)) for v, a in raw_mapping
+                        ] if raw_mapping else []
+                    except Exception:
+                        clip_time_mapping = []
+
                     await page.wait_for_timeout(500)
                     video_path_str = await page.video.path()
                     await context.close()
@@ -461,11 +511,15 @@ async def record_session_clips(
                     if src.exists() and src.stat().st_size > 1000:
                         shutil.move(str(src), str(clip_path))
                         logger.info(
-                            "Clip %s saved: %s (%.1f MB)",
+                            "Clip %s saved: %s (%.1f MB, %d time mapping points)",
                             clip.label, clip_path,
                             clip_path.stat().st_size / (1024 * 1024),
+                            len(clip_time_mapping),
                         )
-                        result_paths.append(clip_path)
+                        result_paths.append(RecordingResult(
+                            path=clip_path,
+                            time_mapping=clip_time_mapping,
+                        ))
                     else:
                         logger.warning("Clip %s: no video file produced", clip.label)
 
@@ -484,7 +538,7 @@ async def record_session_video(
     viewport: tuple[int, int] = _DEFAULT_VIEWPORT,
     max_duration_s: int = 600,
     speed: int = 1,
-) -> Path:
+) -> RecordingResult:
     """Record a full session replay as a WebM video.
 
     Chains all window_ids in chronological order so the entire session is
@@ -575,6 +629,10 @@ async def record_session_video(
 
                 await page.set_content(_MINIMAL_HTML)
                 await page.add_script_tag(path=str(_RRWEB_JS))
+
+                await page.evaluate(
+                    "window.__timeMapping = []; window.__videoStartTime = performance.now();"
+                )
 
                 page.set_default_timeout(timeout_ms + 30_000)
                 viewport_set = False
@@ -685,20 +743,50 @@ async def record_session_video(
                         _MAX_REPLAY_TIMEOUT_MS,
                     )
 
+                    first_event_ts = _event_ts(events[0])
                     try:
-                        result = await page.evaluate("""(timeoutMs) => {
+                        result = await page.evaluate("""(args) => {
+                            const { timeoutMs, firstEventTs } = args;
+                            if (!window.__timeMapping) window.__timeMapping = [];
+                            if (!window.__videoStartTime) window.__videoStartTime = performance.now();
+
+                            if (window.__mapInterval) {
+                                clearInterval(window.__mapInterval);
+                                window.__mapInterval = null;
+                            }
+
+                            const startElapsed = (performance.now() - window.__videoStartTime) / 1000;
+                            window.__timeMapping.push([startElapsed, firstEventTs]);
+
+                            window.__mapInterval = setInterval(() => {
+                                try {
+                                    const elapsed = (performance.now() - window.__videoStartTime) / 1000;
+                                    const rt = window.__replayer.getCurrentTime();
+                                    window.__timeMapping.push([elapsed, firstEventTs + rt]);
+                                } catch(e) {}
+                            }, 500);
+
                             return new Promise((resolve) => {
                                 const replayer = window.__replayer;
                                 const timer = setTimeout(() => {
+                                    clearInterval(window.__mapInterval);
+                                    window.__mapInterval = null;
                                     resolve('timeout');
                                 }, timeoutMs);
                                 replayer.on('finish', () => {
                                     clearTimeout(timer);
+                                    clearInterval(window.__mapInterval);
+                                    window.__mapInterval = null;
+                                    try {
+                                        const elapsed = (performance.now() - window.__videoStartTime) / 1000;
+                                        const rt = replayer.getCurrentTime();
+                                        window.__timeMapping.push([elapsed, firstEventTs + rt]);
+                                    } catch(e) {}
                                     resolve('finished');
                                 });
                                 replayer.play();
                             });
-                        }""", window_timeout_ms)
+                        }""", {"timeoutMs": window_timeout_ms, "firstEventTs": first_event_ts})
                         logger.info(
                             "Window %d/%d playback: %s",
                             win_idx + 1, len(window_chain), result,
@@ -711,6 +799,15 @@ async def record_session_video(
 
                     await page.wait_for_timeout(300)
 
+                # Read time mapping before closing context
+                try:
+                    raw_mapping = await page.evaluate("window.__timeMapping || []")
+                    video_time_mapping = [
+                        (float(v), int(a)) for v, a in raw_mapping
+                    ] if raw_mapping else []
+                except Exception:
+                    video_time_mapping = []
+
                 # Finalize video
                 await page.wait_for_timeout(500)
 
@@ -721,8 +818,9 @@ async def record_session_video(
                 if src.exists():
                     shutil.move(str(src), str(output_path))
                     logger.info(
-                        "Video saved: %s (%.1f MB)",
+                        "Video saved: %s (%.1f MB, %d time mapping points)",
                         output_path, output_path.stat().st_size / (1024 * 1024),
+                        len(video_time_mapping),
                     )
                 else:
                     raise FileNotFoundError(
@@ -734,7 +832,7 @@ async def record_session_video(
     finally:
         shutil.rmtree(tmp_video_dir, ignore_errors=True)
 
-    return output_path
+    return RecordingResult(path=output_path, time_mapping=video_time_mapping)
 
 
 def _check_ffmpeg() -> str:
