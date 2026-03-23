@@ -181,8 +181,8 @@ export default function DashboardLayout({
   const pendingCount = pendingStats?.pending ?? 0;
 
   const { data: dashboardMetrics } = useQuery({
-    queryKey: ["metrics-dashboard", currentProject?.id],
-    queryFn: () => metricsApi.dashboard(currentProject.id),
+    queryKey: ["metrics-dashboard-usage", currentProject?.id],
+    queryFn: () => metricsApi.dashboard(currentProject.id, { days: 365 }),
     enabled: !!currentProject?.id && isAuthenticated,
     staleTime: 60_000,
   });

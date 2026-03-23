@@ -41,23 +41,26 @@ function StatCard({
 export default function MetricsPage() {
   const { isAdmin } = useDashboardAuth();
   const project = useProject();
-
-  if (!isAdmin) return null;
   const [mode, setMode] = useState<"preset" | "day">("preset");
   const [days, setDays] = useState(30);
   const [selectedDate, setSelectedDate] = useState("");
 
+  const ready = mode === "preset" || !!selectedDate;
   const queryParams =
     mode === "day" && selectedDate ? { date: selectedDate } : { days };
 
   const { data, isLoading } = useQuery({
     queryKey: ["metrics-dashboard", project?.id, mode, days, selectedDate],
     queryFn: () => metricsApi.dashboard(project.id, queryParams),
-    enabled: !!project?.id && (mode === "preset" || !!selectedDate),
+    enabled: !!project?.id && ready,
   });
 
-  const maxCount = data?.categories?.length
-    ? Math.max(...data.categories.map((c: any) => c.count))
+  if (!isAdmin) return null;
+
+  const display = ready ? data : undefined;
+
+  const maxCount = display?.categories?.length
+    ? Math.max(...display.categories.map((c: any) => c.count))
     : 0;
 
   return (
@@ -106,11 +109,11 @@ export default function MetricsPage() {
         </div>
       </div>
 
-      {isLoading ? (
+      {isLoading || !ready ? (
         <div className="flex items-center justify-center h-64 text-dark-600/50">
-          Loading metrics...
+          {!ready ? "Select a date to view metrics." : "Loading metrics..."}
         </div>
-      ) : !data ? (
+      ) : !display ? (
         <div className="flex items-center justify-center h-64 text-dark-600/50">
           No data available. Run an analysis first.
         </div>
@@ -121,19 +124,19 @@ export default function MetricsPage() {
             <StatCard
               icon={BarChart3}
               label="Sessions Processed"
-              value={data.sessions_processed.toLocaleString()}
+              value={display.sessions_processed.toLocaleString()}
             />
             <StatCard
               icon={Target}
               label="Issues per Session"
-              value={data.issues_per_session}
+              value={display.issues_per_session}
             />
             <StatCard
               icon={Clock}
               label="Avg Processing Time"
               value={
-                data.avg_processing_time_minutes != null
-                  ? `${data.avg_processing_time_minutes} min`
+                display.avg_processing_time_minutes != null
+                  ? `${display.avg_processing_time_minutes} min`
                   : "--"
               }
             />
@@ -144,9 +147,9 @@ export default function MetricsPage() {
             <h2 className="text-sm font-semibold text-dark-900 mb-4">
               Issue Categories
             </h2>
-            {data.categories.length > 0 ? (
+            {display.categories.length > 0 ? (
               <div className="space-y-3">
-                {data.categories.map((cat: any) => (
+                {display.categories.map((cat: any) => (
                   <div key={cat.category} className="flex items-center gap-3">
                     <span className="text-sm text-dark-900 w-40 shrink-0 font-medium">
                       {cat.label}
