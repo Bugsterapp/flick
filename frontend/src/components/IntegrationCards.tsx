@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { integrations as intApi } from "@/lib/api";
-import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search, RefreshCw } from "lucide-react";
+import { Loader2, CheckCircle2, ExternalLink, HelpCircle, X, ChevronDown, Lock, Search, RefreshCw, Tag, Info } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // PostHog — API-key based connection (set at project creation)
@@ -70,12 +70,153 @@ function PostHogSetupModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+function SessionTaggingSuccessModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm px-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 relative"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={onClose}
+          className="absolute top-4 right-4 text-dark-600/50 hover:text-dark-900 transition-colors"
+        >
+          <X className="h-4 w-4" />
+        </button>
+
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-10 h-10 rounded-xl bg-green-50 flex items-center justify-center border border-green-200">
+            <CheckCircle2 className="h-5 w-5 text-green-600" />
+          </div>
+          <h3 className="font-semibold text-dark-900 text-base">Session tagging enabled!</h3>
+        </div>
+
+        <p className="text-sm text-dark-600 mb-4">
+          Bugster will now tag every analyzed session with a <code className="px-1.5 py-0.5 bg-vanilla-100 rounded text-dark-900 font-mono text-xs border border-dark-900/5">bugster_processed</code> event.
+        </p>
+
+        <div className="bg-vanilla-100/50 border border-dark-900/5 rounded-xl p-4 mb-5">
+          <p className="text-xs font-medium text-dark-900 mb-2">To filter processed sessions in PostHog:</p>
+          <ol className="space-y-1.5 text-xs text-dark-600">
+            <li className="flex gap-2">
+              <span className="font-mono text-dark-900 font-bold">1.</span>
+              Go to <strong>Session Replays</strong>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-mono text-dark-900 font-bold">2.</span>
+              Click <strong>Add filter</strong> → <strong>Event</strong>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-mono text-dark-900 font-bold">3.</span>
+              Select <code className="px-1 py-0.5 bg-white rounded font-mono text-[11px] border border-dark-900/5">bugster_processed</code>
+            </li>
+          </ol>
+        </div>
+
+        <button
+          onClick={onClose}
+          className="w-full px-4 py-2.5 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-black transition-all duration-200 ease-out shadow-sm active:scale-[0.97]"
+        >
+          Got it
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function PostHogIntegrationOAuth({ project }: { project: any }) {
   const [showModal, setShowModal] = useState(false);
   const isConnected = !!project?.posthog_project_id;
 
   if (isConnected) {
-    return (
+    return <PostHogConnectedCard project={project} />;
+  }
+
+  return (
+    <>
+      {showModal && <PostHogSetupModal onClose={() => setShowModal(false)} />}
+      <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-vanilla-100 flex items-center justify-center border border-dark-900/5">
+              <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">PostHog</h3>
+              <p className="text-xs text-dark-600 mt-0.5">Not connected — PostHog is configured at project creation.</p>
+            </div>
+          </div>
+          <button
+            onClick={() => setShowModal(true)}
+            className="flex items-center gap-1.5 text-xs text-dark-600/60 hover:text-dark-900 transition-colors"
+          >
+            <HelpCircle className="h-3.5 w-3.5" />
+            How to connect
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function PostHogConnectedCard({ project }: { project: any }) {
+  const queryClient = useQueryClient();
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showSuccessModal, setShowSuccessModal] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const { data: integrations } = useQuery({
+    queryKey: ["integrations", project.id],
+    queryFn: () => intApi.list(project.id),
+    enabled: !!project.id,
+  });
+
+  const posthogIntegration = integrations?.find((i: any) => i.type === "posthog");
+  const hasProjectApiKey = posthogIntegration?.config?.has_posthog_project_api_key;
+
+  const saveKey = useMutation({
+    mutationFn: (key: string) =>
+      intApi.save(project.id, "posthog", { posthog_project_api_key: key }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", project.id] });
+      setApiKeyInput("");
+      setShowSuccessModal(true);
+    },
+    onError: (err: any) => {
+      setToast(`Error: ${err.message}`);
+      setTimeout(() => setToast(""), 4000);
+    },
+  });
+
+  const removeKey = useMutation({
+    mutationFn: () =>
+      intApi.save(project.id, "posthog", { posthog_project_api_key: "" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["integrations", project.id] });
+      setToast("Session tagging disabled.");
+      setTimeout(() => setToast(""), 4000);
+    },
+  });
+
+  function handleSave() {
+    const key = apiKeyInput.trim();
+    if (!key) return;
+    if (!key.startsWith("phc_")) {
+      setToast("The project API key should start with phc_");
+      setTimeout(() => setToast(""), 4000);
+      return;
+    }
+    saveKey.mutate(key);
+  }
+
+  return (
+    <>
+      {showSuccessModal && (
+        <SessionTaggingSuccessModal onClose={() => setShowSuccessModal(false)} />
+      )}
       <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-3">
@@ -103,32 +244,85 @@ export function PostHogIntegrationOAuth({ project }: { project: any }) {
             <span className="font-mono text-dark-900 font-medium">{project.posthog_host}</span>
           </div>
         </div>
-      </div>
-    );
-  }
 
-  return (
-    <>
-      {showModal && <PostHogSetupModal onClose={() => setShowModal(false)} />}
-      <div className="bg-white border border-dark-900/10 rounded-2xl p-6 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-vanilla-100 flex items-center justify-center border border-dark-900/5">
-              <img src="https://posthog.com/brand/posthog-logomark.svg" alt="PostHog" className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-semibold font-mono text-dark-900 uppercase tracking-wider text-sm">PostHog</h3>
-              <p className="text-xs text-dark-600 mt-0.5">Not connected — PostHog is configured at project creation.</p>
-            </div>
+        {/* Tag Processed Sessions add-on */}
+        <div className="mt-5 pt-5 border-t border-dark-900/10">
+          <div className="flex items-center gap-2 mb-2">
+            <Tag className="h-4 w-4 text-dark-900" />
+            <h4 className="text-sm font-semibold text-dark-900">Tag Processed Sessions</h4>
+            {hasProjectApiKey && (
+              <span className="ml-auto flex items-center gap-1 px-2 py-0.5 bg-green-50 border border-green-200 rounded-md text-[11px] font-medium text-green-700">
+                <CheckCircle2 className="h-3 w-3" />
+                Enabled
+              </span>
+            )}
           </div>
-          <button
-            onClick={() => setShowModal(true)}
-            className="flex items-center gap-1.5 text-xs text-dark-600/60 hover:text-dark-900 transition-colors"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-            How to connect
-          </button>
+          <p className="text-xs text-dark-600/70 mb-4">
+            Automatically tag sessions analyzed by Bugster so your team can filter them in PostHog.
+          </p>
+
+          {hasProjectApiKey ? (
+            <div className="flex items-center justify-between bg-vanilla-100/50 p-3 rounded-xl border border-dark-900/5">
+              <div>
+                <p className="text-xs text-dark-600">
+                  Sessions will be tagged with the <code className="px-1 py-0.5 bg-white rounded font-mono text-[11px] border border-dark-900/5">bugster_processed</code> event.
+                </p>
+              </div>
+              <button
+                onClick={() => removeKey.mutate()}
+                disabled={removeKey.isPending}
+                className="ml-4 px-3 py-1.5 text-xs font-mono font-medium border border-dark-900/10 text-dark-600 bg-white hover:bg-vanilla-100 hover:text-red-500 rounded-lg transition-all duration-200 ease-out active:scale-[0.97] flex-shrink-0"
+              >
+                {removeKey.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  "Disable"
+                )}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-mono font-medium text-dark-900 uppercase tracking-wider mb-1.5">
+                  Project API Key
+                </label>
+                <input
+                  type="text"
+                  value={apiKeyInput}
+                  onChange={(e) => setApiKeyInput(e.target.value)}
+                  placeholder="phc_..."
+                  className="w-full px-3 py-2.5 border border-dark-900/10 rounded-xl bg-vanilla-100 text-sm font-mono placeholder:text-dark-600/40 outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white transition-all"
+                />
+                <div className="flex items-start gap-1.5 mt-1.5">
+                  <Info className="h-3 w-3 text-dark-600/40 mt-0.5 flex-shrink-0" />
+                  <p className="text-[11px] text-dark-600/50">
+                    This is your public project API key (starts with <code className="font-mono">phc_</code>). It's the same key you use in your app's PostHog snippet — safe to share.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={handleSave}
+                disabled={saveKey.isPending || !apiKeyInput.trim()}
+                className="px-4 py-2 bg-dark-900 text-white text-sm font-semibold rounded-xl hover:bg-black disabled:opacity-50 flex items-center gap-2 transition-all duration-200 ease-out shadow-sm active:scale-[0.97]"
+              >
+                {saveKey.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : null}
+                Enable tagging
+              </button>
+            </div>
+          )}
         </div>
+
+        {toast && (
+          <div className={`mt-4 text-sm font-medium px-3 py-2 rounded-xl border ${
+            toast.startsWith("Error")
+              ? "text-red-600 bg-red-50 border-red-200"
+              : "text-green-600 bg-green-50 border-green-200"
+          }`}>
+            {toast}
+          </div>
+        )}
       </div>
     </>
   );

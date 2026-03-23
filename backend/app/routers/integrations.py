@@ -1051,6 +1051,7 @@ def _sanitize_config(integration_type: str, config: dict) -> dict:
             "posthog_host": config.get("posthog_host", ""),
             "posthog_project_id": config.get("posthog_project_id", ""),
             "has_access_token": bool(config.get("access_token")),
+            "has_posthog_project_api_key": bool(config.get("posthog_project_api_key")),
         }
     return {}
 
@@ -1073,5 +1074,8 @@ def _normalize_config(integration_type: str, config: dict) -> dict:
             normalized["notify_severities"] = config.get("notify_severities")
         return normalized
     if integration_type == "posthog":
-        return {}
+        normalized: dict = {}
+        if "posthog_project_api_key" in config:
+            normalized["posthog_project_api_key"] = config.get("posthog_project_api_key")
+        return normalized
     return {}
