@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     SENTRY_DSN: str = ""
     SENTRY_ENVIRONMENT: str = "development"
     ADMIN_EMAILS: str = ""
+    DEV_AUTH_TOKEN: str = ""
+    DEV_AUTH_USER_ID: str = ""
+    DEV_AUTH_EMAIL: str = ""
     SLACK_AUTO_NOTIFY_ENABLED: bool = False
 
     # Video reconstruction

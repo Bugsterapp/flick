@@ -60,6 +60,15 @@ async def get_current_user(
 ) -> AuthUser:
     token = credentials.credentials
 
+    # Dev bypass: skip Supabase validation when DEV_AUTH_TOKEN matches
+    if settings.DEV_AUTH_TOKEN and token == settings.DEV_AUTH_TOKEN:
+        user = AuthUser(
+            id=uuid.UUID(settings.DEV_AUTH_USER_ID) if settings.DEV_AUTH_USER_ID else uuid.uuid4(),
+            email=settings.DEV_AUTH_EMAIL or "dev@localhost",
+        )
+        sentry_sdk.set_user({"id": str(user.id), "email": user.email})
+        return user
+
     cache_key = hashlib.sha256(token.encode()).hexdigest()
     async with _TOKEN_CACHE_LOCK:
         cached = _TOKEN_CACHE.get(cache_key)

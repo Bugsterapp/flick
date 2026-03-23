@@ -674,6 +674,8 @@ async def split_group(
 
     # Pick representative issue for the new group
     representative = next(i for i in all_issues if i.id in split_ids)
+    split_issues = [i for i in all_issues if i.id in split_ids]
+    remaining_issues = [i for i in all_issues if i.id not in split_ids]
 
     new_group = IssueGroup(
         project_id=pid,
@@ -683,8 +685,8 @@ async def split_group(
         title=body.title or representative.title,
         description=representative.description,
         affected_element=representative.affected_element,
-        first_seen=datetime.now(timezone.utc),
-        last_seen=datetime.now(timezone.utc),
+        first_seen=min(i.created_at for i in split_issues),
+        last_seen=max(i.created_at for i in split_issues),
         occurrence_count=0,
         session_count=0,
         status=original.status,
@@ -701,6 +703,9 @@ async def split_group(
 
     await _recalculate_group_stats(db, new_group)
     await _recalculate_group_stats(db, original)
+    if remaining_issues:
+        original.first_seen = min(i.created_at for i in remaining_issues)
+        original.last_seen = max(i.created_at for i in remaining_issues)
     original.pinned = True
     await db.commit()
     await db.refresh(original)

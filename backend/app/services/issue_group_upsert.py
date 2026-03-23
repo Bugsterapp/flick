@@ -86,7 +86,7 @@ async def _find_fuzzy_group(
             IssueGroup.type == issue_type,
             IssueGroup.affected_element.isnot(None),
             IssueGroup.pinned != True,
-        ).limit(100)
+        ).order_by(IssueGroup.last_seen.desc()).limit(100)
     )
     candidates = result.scalars().all()
 
