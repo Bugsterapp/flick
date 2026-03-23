@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urlparse, urlunparse
 
+import httpx
 import sentry_sdk
 from sqlalchemy import select
 
@@ -90,6 +91,82 @@ async def _log_session_failure(
         )
 
     await db_retry(_do_log)
+
+
+_background_tasks: set = set()
+
+
+async def _send_posthog_capture(capture_url: str, payload: dict, session_id: str) -> None:
+    """Send a single capture event to PostHog. Runs as a background task."""
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.post(capture_url, json=payload)
+            if resp.status_code == 200:
+                logger.info("Tagged session %s as bugster_processed in PostHog", session_id)
+            else:
+                logger.warning(
+                    "Failed to tag session %s in PostHog: %d %s",
+                    session_id, resp.status_code, resp.text[:200],
+                )
+    except Exception:
+        logger.warning("Failed to tag session %s in PostHog", session_id, exc_info=True)
+
+
+async def _tag_session_in_posthog(
+    db,
+    project_id: uuid.UUID,
+    session_id: str,
+    recording: SessionRecordingMetadata,
+    status: str,
+    issues_found: int = 0,
+) -> None:
+    """Fire a bugster_processed event to PostHog so the session shows as analyzed.
+
+    The event is backdated to the session's end_time so it appears at the end
+    of the replay timeline. The HTTP call is dispatched as a background task
+    so it doesn't hold the DB connection open.
+    """
+    if not recording.distinct_id or not recording.end_time:
+        return
+
+    try:
+        creds_result = await db.execute(
+            select(IntegrationCredential).where(
+                IntegrationCredential.project_id == project_id,
+                IntegrationCredential.type == "posthog",
+            )
+        )
+        credentials = creds_result.scalar_one_or_none()
+        if not credentials:
+            return
+
+        project_api_key = (credentials.config or {}).get("posthog_project_api_key")
+        if not project_api_key:
+            return
+
+        project = await db.get(Project, project_id)
+        if not project or not project.posthog_host:
+            return
+
+        capture_url = f"{project.posthog_host.rstrip('/')}/capture/"
+        payload = {
+            "api_key": project_api_key,
+            "event": "bugster_processed",
+            "distinct_id": recording.distinct_id,
+            "timestamp": recording.end_time,
+            "properties": {
+                "$session_id": session_id,
+                "$insert_id": f"bugster_processed_{session_id}",
+                "bugster_status": status,
+                "bugster_issues_found": issues_found,
+            },
+        }
+
+        task = asyncio.create_task(_send_posthog_capture(capture_url, payload, session_id))
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
+    except Exception:
+        logger.warning("Failed to tag session %s in PostHog", session_id, exc_info=True)
 
 
 async def _load_project_memory(project_id: uuid.UUID, db) -> ProjectMemory:
@@ -631,6 +708,15 @@ async def _persist_session_result(
         detection_source=session_result.detection_source,
     )
     db.add(log)
+
+    await _tag_session_in_posthog(
+        db=db,
+        project_id=project_id,
+        session_id=session_result.session_id,
+        recording=recording,
+        status=session_result.status,
+        issues_found=len(session_result.issues),
+    )
 
 
 async def _send_slack_notifications(
