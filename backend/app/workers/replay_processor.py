@@ -896,10 +896,18 @@ def _llm_issues_to_issue_dicts(
 
         grouping_key = (issue_data.get("grouping_key") or "").lower().strip()
         page_pattern = issue_data.get("page_pattern") or ""
+        # Normalize element_identifier using affected_element for consistency
+        # across sessions — the LLM may pick different words for the same element
+        if grouping_key and "::" in grouping_key and affected:
+            parts = grouping_key.split("::", 2)
+            if len(parts) == 3:
+                category, _llm_element, qualifier = parts
+                norm_element = re.sub(r"[^a-z0-9]+", "-", affected.lower().strip()).strip("-")[:80]
+                grouping_key = f"{category}::{norm_element}::{qualifier}"
         if not grouping_key and affected:
-            grouping_key = _derive_grouping_key(affected)
+            grouping_key = _derive_grouping_key(issue_type, affected)
         if not grouping_key:
-            grouping_key = "unknown_element"
+            grouping_key = f"{issue_type.lower().strip()}::unknown-element::unspecified"
         if not page_pattern:
             page_pattern = "/"
 
@@ -907,6 +915,8 @@ def _llm_issues_to_issue_dicts(
             "raw_analysis": issue_data.get("technical_details", ""),
             "blob_events_count": blob_events_count,
             "source": detection_source,
+            "page_pattern": page_pattern,
+            "grouping_key": grouping_key,
             "console_logs": [],
             "network_requests": [],
             "context_filter_mode": "window",
@@ -1213,7 +1223,7 @@ def _session_start_epoch_ms(session_metadata: dict) -> Optional[int]:
 def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     person = recording.person
     if person is None:
-        return None
+        return recording.distinct_id if recording.distinct_id else None
     if person.name:
         return person.name
     distinct_ids = person.distinct_ids
@@ -1221,7 +1231,7 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
         return str(distinct_ids[0])
     if isinstance(distinct_ids, str):
         return distinct_ids
-    return None
+    return recording.distinct_id if recording.distinct_id else None
 
 
 _DEVICE_GEO_FIELD_CANDIDATES = {
@@ -1285,23 +1295,32 @@ def _normalize_url(url: Optional[str]) -> str:
 def _compute_fingerprint(
     issue_type: str,
     grouping_key: str,
-    page_pattern: str,
+    page_pattern: str = "",  # kept for call-site compat; no longer used in hash
 ) -> str:
-    normalized_type = issue_type.lower().strip()
     normalized_key = grouping_key.lower().strip().replace(" ", "_")
-    normalized_page = _normalize_url(page_pattern) if page_pattern else ""
-    parts = f"{normalized_type}|{normalized_page}|{normalized_key}"
-    return hashlib.sha256(parts.encode()).hexdigest()[:16]
+    if "::" in normalized_key:
+        # Extract only category::element, drop qualifier so different
+        # symptoms of the same broken element land in the same group.
+        parts = normalized_key.split("::", 2)
+        fingerprint_key = f"{parts[0]}::{parts[1]}" if len(parts) >= 2 else normalized_key
+    else:
+        # Legacy fallback: prepend type for old-format keys
+        normalized_type = issue_type.lower().strip()
+        fingerprint_key = f"{normalized_type}::{normalized_key}"
+    return hashlib.sha256(fingerprint_key.encode()).hexdigest()[:16]
 
 
-def _derive_grouping_key(affected_element: str) -> str:
+def _derive_grouping_key(issue_type: str, affected_element: str) -> str:
+    """Derive a structured grouping_key when the agent didn't provide one."""
     text = affected_element.lower().strip()
-    tokens = re.findall(r"[a-z]+", text)
-    if len(tokens) >= 2:
-        return f"{tokens[0]}_{tokens[1]}"
-    if tokens:
-        return f"{tokens[0]}_element"
-    return "unknown_element"
+    for noise in ("the ", "a ", "an ", "on ", "in ", "at "):
+        text = text.replace(noise, "")
+    element_id = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+    if not element_id:
+        element_id = "unknown-element"
+    element_id = element_id[:80]
+    category = issue_type.lower().strip()
+    return f"{category}::{element_id}::unspecified"
 
 
 def _parse_ts(value: Optional[str]) -> Optional[datetime]:

@@ -5,12 +5,16 @@ import chain when only the DB upsert logic is needed (e.g. from the
 pending-issues approve endpoint).
 """
 
+import logging
 import re
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
 from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 from app.models.issue import Issue
 from app.models.issue_group import IssueGroup
@@ -48,10 +52,70 @@ def _normalize_group_title(title: str) -> str:
     return result or title
 
 
+_FUZZY_MATCH_THRESHOLD = 0.7
+
+_STOP_WORDS = frozenset({
+    "the", "a", "an", "in", "on", "at", "to", "for", "of",
+    "and", "or", "is", "are", "was", "were", "with", "by", "from",
+})
+
+
+def _element_similarity(a: str, b: str) -> float:
+    """Combined similarity: max of char-level SequenceMatcher and token Jaccard."""
+    a_low, b_low = a.lower().strip(), b.lower().strip()
+    seq = SequenceMatcher(None, a_low, b_low).ratio()
+    ta = set(re.sub(r"[^a-z0-9]+", " ", a_low).split()) - _STOP_WORDS
+    tb = set(re.sub(r"[^a-z0-9]+", " ", b_low).split()) - _STOP_WORDS
+    jac = len(ta & tb) / len(ta | tb) if ta and tb else 0.0
+    return max(seq, jac)
+
+
+async def _find_fuzzy_group(
+    db: AsyncSession,
+    project_id,
+    issue_type: str,
+    affected_element: Optional[str],
+) -> Optional["IssueGroup"]:
+    """Find an existing IssueGroup whose affected_element is similar enough to merge."""
+    if not affected_element:
+        return None
+
+    result = await db.execute(
+        select(IssueGroup).where(
+            IssueGroup.project_id == project_id,
+            IssueGroup.type == issue_type,
+            IssueGroup.affected_element.isnot(None),
+            IssueGroup.pinned != True,
+        ).order_by(IssueGroup.last_seen.desc()).limit(100)
+    )
+    candidates = result.scalars().all()
+
+    best_group = None
+    best_score = 0.0
+
+    for group in candidates:
+        existing = group.affected_element or ""
+        if not existing:
+            continue
+        score = _element_similarity(affected_element, existing)
+        if score > best_score:
+            best_score = score
+            best_group = group
+
+    if best_score >= _FUZZY_MATCH_THRESHOLD and best_group:
+        logger.info(
+            "Fuzzy-matched new issue (element=%r) to existing group %s (element=%r, score=%.2f)",
+            affected_element, best_group.id, best_group.affected_element, best_score,
+        )
+        return best_group
+
+    return None
+
+
 def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
     person = recording.person
     if person is None:
-        return None
+        return recording.distinct_id if recording.distinct_id else None
     if person.name:
         return person.name
     distinct_ids = person.distinct_ids
@@ -59,7 +123,7 @@ def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
         return str(distinct_ids[0])
     if isinstance(distinct_ids, str):
         return distinct_ids
-    return None
+    return recording.distinct_id if recording.distinct_id else None
 
 
 async def upsert_issue_group(
@@ -85,6 +149,14 @@ async def upsert_issue_group(
         )
     )
     group = result.scalar_one_or_none()
+
+    # Fuzzy fallback: if no exact fingerprint match, try to find a group
+    # with a similar affected_element and the same issue type.
+    if not group:
+        group = await _find_fuzzy_group(
+            db, project_id, issue_dict.get("type", "unknown"),
+            issue_dict.get("affected_element"),
+        )
 
     if group:
         group.last_seen = now

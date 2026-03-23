@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
@@ -18,6 +18,7 @@ import {
   ExternalLink,
   X,
   Video,
+  Trash2,
 } from "lucide-react";
 
 function timeAgo(dateStr: string): string {
@@ -41,6 +42,12 @@ export default function ReviewPage() {
   const [toast, setToast] = useState("");
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  // Clear selection on tab change
+  useEffect(() => {
+    setSelected(new Set());
+  }, [tab]);
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: ["pending-issues-grouped", project?.id, tab],
@@ -63,6 +70,23 @@ export default function ReviewPage() {
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(""), 4000);
+  };
+
+  const toggleSelect = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selected.size === items.length) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(items.map((item: any) => item.canonical_pending_id)));
+    }
   };
 
   const approveMut = useMutation({
@@ -101,11 +125,25 @@ export default function ReviewPage() {
     onError: (err: any) => showToast(`Error: ${err.message}`),
   });
 
+  const bulkMut = useMutation({
+    mutationFn: (body: { canonical_pending_ids: string[]; action: string; reason?: string }) =>
+      pendingApi.bulkAction(project.id, body),
+    onSuccess: (data: any) => {
+      invalidate();
+      setSelected(new Set());
+      showToast(`${data.affected_count} issues updated`);
+    },
+    onError: (err: any) => showToast(`Error: ${err.message}`),
+  });
+
   const tabs = [
     { key: "pending" as const, label: "Pending", count: stats?.pending },
     { key: "approved" as const, label: "Approved", count: stats?.approved },
     { key: "rejected" as const, label: "Rejected", count: stats?.rejected },
   ];
+
+  const allChecked = items.length > 0 && selected.size === items.length;
+  const someChecked = selected.size > 0;
 
   return (
     <div className="p-6 md:p-10 max-w-[1400px] mx-auto w-full">
@@ -222,6 +260,49 @@ export default function ReviewPage() {
         ))}
       </div>
 
+      {/* Bulk action bar */}
+      {someChecked && (
+        <div className="flex items-center gap-3 mb-4 px-4 py-3 bg-dark-900/5 border border-dark-900/10 rounded-lg">
+          <span className="text-sm font-medium text-dark-900">{selected.size} selected</span>
+          <div className="flex items-center gap-2 ml-auto">
+            {tab !== "approved" && (
+              <button
+                onClick={() => bulkMut.mutate({ canonical_pending_ids: [...selected], action: "approve" })}
+                disabled={bulkMut.isPending}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-500 text-white text-xs font-semibold rounded-lg hover:bg-emerald-600 disabled:opacity-50 transition-colors"
+              >
+                {bulkMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                Approve Selected
+              </button>
+            )}
+            {tab !== "rejected" && (
+              <button
+                onClick={() => bulkMut.mutate({ canonical_pending_ids: [...selected], action: "reject" })}
+                disabled={bulkMut.isPending}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-red-500 text-white text-xs font-semibold rounded-lg hover:bg-red-600 disabled:opacity-50 transition-colors"
+              >
+                {bulkMut.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                Reject Selected
+              </button>
+            )}
+            <button
+              onClick={() => setSelected(new Set())}
+              className="px-3 py-1.5 text-xs font-medium text-dark-600 hover:text-dark-900 transition-colors"
+            >
+              Deselect
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       {isLoading ? (
         <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
@@ -255,7 +336,16 @@ export default function ReviewPage() {
       ) : (
         <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden overflow-x-auto">
           {/* Table header */}
-          <div className="grid grid-cols-[1fr_88px_200px_120px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA] min-w-[960px]">
+          <div className="grid grid-cols-[40px_1fr_88px_200px_120px_auto] gap-4 p-4 border-b border-dark-900/10 bg-[#FAFAFA] min-w-[1000px]">
+            <div className="flex items-center justify-center">
+              <input
+                type="checkbox"
+                checked={allChecked}
+                ref={(el) => { if (el) el.indeterminate = someChecked && !allChecked; }}
+                onChange={toggleAll}
+                className="h-4 w-4 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer"
+              />
+            </div>
             <div className="text-xs font-medium text-dark-600">Issue</div>
             <div className="text-xs font-medium text-dark-600 text-center">Sessions</div>
             <div className="text-xs font-medium text-dark-600">Tags</div>
@@ -263,12 +353,24 @@ export default function ReviewPage() {
             <div className="text-xs font-medium text-dark-600 text-right min-w-[220px]">Actions</div>
           </div>
 
-          <div className="divide-y divide-dark-900/10 min-w-[960px]">
+          <div className="divide-y divide-dark-900/10 min-w-[1000px]">
             {items.map((item: any) => (
               <div
                 key={item.canonical_pending_id}
-                className="grid grid-cols-[1fr_88px_200px_120px_auto] gap-4 p-4 items-center hover:bg-vanilla-50 transition-colors group"
+                className={`grid grid-cols-[40px_1fr_88px_200px_120px_auto] gap-4 p-4 items-center hover:bg-vanilla-50 transition-colors group ${
+                  selected.has(item.canonical_pending_id) ? "bg-sky-50/50" : ""
+                }`}
               >
+                {/* Checkbox */}
+                <div className="flex items-center justify-center">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(item.canonical_pending_id)}
+                    onChange={() => toggleSelect(item.canonical_pending_id)}
+                    className="h-4 w-4 rounded border-dark-900/20 text-dark-900 focus:ring-dark-900/20 cursor-pointer"
+                  />
+                </div>
+
                 {/* Issue info */}
                 <div className="min-w-0">
                   <Link

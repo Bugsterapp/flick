@@ -136,12 +136,23 @@ class IssueGroupUpdateRequest(BaseModel):
     feedback_note: Optional[str] = None
 
 
+class MergeRequest(BaseModel):
+    group_ids: List[str]
+
+
+class SplitRequest(BaseModel):
+    issue_ids: List[str]
+    title: Optional[str] = None
+
+
 class OccurrenceSummaryResponse(BaseModel):
     """Lightweight occurrence without technical_details (used for list view)."""
     id: str
     session_id: str
     severity: str
     title: str
+    description: Optional[str]
+    affected_element: Optional[str]
     user_journey: Optional[list]
     replay_url: Optional[str]
     replay_embed_token: Optional[str]
@@ -203,6 +214,8 @@ def _occurrence_to_response(i: Issue) -> OccurrenceResponse:
         session_id=i.session_id,
         severity=i.severity,
         title=i.title,
+        description=i.description,
+        affected_element=i.affected_element,
         user_journey=i.user_journey,
         replay_url=i.replay_url,
         replay_embed_token=i.replay_embed_token,
@@ -580,6 +593,190 @@ async def update_issue_group(
     await db.refresh(group)
 
     return _group_to_response(group)
+
+
+async def _recalculate_group_stats(db: AsyncSession, group: IssueGroup) -> None:
+    """Recalculate aggregated fields from the group's current issues."""
+    issues_result = await db.execute(
+        select(Issue).where(Issue.group_id == group.id)
+    )
+    issues = list(issues_result.scalars().all())
+    group.occurrence_count = len(issues)
+    session_ids = list({i.session_id for i in issues})
+    group.session_count = len(session_ids)
+    group.sample_session_ids = session_ids[-10:]
+    if issues:
+        sorted_issues = sorted(issues, key=lambda x: x.created_at, reverse=True)
+        group.sample_replay_url = next(
+            (i.replay_url for i in sorted_issues if i.replay_url),
+            group.sample_replay_url,
+        )
+        users: list[str] = []
+        for i in issues:
+            meta = i.session_metadata or {}
+            person = meta.get("person")
+            name = None
+            if isinstance(person, str) and person:
+                name = person
+            elif isinstance(person, dict):
+                name = person.get("name")
+                if not name:
+                    dids = person.get("distinct_ids")
+                    if isinstance(dids, list) and dids:
+                        name = str(dids[0])
+            if not name:
+                name = meta.get("distinct_id")
+            if name and name not in users:
+                users.append(name)
+        group.affected_users = users
+
+
+@router.post("/repair-stats")
+async def repair_all_group_stats(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    pid = _parse_uuid(project_id, "project ID")
+    result = await db.execute(
+        select(IssueGroup).where(IssueGroup.project_id == pid)
+    )
+    groups = result.scalars().all()
+    for group in groups:
+        await _recalculate_group_stats(db, group)
+    await db.commit()
+    return {"repaired": len(groups)}
+
+
+@router.post("/merge", response_model=IssueGroupResponse)
+async def merge_groups(
+    project_id: str,
+    body: MergeRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    pid = _parse_uuid(project_id, "project ID")
+
+    if len(body.group_ids) < 2:
+        raise HTTPException(status_code=400, detail="Must select at least 2 groups to merge")
+
+    gids = [_parse_uuid(gid, "group ID") for gid in body.group_ids]
+    result = await db.execute(
+        select(IssueGroup).where(IssueGroup.id.in_(gids), IssueGroup.project_id == pid)
+    )
+    groups = list(result.scalars().all())
+    if len(groups) != len(gids):
+        raise HTTPException(status_code=404, detail="One or more groups not found")
+
+    # Surviving group = earliest first_seen
+    surviving = min(groups, key=lambda g: g.first_seen)
+    to_remove = [g for g in groups if g.id != surviving.id]
+
+    for g in to_remove:
+        # Move issues to surviving group
+        await db.execute(
+            update(Issue).where(Issue.group_id == g.id).values(group_id=surviving.id)
+        )
+        # Detach feedback rules
+        await db.execute(
+            update(FeedbackRule).where(FeedbackRule.source_group_id == g.id).values(source_group_id=None)
+        )
+        await db.delete(g)
+
+    await db.flush()
+    await _recalculate_group_stats(db, surviving)
+    surviving.pinned = True
+    # Update first/last seen from merged groups
+    surviving.first_seen = min(g.first_seen for g in groups)
+    surviving.last_seen = max(g.last_seen for g in groups)
+    await db.commit()
+    await db.refresh(surviving)
+
+    return _group_to_response(surviving)
+
+
+@router.post("/{group_id}/split")
+async def split_group(
+    project_id: str,
+    group_id: str,
+    body: SplitRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    await _verify_project(project_id, user, db)
+    pid = _parse_uuid(project_id, "project ID")
+    gid = _parse_uuid(group_id, "group ID")
+
+    result = await db.execute(
+        select(IssueGroup).where(IssueGroup.id == gid, IssueGroup.project_id == pid)
+    )
+    original = result.scalar_one_or_none()
+    if not original:
+        raise HTTPException(status_code=404, detail="Issue group not found")
+
+    if not body.issue_ids:
+        raise HTTPException(status_code=400, detail="No issues selected")
+
+    issue_uuids = [_parse_uuid(iid, "issue ID") for iid in body.issue_ids]
+
+    # Load all issues in the group
+    all_issues_result = await db.execute(
+        select(Issue).where(Issue.group_id == gid)
+    )
+    all_issues = list(all_issues_result.scalars().all())
+    all_ids = {i.id for i in all_issues}
+    split_ids = set(issue_uuids)
+
+    if not split_ids.issubset(all_ids):
+        raise HTTPException(status_code=400, detail="Some issues don't belong to this group")
+    if split_ids == all_ids:
+        raise HTTPException(status_code=400, detail="Cannot split all issues — at least one must remain")
+
+    # Pick representative issue for the new group
+    representative = next(i for i in all_issues if i.id in split_ids)
+    split_issues = [i for i in all_issues if i.id in split_ids]
+    remaining_issues = [i for i in all_issues if i.id not in split_ids]
+
+    new_group = IssueGroup(
+        project_id=pid,
+        fingerprint=f"manual::{uuid.uuid4().hex}",
+        type=representative.type,
+        severity=representative.severity,
+        title=body.title or representative.title,
+        description=representative.description,
+        affected_element=representative.affected_element,
+        first_seen=min(i.created_at for i in split_issues),
+        last_seen=max(i.created_at for i in split_issues),
+        occurrence_count=0,
+        session_count=0,
+        status=original.status,
+        source=original.source,
+        pinned=True,
+    )
+    db.add(new_group)
+    await db.flush()
+
+    # Move issues to new group
+    await db.execute(
+        update(Issue).where(Issue.id.in_(issue_uuids)).values(group_id=new_group.id)
+    )
+
+    await _recalculate_group_stats(db, new_group)
+    await _recalculate_group_stats(db, original)
+    if remaining_issues:
+        original.first_seen = min(i.created_at for i in remaining_issues)
+        original.last_seen = max(i.created_at for i in remaining_issues)
+    original.pinned = True
+    await db.commit()
+    await db.refresh(original)
+    await db.refresh(new_group)
+
+    return {
+        "original_group": _group_to_response(original),
+        "new_group": _group_to_response(new_group),
+    }
 
 
 @router.delete("/{group_id}", status_code=204)
