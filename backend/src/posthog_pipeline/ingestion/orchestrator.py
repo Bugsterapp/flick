@@ -32,6 +32,7 @@ class SessionIngestionResult:
 async def ingest_session_for_analysis(
     client: PipelinePostHogClient,
     recording: SessionRecordingMetadata,
+    extra_event_names: list[str] | None = None,
 ) -> SessionIngestionResult:
     blob_task = ingest_session_blobs(client=client, session_id=recording.id)
     query_task = fetch_session_events(
@@ -39,6 +40,7 @@ async def ingest_session_for_analysis(
         session_id=recording.id,
         session_start=recording.start_time,
         session_end=recording.end_time,
+        extra_event_names=extra_event_names,
     )
     blob_result, query_result = await asyncio.gather(blob_task, query_task, return_exceptions=True)
 

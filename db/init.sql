@@ -193,6 +193,23 @@ CREATE TABLE insight_reports (
     UNIQUE(project_id, period_type, period_start)
 );
 
+CREATE TABLE session_rules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    posthog_event_name VARCHAR(255) NOT NULL,
+    property_filters JSONB NOT NULL DEFAULT '{}'::jsonb,
+    verification_prompt TEXT NOT NULL,
+    window_before_ms INT NOT NULL DEFAULT 60000,
+    window_after_ms INT NOT NULL DEFAULT 420000,
+    output_categories JSONB,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE analysis_runs ADD COLUMN triggered_rule_id UUID REFERENCES session_rules(id) ON DELETE SET NULL;
+
 CREATE TABLE deleted_projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     original_project_id UUID NOT NULL,
@@ -231,6 +248,9 @@ CREATE INDEX idx_pending_issues_created_at ON pending_issues(created_at DESC);
 CREATE INDEX idx_analysis_runs_project_id ON analysis_runs(project_id);
 CREATE INDEX idx_integrations_project_id ON integrations(project_id);
 
+CREATE INDEX idx_session_rules_project_id ON session_rules(project_id);
+CREATE INDEX idx_session_rules_project_active ON session_rules(project_id, active) WHERE active = TRUE;
+
 CREATE INDEX idx_session_summaries_project_id ON session_summaries(project_id);
 CREATE INDEX idx_session_summaries_project_date ON session_summaries(project_id, session_date DESC);
 CREATE INDEX idx_session_summaries_drop_off ON session_summaries(project_id, drop_off_page) WHERE drop_off_page IS NOT NULL;
@@ -253,7 +273,13 @@ ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integration_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE session_summaries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE insight_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE session_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_access ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY session_rules_access_policy ON session_rules
+FOR ALL
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
 
 CREATE POLICY session_summaries_access_policy ON session_summaries
 FOR ALL
