@@ -530,20 +530,22 @@ export const projectContext = {
 };
 
 export const metrics = {
-  overview: (projectId: string, params?: { run_id?: string; days?: number }) => {
+  dashboard: (projectId: string, params?: { days?: number; date?: string }) => {
     const qs = new URLSearchParams();
-    if (params?.run_id) qs.set("run_id", params.run_id);
-    if (params?.days) qs.set("days", String(params.days));
+    if (params?.date) qs.set("date", params.date);
+    else if (params?.days) qs.set("days", String(params.days));
     const suffix = qs.toString() ? `?${qs}` : "";
-    return requestBackend<any>(`/api/projects/${projectId}/metrics/overview${suffix}`);
-  },
-
-  detectors: (projectId: string, params?: { run_id?: string; days?: number }) => {
-    const qs = new URLSearchParams();
-    if (params?.run_id) qs.set("run_id", params.run_id);
-    if (params?.days) qs.set("days", String(params.days));
-    const suffix = qs.toString() ? `?${qs}` : "";
-    return requestBackend<any>(`/api/projects/${projectId}/metrics/detectors${suffix}`);
+    return requestBackend<{
+      sessions_processed: number;
+      issues_per_session: number;
+      avg_processing_time_minutes: number | null;
+      categories: Array<{
+        category: string;
+        label: string;
+        count: number;
+        percentage: number;
+      }>;
+    }>(`/api/projects/${projectId}/metrics/dashboard${suffix}`);
   },
 };
 
