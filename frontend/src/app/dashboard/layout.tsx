@@ -180,14 +180,14 @@ export default function DashboardLayout({
   });
   const pendingCount = pendingStats?.pending ?? 0;
 
-  const { data: overview } = useQuery({
-    queryKey: ["metrics-overview", currentProject?.id],
-    queryFn: () => metricsApi.overview(currentProject.id),
+  const { data: dashboardMetrics } = useQuery({
+    queryKey: ["metrics-dashboard-usage", currentProject?.id],
+    queryFn: () => metricsApi.dashboard(currentProject.id, { days: 365 }),
     enabled: !!currentProject?.id && isAuthenticated,
     staleTime: 60_000,
   });
   const SESSION_CAP = 500;
-  const sessionsUsed = overview?.total_sessions_analyzed ?? 0;
+  const sessionsUsed = dashboardMetrics?.sessions_processed ?? 0;
   const usagePercent = Math.min(100, Math.round((sessionsUsed / SESSION_CAP) * 100));
 
   const mainNav = [
@@ -321,7 +321,7 @@ export default function DashboardLayout({
 
         {/* Bottom */}
         <div className="px-3 pb-2 space-y-0.5">
-          {currentProject && overview && (
+          {currentProject && dashboardMetrics && (
             <div className="mb-4 px-3 py-2.5 bg-vanilla-50 border border-dark-900/10 rounded-lg mx-1 shadow-sm">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-[10px] font-mono text-dark-600/70 uppercase tracking-wider">Free Tier</span>

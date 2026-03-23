@@ -5,27 +5,26 @@ import { useQuery } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { metrics as metricsApi } from "@/lib/api";
-import {
-  BarChart3,
-  Clock,
-  AlertTriangle,
-  Zap,
-  Target,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react";
+import { BarChart3, Clock, Target } from "lucide-react";
 
-const DAYS_OPTIONS = [7, 14, 30, 90];
+const DAYS_OPTIONS = [7, 14, 30];
+
+const CATEGORY_COLORS: Record<string, string> = {
+  broken_flow: "bg-red-500",
+  ux_confusion: "bg-amber-400",
+  performance_block: "bg-orange-500",
+  silent_failure: "bg-purple-400",
+  abandoned_journey: "bg-blue-400",
+  repeated_friction: "bg-teal-400",
+};
 
 function StatCard({
   label,
   value,
-  sub,
   icon: Icon,
 }: {
   label: string;
   value: string | number;
-  sub?: string;
   icon?: React.ElementType;
 }) {
   return (
@@ -35,205 +34,34 @@ function StatCard({
         {label}
       </div>
       <div className="text-2xl font-bold text-dark-900">{value}</div>
-      {sub && <div className="text-xs text-dark-600/50 mt-0.5">{sub}</div>}
     </div>
-  );
-}
-
-function SeverityBar({ dist }: { dist: { critical: number; warning: number; info: number } }) {
-  const total = dist.critical + dist.warning + dist.info;
-  if (total === 0) return <span className="text-xs text-dark-600/50">--</span>;
-
-  const segments = [
-    { key: "critical", color: "bg-red-500", count: dist.critical },
-    { key: "warning", color: "bg-amber-400", count: dist.warning },
-    { key: "info", color: "bg-blue-300", count: dist.info },
-  ];
-
-  return (
-    <div className="flex items-center gap-1.5">
-      <div className="flex h-2 w-24 rounded-full overflow-hidden bg-gray-100">
-        {segments.map((s) =>
-          s.count > 0 ? (
-            <div
-              key={s.key}
-              className={`${s.color}`}
-              style={{ width: `${(s.count / total) * 100}%` }}
-            />
-          ) : null,
-        )}
-      </div>
-      <span className="text-xs text-dark-600/70 tabular-nums">
-        {dist.critical > 0 && <span className="text-red-600">{dist.critical}C </span>}
-        {dist.warning > 0 && <span className="text-amber-500">{dist.warning}W </span>}
-        {dist.info > 0 && <span className="text-blue-500">{dist.info}I</span>}
-      </span>
-    </div>
-  );
-}
-
-function DetectionSourceBar({ distribution }: { distribution: { source: string; count: number }[] }) {
-  const total = distribution.reduce((s, d) => s + d.count, 0);
-  if (total === 0) return <span className="text-xs text-dark-600/50">No data</span>;
-
-  const colors: Record<string, string> = {
-    heuristic: "bg-sky-500",
-    llm: "bg-purple-400",
-    none: "bg-gray-300",
-    skipped: "bg-gray-200",
-    unknown: "bg-gray-200",
-  };
-
-  return (
-    <div>
-      <div className="flex h-3 w-full rounded-full overflow-hidden bg-gray-100 mb-2">
-        {distribution.map((d) => (
-          <div
-            key={d.source}
-            className={colors[d.source] || "bg-gray-300"}
-            style={{ width: `${(d.count / total) * 100}%` }}
-            title={`${d.source}: ${d.count}`}
-          />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-3">
-        {distribution.map((d) => (
-          <div key={d.source} className="flex items-center gap-1.5 text-xs">
-            <div className={`w-2.5 h-2.5 rounded-full ${colors[d.source] || "bg-gray-300"}`} />
-            <span className="text-dark-600">{d.source}</span>
-            <span className="font-semibold text-dark-900">{d.count}</span>
-            <span className="text-dark-600/50">({((d.count / total) * 100).toFixed(0)}%)</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function DetectorRow({ d, rank }: { d: any; rank: number }) {
-  const [expanded, setExpanded] = useState(false);
-  const displayName = d.detector_name
-    .replace(/^detect_/, "")
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c: string) => c.toUpperCase());
-
-  return (
-    <>
-      <tr
-        className="border-b border-dark-900/5 hover:bg-vanilla-100 cursor-pointer transition-colors"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <td className="py-3 px-4 text-sm">
-          <div className="flex items-center gap-1.5">
-            {expanded ? (
-              <ChevronDown className="h-3.5 w-3.5 text-dark-600/50" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-dark-600/50" />
-            )}
-            <span className="font-medium text-dark-900">{displayName}</span>
-          </div>
-        </td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">{d.hit_rate_pct.toFixed(1)}%</td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">{d.total_findings_deduped}</td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">{d.avg_findings_per_session.toFixed(1)}</td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">
-          {d.dedup_ratio > 0 ? `${d.dedup_ratio.toFixed(1)}x` : "--"}
-        </td>
-        <td className="py-3 px-4">
-          <SeverityBar dist={d.severity_distribution} />
-        </td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">{d.avg_execution_time_ms.toFixed(0)}ms</td>
-        <td className="py-3 px-4 text-sm tabular-nums text-center">
-          {d.error_count > 0 ? (
-            <span className="text-red-600 font-medium">{d.error_count} ({d.error_rate_pct.toFixed(1)}%)</span>
-          ) : (
-            <span className="text-green-600">0</span>
-          )}
-        </td>
-      </tr>
-      {expanded && (
-        <tr className="bg-vanilla-100/50">
-          <td colSpan={8} className="px-8 py-4">
-            <div className="grid grid-cols-2 gap-6">
-              <div>
-                <h4 className="text-xs font-semibold text-dark-600/70 uppercase tracking-wide mb-2">Top Signals</h4>
-                {d.top_signals.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {d.top_signals.map((s: any) => {
-                      const maxCount = d.top_signals[0]?.count || 1;
-                      return (
-                        <div key={s.signal} className="flex items-center gap-2">
-                          <code className="text-xs bg-gray-100 px-1.5 py-0.5 rounded-lg font-mono text-gray-700 w-48 truncate">
-                            {s.signal}
-                          </code>
-                          <div className="flex-1 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-sky-500 rounded-full"
-                              style={{ width: `${(s.count / maxCount) * 100}%` }}
-                            />
-                          </div>
-                          <span className="text-xs font-semibold text-dark-600 tabular-nums w-8 text-right">
-                            {s.count}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <span className="text-xs text-dark-600/50">No signals recorded</span>
-                )}
-              </div>
-              <div>
-                <h4 className="text-xs font-semibold text-dark-600/70 uppercase tracking-wide mb-2">Stats</h4>
-                <dl className="text-xs space-y-1">
-                  <div className="flex justify-between">
-                    <dt className="text-dark-600/70">Raw findings</dt>
-                    <dd className="font-semibold text-dark-900">{d.total_findings_raw}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-dark-600/70">Deduped findings</dt>
-                    <dd className="font-semibold text-dark-900">{d.total_findings_deduped}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-dark-600/70">Sessions with findings</dt>
-                    <dd className="font-semibold text-dark-900">{d.sessions_with_findings} / {d.total_sessions}</dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-dark-600/70">Error runs</dt>
-                    <dd className={`font-semibold ${d.error_count > 0 ? "text-red-600" : "text-green-600"}`}>
-                      {d.error_count}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
-          </td>
-        </tr>
-      )}
-    </>
   );
 }
 
 export default function MetricsPage() {
   const { isAdmin } = useDashboardAuth();
   const project = useProject();
+  const [mode, setMode] = useState<"preset" | "day">("preset");
+  const [days, setDays] = useState(30);
+  const [selectedDate, setSelectedDate] = useState("");
+
+  const ready = mode === "preset" || !!selectedDate;
+  const queryParams =
+    mode === "day" && selectedDate ? { date: selectedDate } : { days };
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["metrics-dashboard", project?.id, mode, days, selectedDate],
+    queryFn: () => metricsApi.dashboard(project.id, queryParams),
+    enabled: !!project?.id && ready,
+  });
 
   if (!isAdmin) return null;
-  const [days, setDays] = useState(30);
 
-  const { data: overview, isLoading: overviewLoading } = useQuery({
-    queryKey: ["metrics-overview", project?.id, days],
-    queryFn: () => metricsApi.overview(project.id, { days }),
-    enabled: !!project?.id,
-  });
+  const display = ready ? data : undefined;
 
-  const { data: detectors, isLoading: detectorsLoading } = useQuery({
-    queryKey: ["metrics-detectors", project?.id, days],
-    queryFn: () => metricsApi.detectors(project.id, { days }),
-    enabled: !!project?.id,
-  });
-
-  const loading = overviewLoading || detectorsLoading;
+  const maxCount = display?.categories?.length
+    ? Math.max(...display.categories.map((c: any) => c.count))
+    : 0;
 
   return (
     <div className="p-6 md:p-10 max-w-[1400px] mx-auto w-full">
@@ -242,115 +70,111 @@ export default function MetricsPage() {
         <div>
           <h1 className="text-2xl font-bold text-dark-900 flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-sky-500" />
-            Detector Metrics
+            Metrics
           </h1>
           <p className="text-sm text-dark-600/70 mt-1">
-            Internal heuristic performance tracking
+            Session analysis overview
           </p>
         </div>
-        <select
-          value={days}
-          onChange={(e) => setDays(Number(e.target.value))}
-          className="px-3 py-1.5 text-sm border border-dark-900/10 rounded-lg bg-white font-medium"
-        >
+        <div className="flex items-center gap-2">
           {DAYS_OPTIONS.map((d) => (
-            <option key={d} value={d}>
-              Last {d} days
-            </option>
+            <button
+              key={d}
+              onClick={() => {
+                setMode("preset");
+                setDays(d);
+              }}
+              className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors ${
+                mode === "preset" && days === d
+                  ? "bg-dark-900 text-white border-dark-900"
+                  : "bg-white text-dark-600 border-dark-900/10 hover:border-dark-900/30"
+              }`}
+            >
+              {d}d
+            </button>
           ))}
-        </select>
+          <input
+            type="date"
+            value={mode === "day" ? selectedDate : ""}
+            onChange={(e) => {
+              setSelectedDate(e.target.value);
+              setMode("day");
+            }}
+            className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors ${
+              mode === "day"
+                ? "border-dark-900 bg-white text-dark-900"
+                : "border-dark-900/10 bg-white text-dark-600"
+            }`}
+          />
+        </div>
       </div>
 
-      {loading ? (
+      {isLoading || !ready ? (
         <div className="flex items-center justify-center h-64 text-dark-600/50">
-          Loading metrics...
+          {!ready ? "Select a date to view metrics." : "Loading metrics..."}
         </div>
-      ) : !overview ? (
+      ) : !display ? (
         <div className="flex items-center justify-center h-64 text-dark-600/50">
           No data available. Run an analysis first.
         </div>
       ) : (
         <>
-          {/* Overview Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <StatCard
-              icon={Target}
-              label="Avg Issues / Session"
-              value={overview.avg_issues_per_session}
-              sub={`Median: ${overview.median_issues_per_session}`}
-            />
+          {/* Stat Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             <StatCard
               icon={BarChart3}
-              label="Sessions Analyzed"
-              value={overview.total_sessions_analyzed}
+              label="Sessions Processed"
+              value={display.sessions_processed.toLocaleString()}
             />
             <StatCard
-              icon={AlertTriangle}
-              label="Zero-Finding Sessions"
-              value={`${overview.zero_finding_pct}%`}
-              sub={`${overview.zero_finding_sessions} sessions`}
+              icon={Target}
+              label="Issues per Session"
+              value={display.issues_per_session}
             />
             <StatCard
               icon={Clock}
               label="Avg Processing Time"
-              value={overview.avg_processing_time_ms ? `${Math.round(overview.avg_processing_time_ms)}ms` : "--"}
+              value={
+                display.avg_processing_time_minutes != null
+                  ? `${display.avg_processing_time_minutes} min`
+                  : "--"
+              }
             />
           </div>
 
-          {/* Severity Distribution */}
-          <div className="bg-white border border-dark-900/10 rounded-lg p-5 shadow-sm mb-8">
-            <h2 className="text-sm font-semibold text-dark-900 mb-3 flex items-center gap-2">
-              <Zap className="h-4 w-4 text-sky-500" />
-              Detection Source Distribution
+          {/* Categories */}
+          <div className="bg-white border border-dark-900/10 rounded-lg shadow-sm p-5">
+            <h2 className="text-sm font-semibold text-dark-900 mb-4">
+              Issue Categories
             </h2>
-            <DetectionSourceBar distribution={overview.detection_source_distribution} />
-          </div>
-
-          {/* Severity overview */}
-          <div className="bg-white border border-dark-900/10 rounded-lg p-5 shadow-sm mb-8">
-            <h2 className="text-sm font-semibold text-dark-900 mb-3 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-sky-500" />
-              Severity Distribution (All Issues)
-            </h2>
-            <SeverityBar dist={overview.severity_distribution} />
-          </div>
-
-          {/* Detector Table */}
-          <div className="bg-white border border-dark-900/10 rounded-lg shadow-sm overflow-hidden">
-            <div className="px-5 py-4 border-b border-dark-900">
-              <h2 className="text-sm font-semibold text-dark-900">
-                Per-Detector Breakdown
-              </h2>
-              <p className="text-xs text-dark-600/70 mt-0.5">
-                Click a row to expand signal details
-              </p>
-            </div>
-            {detectors?.detectors?.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="bg-vanilla-100 border-b border-dark-900/10">
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide">Detector</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Hit Rate</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Findings</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Avg/Session</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Dedup Ratio</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide">Severity</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Avg Time</th>
-                      <th className="py-2.5 px-4 text-xs font-semibold text-dark-600/70 uppercase tracking-wide text-center">Errors</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {detectors.detectors.map((d: any, i: number) => (
-                      <DetectorRow key={d.detector_name} d={d} rank={i + 1} />
-                    ))}
-                  </tbody>
-                </table>
+            {display.categories.length > 0 ? (
+              <div className="space-y-3">
+                {display.categories.map((cat: any) => (
+                  <div key={cat.category} className="flex items-center gap-3">
+                    <span className="text-sm text-dark-900 w-40 shrink-0 font-medium">
+                      {cat.label}
+                    </span>
+                    <span className="text-sm tabular-nums text-dark-600 w-12 text-right shrink-0">
+                      {cat.count}
+                    </span>
+                    <div className="flex-1 h-2.5 bg-gray-100 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${CATEGORY_COLORS[cat.category] || "bg-gray-400"}`}
+                        style={{
+                          width: maxCount > 0 ? `${(cat.count / maxCount) * 100}%` : "0%",
+                        }}
+                      />
+                    </div>
+                    <span className="text-sm tabular-nums text-dark-600/70 w-14 text-right shrink-0">
+                      {cat.percentage}%
+                    </span>
+                  </div>
+                ))}
               </div>
             ) : (
-              <div className="p-8 text-center text-sm text-dark-600/50">
-                No detector metrics recorded yet. Run an analysis to start collecting data.
-              </div>
+              <p className="text-sm text-dark-600/50">
+                No issues recorded yet.
+              </p>
             )}
           </div>
         </>
