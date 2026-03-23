@@ -1171,15 +1171,13 @@ export function IssueDetailSimplifiedInner() {
                         try {
                           const { getAccessToken } = await import("@/lib/auth");
                           const token = await getAccessToken();
-                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex);
+                          const url = videoApi.v2ClipDownloadUrl(project.id, selectedOcc.session_id, clipIndex) + "&redirect=false";
                           const res = await fetch(url, {
                             headers: { Authorization: `Bearer ${token}` },
-                            redirect: "follow",
                           });
                           if (!res.ok) throw new Error(`Failed: ${res.status}`);
-                          const blob = await res.blob();
-                          const blobUrl = URL.createObjectURL(blob);
-                          window.open(blobUrl, "_blank");
+                          const { url: signedUrl } = await res.json();
+                          window.open(signedUrl, "_blank");
                         } catch {
                           // silent fail
                         }

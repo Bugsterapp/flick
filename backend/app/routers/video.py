@@ -250,6 +250,7 @@ async def download_v2_clip(
     project_id: str,
     session_id: str,
     clip_index: int = Query(0, ge=0),
+    redirect: bool = Query(True),
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -266,6 +267,8 @@ async def download_v2_clip(
             signed_url = generate_v2_clip_signed_url(
                 project_id, session_id, clip_index, ext=ext,
             )
+            if not redirect:
+                return {"url": signed_url}
             return RedirectResponse(url=signed_url, status_code=302)
         except FileNotFoundError:
             continue
