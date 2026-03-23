@@ -1179,7 +1179,8 @@ export function IssueDetailSimplifiedInner() {
                           const { url: signedUrl } = await res.json();
                           window.open(signedUrl, "_blank");
                         } catch {
-                          // silent fail
+                          const fallback = posthogExternalUrl || replayUrl;
+                          if (fallback) window.open(fallback, "_blank");
                         }
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
