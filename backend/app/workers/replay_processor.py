@@ -17,9 +17,6 @@ from sqlalchemy import select
 from app.database import async_session, db_retry
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
-from app.models.issue import Issue
-from app.models.issue_group import IssueGroup
-from app.models.pending_issue import PendingIssue
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -631,14 +628,8 @@ async def process_replays(
                     current_session_index=len(recordings),
                     current_session_total=len(recordings),
                 )
-                new_issues_result = await db.execute(
-                    select(Issue)
-                    .where(Issue.project_id == project.id)
-                    .where(Issue.created_at >= run.started_at)
-                )
-                new_issues = list(new_issues_result.scalars().all())
                 await _send_slack_notifications(
-                    project.id, len(recordings), new_issues, db
+                    project.id, len(recordings), [], db
                 )
             except Exception as e:
                 sentry_sdk.capture_exception(e)
@@ -671,40 +662,6 @@ async def _persist_session_result(
     project_id: uuid.UUID, run: AnalysisRun,
 ) -> None:
     """Write a SessionResult to the database (issues, logs, session summary)."""
-    if session_result.status != "failed":
-        project = await db.get(Project, project_id)
-        for issue_dict in session_result.issues:
-            if project and project.review_required:
-                pending_dict = {
-                    k: v for k, v in issue_dict.items()
-                    if k not in ("status", "linear_issue_id", "group_id")
-                }
-                pending_dict["recording_metadata"] = recording.model_dump(mode="json")
-
-                fingerprint = pending_dict.get("fingerprint")
-                if fingerprint:
-                    existing = await db.execute(
-                        select(PendingIssue.id).where(
-                            PendingIssue.project_id == project_id,
-                            PendingIssue.fingerprint == fingerprint,
-                            PendingIssue.review_status == "pending",
-                        ).limit(1)
-                    )
-                    if existing.scalar_one_or_none():
-                        logger.info(
-                            "Skipping duplicate pending issue (fingerprint=%s, session=%s)",
-                            fingerprint, issue_dict.get("session_id"),
-                        )
-                        continue
-
-                pending = PendingIssue(**pending_dict)
-                db.add(pending)
-            else:
-                issue = Issue(**issue_dict)
-                db.add(issue)
-                await db.flush()
-                await _upsert_issue_group(db, issue, issue_dict, recording)
-
     # Persist session summary if we have clip summaries
     if session_result.clip_summaries and session_result.status == "success":
         try:
@@ -851,22 +808,6 @@ async def _persist_session_summary(
             session_id=session_result.session_id,
             **fields,
         ))
-
-
-_SEVERITY_RANK = {"info": 0, "warning": 1, "critical": 2}
-_RANK_SEVERITY = {v: k for k, v in _SEVERITY_RANK.items()}
-_ESCALATION_THRESHOLDS = [(50, "critical"), (10, "warning")]
-
-
-async def _upsert_issue_group(
-    db,
-    issue: Issue,
-    issue_dict: dict,
-    recording: SessionRecordingMetadata,
-) -> None:
-    """Delegate to the extracted lightweight module."""
-    from app.services.issue_group_upsert import upsert_issue_group
-    await upsert_issue_group(db, issue, issue_dict, recording)
 
 
 _CONTEXT_WINDOW_BEFORE_MS = 30_000  # 30s before bug moment

@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings as app_settings
 from app.logging_config import setup_logging, set_request_context, clear_request_context
-from app.routers import projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues, users, video, insights, session_rules, event_analysis
+from app.routers import projects, analysis, integrations, metrics, internal, project_context, users, video, session_rules, event_analysis
 
 # ---------------------------------------------------------------------------
 # Logging — must be configured before anything else logs
@@ -125,17 +125,13 @@ app.add_middleware(
 )
 
 app.include_router(projects.router)
-app.include_router(issues.router)
-app.include_router(issue_groups.router)
 app.include_router(analysis.router)
 app.include_router(integrations.router)
 app.include_router(metrics.router)
 app.include_router(internal.router)
 app.include_router(project_context.router)
-app.include_router(pending_issues.router)
 app.include_router(users.router)
 app.include_router(video.router)
-app.include_router(insights.router)
 app.include_router(session_rules.router)
 app.include_router(event_analysis.router)
 
