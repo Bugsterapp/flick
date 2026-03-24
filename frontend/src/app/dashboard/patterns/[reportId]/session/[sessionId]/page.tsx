@@ -262,18 +262,31 @@ export default function PatternSessionDetailPage() {
       )
     : undefined;
 
-  const posthogUrl = resolvePosthogOpenReplayUrl({
+  const replayTimestampMs = enrichedSelectedOcc?.replay_offset_ms;
+
+  const replaySeekUrl =
+    replayUrl && replayTimestampMs != null
+      ? (() => {
+          try {
+            const u = new URL(replayUrl);
+            u.searchParams.set("t", String(Math.floor(replayTimestampMs / 1000)));
+            return u.toString();
+          } catch {
+            return `${replayUrl}&t=${Math.floor(replayTimestampMs / 1000)}`;
+          }
+        })()
+      : replayUrl;
+
+  const posthogExternalUrl = resolvePosthogOpenReplayUrl({
     replayUrl: replayEmbedToken ? undefined : replayUrl,
     posthogHost: project?.posthog_host,
     posthogProjectId: project?.posthog_project_id,
     sessionId: sessionId as string,
+    seekToSeconds: replayTimestampMs != null ? replayTimestampMs / 1000 : undefined,
   });
 
-  const replayTimestampMs = enrichedSelectedOcc?.technical_details?.replay_timestamp_ms;
-  const posthogExternalUrl = posthogUrl;
-
   const affectedUsersList = Array.from(
-    new Set(displayOccurrences.map((o: any) => o.distinct_id || o.session_metadata?.person || o.session_id))
+    new Set(displayOccurrences.map((o: any) => o.person_display || o.distinct_id || o.session_metadata?.person || o.session_id))
   ).filter(Boolean) as string[];
 
   const isResolved =
@@ -374,7 +387,7 @@ export default function PatternSessionDetailPage() {
       <div className="flex items-center justify-between h-16 px-6 border-b border-dark-900/10 bg-white shrink-0 z-10">
         <div className="flex items-center gap-4 min-w-0">
           <button
-            onClick={() => router.push("/dashboard/patterns")}
+            onClick={() => router.push("/dashboard")}
             className="flex items-center gap-1.5 text-sm font-medium text-dark-600 hover:text-dark-900 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -489,7 +502,7 @@ export default function PatternSessionDetailPage() {
                     )}
                     <iframe
                       key={iframeKey}
-                      src={replayUrl}
+                      src={replaySeekUrl}
                       className="w-full h-full"
                       allow="fullscreen"
                       style={{ border: "none" }}
@@ -512,7 +525,7 @@ export default function PatternSessionDetailPage() {
                       {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
                     </p>
                     <a
-                      href={posthogUrl ?? replayUrl}
+                      href={posthogExternalUrl ?? replayUrl}
                       target="_blank"
                       rel="noreferrer"
                       className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
@@ -618,7 +631,7 @@ export default function PatternSessionDetailPage() {
                           User
                         </span>
                         <span className="font-medium text-dark-900 truncate block" title={meta.distinct_id}>
-                          {meta.distinct_id || "Anonymous"}
+                          {meta.person_display || meta.distinct_id || "Anonymous"}
                         </span>
                       </div>
                       <div>

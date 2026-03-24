@@ -263,8 +263,12 @@ async def enable_replay_embed(
     if not credentials:
         raise HTTPException(status_code=400, detail="Project credentials not configured")
 
+    from app.routers.integrations import get_valid_posthog_token
+    oauth_token = await get_valid_posthog_token(uuid.UUID(project_id), db)
+    api_key = oauth_token or credentials.posthog_api_key
+
     posthog = PostHogClient(
-        api_key=credentials.posthog_api_key,
+        api_key=api_key,
         host=project.posthog_host,
         project_id=project.posthog_project_id,
     )

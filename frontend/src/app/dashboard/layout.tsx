@@ -200,7 +200,7 @@ export default function DashboardLayout({
     ...(isAdmin
       ? [
           { href: "/dashboard/insights", label: "Insights", icon: Lightbulb, badge: 0 },
-          { href: "/dashboard/patterns", label: "Patterns", icon: Network, badge: 0 },
+          { href: "/dashboard/legacy-issues", label: "Legacy Issues", icon: LayoutDashboard, badge: 0 },
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
             : []),
@@ -209,7 +209,7 @@ export default function DashboardLayout({
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights", "/dashboard/patterns"];
+  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights", "/dashboard/legacy-issues"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -296,11 +296,12 @@ export default function DashboardLayout({
             const active =
               pathname === item.href ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues")) ||
+              (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
               (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
               (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
-              (item.href === "/dashboard/patterns" && pathname.startsWith("/dashboard/patterns")) ||
+              (item.href === "/dashboard/legacy-issues" && pathname.startsWith("/dashboard/legacy-issues")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
               (item.href === "/dashboard/research-agents" && pathname.startsWith("/dashboard/research-agents")) ||
               (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
