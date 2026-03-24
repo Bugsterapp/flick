@@ -72,6 +72,21 @@ logger = logging.getLogger(__name__)
 BATCH_SIZE = 5  # sessions processed concurrently
 
 
+def _person_display(recording: SessionRecordingMetadata) -> Optional[str]:
+    """Resolve a human-readable display name from PostHog person data."""
+    person = recording.person
+    if person is None:
+        return recording.distinct_id if recording.distinct_id else None
+    if person.name:
+        return person.name
+    distinct_ids = person.distinct_ids
+    if isinstance(distinct_ids, list) and distinct_ids:
+        return str(distinct_ids[0])
+    if isinstance(distinct_ids, str):
+        return distinct_ids
+    return recording.distinct_id if recording.distinct_id else None
+
+
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
@@ -188,7 +203,9 @@ async def run_event_summary_pipeline(
                         session_metadata_map[rec.id] = {
                             "replay_url": _get_replay_url(posthog, rec),
                             "distinct_id": rec.distinct_id,
+                            "person_display": _person_display(rec),
                             "start_url": rec.start_url,
+                            "start_time": rec.start_time,
                         }
 
             # Persist batch to DB
@@ -413,6 +430,8 @@ async def _process_single_session_inner(
         summary=summary,
         video_validated=video_validated,
         model_used=SUMMARY_MODEL,
+        event_count=preprocessed.event_count,
+        event_ids_mapping=preprocessed.event_ids_mapping,
         event_id_to_timestamp_ms=preprocessed.event_id_to_timestamp_ms,
         url_mapping=preprocessed.url_mapping,
         event_id_to_context=preprocessed.event_id_to_context,
@@ -519,6 +538,9 @@ async def _persist_summaries(
                 row.summary = summary_data
                 row.model_used = res.model_used
                 row.video_validated = res.video_validated
+                row.event_count = res.event_count
+                row.url_mapping = res.url_mapping
+                row.event_ids_mapping = res.event_ids_mapping
             else:
                 db.add(EventSessionSummary(
                     project_id=project_id,
@@ -527,12 +549,15 @@ async def _persist_summaries(
                     summary=summary_data,
                     model_used=res.model_used,
                     video_validated=res.video_validated,
-                    event_count=0,
+                    event_count=res.event_count,
+                    url_mapping=res.url_mapping,
+                    event_ids_mapping=res.event_ids_mapping,
                     replay_url=replay_url,
                     session_metadata={
                         "duration": rec.recording_duration if rec else None,
                         "start_url": rec.start_url if rec else None,
                         "distinct_id": rec.distinct_id if rec else None,
+                        "person_display": _person_display(rec) if rec else None,
                     },
                 ))
 

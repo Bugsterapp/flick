@@ -93,12 +93,14 @@ class PatternExample(BaseModel):
     event_id: str
     description: str
     timestamp: Optional[str] = None
+    replay_offset_ms: Optional[int] = None
     current_url: Optional[str] = None
     element_tag: Optional[str] = None
     element_text: Optional[str] = None
     element_ids: Optional[str] = None
     event_type: Optional[str] = None
     distinct_id: Optional[str] = None
+    person_display: Optional[str] = None
     replay_url: Optional[str] = None
 
 
@@ -131,6 +133,8 @@ class SessionSummaryResult(BaseModel):
     error: Optional[str] = None
     video_validated: bool = False
     model_used: Optional[str] = None
+    event_count: int = 0
+    event_ids_mapping: dict[str, str] = Field(default_factory=dict)
     event_id_to_timestamp_ms: dict[str, int] = Field(default_factory=dict)
     url_mapping: dict[str, str] = Field(default_factory=dict)
     event_id_to_context: dict[str, dict[str, Any]] = Field(default_factory=dict)

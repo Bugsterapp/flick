@@ -246,7 +246,7 @@ def _build_row(
     url_reverse: dict[str, str],
     window_mapping: dict[str, str],
     window_reverse: dict[str, str],
-) -> tuple[list[str], str]:
+) -> tuple[list[str], str, Optional[int]]:
     """Build a CSV row for one event. Returns (row, content_hash)."""
     props = event.get("properties") or {}
     event_name = event.get("event", "")

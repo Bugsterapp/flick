@@ -415,6 +415,23 @@ def _build_final_patterns(
                 datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat()
                 if ts_ms else None
             )
+            
+            # Compute replay_offset_ms
+            session_start = meta.get("start_time")
+            replay_offset_ms = None
+            if ts_ms and session_start:
+                try:
+                    if isinstance(session_start, str):
+                        dt = datetime.fromisoformat(session_start.replace("Z", "+00:00"))
+                        start_ms = int(dt.timestamp() * 1000)
+                    elif hasattr(session_start, "timestamp"):
+                        start_ms = int(session_start.timestamp() * 1000)
+                    else:
+                        start_ms = None
+                    if start_ms is not None:
+                        replay_offset_ms = max(0, ts_ms - start_ms)
+                except Exception:
+                    pass
 
             # Per-event URL (fall back to session start_url)
             current_url = ctx.get("current_url") or meta.get("start_url")
@@ -424,12 +441,14 @@ def _build_final_patterns(
                 event_id=eid,
                 description=m.get("description", ""),
                 timestamp=timestamp_str,
+                replay_offset_ms=replay_offset_ms,
                 current_url=current_url,
                 element_tag=ctx.get("element_tag"),
                 element_text=ctx.get("element_text"),
                 element_ids=ctx.get("element_ids"),
                 event_type=ctx.get("event_type"),
                 distinct_id=meta.get("distinct_id"),
+                person_display=meta.get("person_display"),
                 replay_url=meta.get("replay_url"),
             ))
 
