@@ -203,7 +203,7 @@ export default function DashboardLayout({
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
             : []),
-{ href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
+          { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
