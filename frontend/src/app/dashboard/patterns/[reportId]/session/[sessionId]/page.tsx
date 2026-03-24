@@ -5,107 +5,16 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { eventAnalysis, integrations as intApi, issueGroups as groupsApi } from "@/lib/api";
-import { cn, resolvePosthogOpenReplayUrl, formatReplayTimestamp } from "@/lib/utils";
-import { SeverityBadge } from "@/components/SeverityBadge";
-import { TypeBadge } from "@/components/TypeBadge";
-import { UserJourney } from "@/components/UserJourney";
-import { useState, useEffect, useRef, useMemo } from "react";
-import {
-  Activity,
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  FileText,
-  Globe,
-  Laptop,
-  Loader2,
-  Monitor,
-  Play,
-  Send,
-  Terminal,
-  User,
-  Wifi,
-} from "lucide-react";
+import { resolvePosthogOpenReplayUrl } from "@/lib/utils";
+import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
+import { Check, Loader2, Terminal } from "lucide-react";
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
+import { SessionHeader } from "./_components/SessionHeader";
+import { ReplayPlayer } from "./_components/ReplayPlayer";
+import { ContextTabs } from "./_components/ContextTabs";
+import { IssueDetailTab } from "./_components/IssueDetailTab";
 
-function formatDuration(seconds: number | null | undefined): string {
-  if (seconds == null) return "--:--:--";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function timeAgo(dateStr: string): string {
-  const d = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  const diffMins = Math.floor(diffMs / 60000);
-  if (diffMins < 1) return "just now";
-  if (diffMins < 60) return `${diffMins}m ago`;
-  const diffHours = Math.floor(diffMins / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays}d ago`;
-  return `${Math.floor(diffDays / 30)}mo ago`;
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-const VISIBLE_USERS = 3;
-
-function AffectedUsersSection({ users }: { users: string[] }) {
-  const [expanded, setExpanded] = useState(false);
-  const hasOverflow = users.length > VISIBLE_USERS;
-  const visible = expanded ? users : users.slice(0, VISIBLE_USERS);
-  const hiddenCount = users.length - VISIBLE_USERS;
-
-  return (
-    <section>
-      <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-        <User className="h-4 w-4 text-dark-600/50" />
-        Affected Users
-        <span className="text-dark-600/40 font-normal text-xs ml-1">({users.length})</span>
-      </h2>
-      <ul className="space-y-1">
-        {visible.map((user) => (
-          <li
-            key={user}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-vanilla-100 border border-dark-900/5 text-xs text-dark-900"
-          >
-            <span className="w-5 h-5 rounded-full bg-dark-900/8 flex items-center justify-center text-[10px] font-semibold text-dark-600 uppercase shrink-0">
-              {user[0]}
-            </span>
-            <span className="min-w-0 break-all">{user}</span>
-          </li>
-        ))}
-      </ul>
-      {hasOverflow && (
-        <button
-          type="button"
-          onClick={() => setExpanded(!expanded)}
-          className="mt-2 text-xs font-medium text-dark-600/60 hover:text-dark-900 transition-colors"
-        >
-          {expanded ? "Show less" : `+${hiddenCount} more`}
-        </button>
-      )}
-    </section>
-  );
-}
+const TimelineTab = lazy(() => import("./_components/TimelineTab"));
 
 // ---------------------------------------------------------------------------
 // Main page
@@ -119,15 +28,9 @@ export default function PatternSessionDetailPage() {
   const { isAuthenticated } = useDashboardAuth();
 
   // State
-  const [iframeLoading, setIframeLoading] = useState(true);
-  const [iframeError, setIframeError] = useState(false);
-  const [expandedSegment, setExpandedSegment] = useState<number | null>(null);
   const [reportCopied, setReportCopied] = useState(false);
   const embedFixAttempted = useRef(false);
-  const [showActionsMenu, setShowActionsMenu] = useState(false);
-  const actionsRef = useRef<HTMLDivElement>(null);
   const [stepsCopied, setStepsCopied] = useState(false);
-  const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const [rightTab, setRightTab] = useState<"detail" | "timeline" | "context">("detail");
   const [iframeKey, setIframeKey] = useState(0);
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
@@ -137,6 +40,7 @@ export default function PatternSessionDetailPage() {
     queryKey: ["pattern-report", project?.id, reportId],
     queryFn: () => eventAnalysis.getPattern(project.id, reportId as string),
     enabled: !!project?.id && !!reportId && isAuthenticated,
+    staleTime: 300_000,
   });
 
   const allPatterns = report?.patterns?.patterns || [];
@@ -189,17 +93,6 @@ export default function PatternSessionDetailPage() {
     staleTime: 300_000,
   });
 
-  // Close actions menu on click outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
-        setShowActionsMenu(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   // Effects
   useEffect(() => {
     if (
@@ -214,15 +107,8 @@ export default function PatternSessionDetailPage() {
   }, [summary]);
 
   useEffect(() => {
-    setIframeLoading(true);
-    setIframeError(false);
     embedFixAttempted.current = false;
   }, [sessionId]);
-
-  const enrichedSelectedOcc = useMemo(() => {
-    if (!selectedOcc) return null;
-    return selectedOcc;
-  }, [selectedOcc]);
 
   // Early returns
   if (summaryLoading) {
@@ -262,7 +148,7 @@ export default function PatternSessionDetailPage() {
       )
     : undefined;
 
-  const replayTimestampMs = enrichedSelectedOcc?.replay_offset_ms;
+  const replayTimestampMs = selectedOcc?.replay_offset_ms;
 
   const replaySeekUrl =
     replayUrl && replayTimestampMs != null
@@ -294,7 +180,7 @@ export default function PatternSessionDetailPage() {
     displayGroup?.feedback === "false_positive" ||
     displayGroup?.feedback === "not_relevant";
 
-  // Copy for AI
+  // Callbacks
   function copyBugReport() {
     const parts: string[] = [];
     parts.push("Fix the following bug:");
@@ -312,7 +198,6 @@ export default function PatternSessionDetailPage() {
       parts.push(`## What is broken\n${matchingPattern.description}`);
     }
 
-    // Session timeline as steps
     if (segments.length > 0) {
       const steps = segments
         .map((seg: any, i: number) => {
@@ -323,7 +208,6 @@ export default function PatternSessionDetailPage() {
       parts.push(`## Session timeline\n${steps}`);
     }
 
-    // Environment
     const envItems = [
       meta.$browser && `- Browser: ${meta.$browser}`,
       meta.$os && `- OS: ${meta.$os}`,
@@ -333,7 +217,6 @@ export default function PatternSessionDetailPage() {
       parts.push(`## Environment\n${envItems.join("\n")}`);
     }
 
-    // Session replay link
     const replayLink = posthogExternalUrl || replayUrl;
     if (replayLink) {
       parts.push(`## Session replay\n${replayLink}`);
@@ -350,7 +233,6 @@ export default function PatternSessionDetailPage() {
   function jumpToMoment() {
     if (replayTimestampMs != null) {
       setIframeKey((k: number) => k + 1);
-      setIframeLoading(true);
     }
   }
 
@@ -381,299 +263,44 @@ export default function PatternSessionDetailPage() {
         </div>
       )}
 
-      {/* ================================================================= */}
-      {/* Header                                                            */}
-      {/* ================================================================= */}
-      <div className="flex items-center justify-between h-16 px-6 border-b border-dark-900/10 bg-white shrink-0 z-10">
-        <div className="flex items-center gap-4 min-w-0">
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="flex items-center gap-1.5 text-sm font-medium text-dark-600 hover:text-dark-900 transition-colors"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            <span className="hidden sm:inline">Back to Issues</span>
-          </button>
-          <div className="w-px h-4 bg-dark-900/10" />
-          <div className="flex items-center gap-3 min-w-0">
-            {matchingPattern ? (
-              <>
-                <SeverityBadge severity={matchingPattern.severity} />
-                {matchingPattern.pattern_type && (
-                  <TypeBadge type={matchingPattern.pattern_type} />
-                )}
-                <h1 className="text-sm font-semibold text-dark-900 truncate max-w-lg" title={matchingPattern.name}>
-                  {matchingPattern.name}
-                </h1>
-              </>
-            ) : (
-              <span className="text-dark-600/40 text-sm">...</span>
-            )}
-          </div>
-        </div>
+      <SessionHeader
+        matchingPattern={matchingPattern}
+        isResolved={isResolved}
+        reportCopied={reportCopied}
+        onCopyBugReport={copyBugReport}
+        onResolve={() => updateGroup.mutate({ status: "resolved" })}
+        onDismiss={() => updateGroup.mutate({ feedback: "not_relevant", status: "open" })}
+      />
 
-        <div className="flex items-center gap-2 shrink-0">
-          {/* Status badge */}
-          <span
-            className={cn(
-              "inline-flex items-center px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded-lg border",
-              isResolved
-                ? "bg-green-50 text-green-600 border-green-200"
-                : "bg-sky-50 text-sky-600 border-sky-200",
-            )}
-          >
-            {isResolved ? "Resolved" : "Open"}
-          </span>
-
-          {/* Actions dropdown */}
-          <div className="relative" ref={actionsRef}>
-            <button
-              onClick={() => setShowActionsMenu(!showActionsMenu)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600 hover:bg-vanilla-100 transition-colors"
-            >
-              Actions
-              <ChevronDown className="h-3.5 w-3.5 opacity-50" />
-            </button>
-            {showActionsMenu && (
-              <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-dark-900/10 rounded-lg shadow-lg overflow-hidden py-1 z-50">
-                <button
-                  onClick={() => {
-                    copyBugReport();
-                    setShowActionsMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-vanilla-100 flex items-center gap-2"
-                >
-                  <Copy className="h-3.5 w-3.5 text-dark-600/50" />
-                  {reportCopied ? "Copied!" : "Copy for AI"}
-                </button>
-                <button
-                  disabled
-                  className="w-full text-left px-3 py-2 text-sm text-dark-600/40 flex items-center gap-2 cursor-not-allowed"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                  Create a ticket
-                  <span className="ml-auto text-[10px] font-mono text-dark-600/30">Soon</span>
-                </button>
-                <div className="border-t border-dark-900/5 my-1" />
-                <button
-                  onClick={() => {
-                    updateGroup.mutate({ status: "resolved" });
-                    setShowActionsMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-vanilla-100 flex items-center gap-2"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  Resolve
-                </button>
-                <button
-                  onClick={() => {
-                    updateGroup.mutate({ feedback: "not_relevant", status: "open" });
-                    setShowActionsMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-600 hover:bg-vanilla-100 flex items-center gap-2"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Dismiss
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ================================================================= */}
-      {/* Two-column layout                                                 */}
-      {/* ================================================================= */}
+      {/* Two-column layout */}
       <div className="flex-1 flex overflow-hidden">
-
-        {/* =============================================================== */}
-        {/* LEFT: Video + Context Tabs                                      */}
-        {/* =============================================================== */}
+        {/* LEFT: Video + Context Tabs */}
         <div className="flex-[6] overflow-y-auto bg-vanilla-100 flex flex-col">
           <div className="p-6 lg:p-10 flex-1">
-            <div className="w-full bg-white border border-dark-900/10 rounded-2xl shadow-sm overflow-hidden flex flex-col">
-              {/* Video player */}
-              <div className="w-full bg-[#1A1A1A] aspect-video relative flex flex-col">
-                {replayEmbedToken && replayUrl && !iframeError ? (
-                  <>
-                    {iframeLoading && (
-                      <div className="absolute inset-0 flex items-center justify-center z-10">
-                        <Loader2 className="h-8 w-8 animate-spin text-dark-600/50" />
-                      </div>
-                    )}
-                    <iframe
-                      key={iframeKey}
-                      src={replaySeekUrl}
-                      className="w-full h-full"
-                      allow="fullscreen"
-                      style={{ border: "none" }}
-                      onLoad={() => setIframeLoading(false)}
-                      onError={() => {
-                        setIframeLoading(false);
-                        setIframeError(true);
-                      }}
-                    />
-                  </>
-                ) : replayUrl && enableEmbed.isPending ? (
-                  <div className="m-auto text-center flex flex-col items-center">
-                    <Loader2 className="h-8 w-8 animate-spin mb-3 text-dark-600/30" />
-                    <p className="text-sm text-dark-600/30">Loading replay...</p>
-                  </div>
-                ) : replayUrl ? (
-                  <div className="m-auto text-center flex flex-col items-center">
-                    <Monitor className="h-12 w-12 mb-3 text-dark-600/20" />
-                    <p className="text-sm font-medium text-dark-600/30">
-                      {iframeError ? "Replay failed to load" : "Replay embedding unavailable"}
-                    </p>
-                    <a
-                      href={posthogExternalUrl ?? replayUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-4 inline-flex items-center gap-1.5 px-5 py-2.5 text-sm font-medium bg-white/10 text-white rounded-xl hover:bg-white/20 transition-colors"
-                    >
-                      Watch in PostHog
-                      <ExternalLink className="h-4 w-4" />
-                    </a>
-                  </div>
-                ) : (
-                  <div className="m-auto text-center flex flex-col items-center">
-                    <Monitor className="h-12 w-12 mb-3 text-dark-600/20" />
-                    <p className="text-sm font-medium text-dark-600/30">No replay available</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Metadata bar */}
-              <div className="flex items-center justify-between px-5 py-3 border-t border-dark-900/10 bg-white">
-                <div className="flex items-center gap-4">
-                  {replayTimestampMs != null ? (
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={jumpToMoment}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white rounded-lg hover:bg-dark-900/90 transition-colors"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
-                        Jump to bug
-                      </button>
-                      <div className="flex items-center gap-1.5 text-xs font-medium text-dark-600/70">
-                        <div className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                        {formatReplayTimestamp(replayTimestampMs)}
-                      </div>
-                    </div>
-                  ) : (
-                    <div />
-                  )}
-                </div>
-                <div className="flex items-center gap-3 shrink-0 ml-auto">
-                  {posthogExternalUrl && (
-                    <a
-                      href={posthogExternalUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-sky-500 hover:text-sky-600 transition-colors"
-                      title="Open in PostHog (full replay)"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span className="hidden sm:inline">Watch in PostHog</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* Context tabs: Session / Console / Network */}
-              <div className="border-t border-dark-900/10">
-                <div className="flex items-center border-b border-dark-900/10 bg-[#FAFAFA]">
-                  {([
-                    { id: "session" as const, label: "Session", icon: Globe },
-                    { id: "console" as const, label: "Console", icon: Terminal },
-                    { id: "network" as const, label: "Network", icon: Wifi },
-                  ] as const).map((tab) => {
-                    const active = contextTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        onClick={() => setContextTab(tab.id)}
-                        className={`flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-mono font-medium uppercase tracking-wider transition-colors border-b-2 ${
-                          active
-                            ? "border-dark-900 text-dark-900 bg-white"
-                            : "border-transparent text-dark-600/60 hover:text-dark-900 hover:bg-white/50"
-                        }`}
-                      >
-                        <tab.icon className="w-3.5 h-3.5" />
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="bg-[#FAFAFA] p-5">
-                  {contextTab === "session" && (
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 text-sm">
-                      <div>
-                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          Time
-                        </span>
-                        <span className="font-medium text-dark-900">
-                          {summary.created_at
-                            ? new Date(summary.created_at).toLocaleString()
-                            : "-"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          Duration
-                        </span>
-                        <span className="font-medium text-dark-900 font-mono">
-                          {formatDuration(meta.duration)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          User
-                        </span>
-                        <span className="font-medium text-dark-900 truncate block" title={meta.distinct_id}>
-                          {meta.person_display || meta.distinct_id || "Anonymous"}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          Start URL
-                        </span>
-                        <span className="font-medium text-dark-900 truncate block text-xs" title={meta.start_url}>
-                          {meta.start_url || "-"}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  {contextTab === "console" && (
-                    <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
-                      <Terminal className="h-6 w-6 mb-2" />
-                      <p className="text-xs font-mono">Console logs coming soon</p>
-                    </div>
-                  )}
-
-                  {contextTab === "network" && (
-                    <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
-                      <Wifi className="h-6 w-6 mb-2" />
-                      <p className="text-xs font-mono">Network requests coming soon</p>
-                    </div>
-                  )}
-                </div>
-              </div>
+            <ReplayPlayer
+              replayUrl={replayUrl}
+              replayEmbedToken={replayEmbedToken}
+              replaySeekUrl={replaySeekUrl}
+              replayTimestampMs={replayTimestampMs}
+              posthogExternalUrl={posthogExternalUrl}
+              embedPending={enableEmbed.isPending}
+              iframeKey={iframeKey}
+              onJumpToMoment={jumpToMoment}
+            />
+            <div className="w-full bg-white border border-dark-900/10 border-t-0 rounded-b-2xl shadow-sm overflow-hidden">
+              <ContextTabs summary={summary} meta={meta} />
             </div>
           </div>
         </div>
 
-        {/* =============================================================== */}
-        {/* RIGHT: Tabbed detail panel                                      */}
-        {/* =============================================================== */}
+        {/* RIGHT: Tabbed detail panel */}
         <div className="flex-[4] border-l border-dark-900/10 bg-white flex flex-col overflow-hidden">
           {/* Tab bar */}
           <div className="flex items-center border-b border-dark-900/10 shrink-0">
             {([
-              { id: "detail" as const, label: "Issue Detail", icon: FileText },
-              { id: "timeline" as const, label: "Timeline", icon: Activity },
-              { id: "context" as const, label: "Technical", icon: Terminal },
+              { id: "detail" as const, label: "Issue Detail" },
+              { id: "timeline" as const, label: "Timeline" },
+              { id: "context" as const, label: "Technical" },
             ] as const).map((tab) => {
               const active = rightTab === tab.id;
               return (
@@ -686,7 +313,6 @@ export default function PatternSessionDetailPage() {
                       : "border-transparent text-dark-600/60 hover:text-dark-900"
                   }`}
                 >
-                  <tab.icon className="w-3.5 h-3.5" />
                   {tab.label}
                 </button>
               );
@@ -695,210 +321,37 @@ export default function PatternSessionDetailPage() {
 
           {/* Tab content */}
           <div className="flex-1 overflow-y-auto p-6 lg:p-10 space-y-10">
-            {/* ---- Tab: Issue Detail ---- */}
             {rightTab === "detail" && (
-              <>
-                {/* Issue description */}
-                <section>
-                  <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3">
-                    Issue Details
-                  </h2>
-                  <p className="text-sm text-dark-600 leading-relaxed">
-                    {matchingPattern?.description || matchingPattern?.name || "No detailed description provided."}
-                  </p>
-                </section>
-
-                {/* Session outcome */}
-                {sessionOutcome.description && (
-                  <section>
-                    <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3">
-                      Session Outcome
-                    </h2>
-                    <div
-                      className={cn(
-                        "px-4 py-3 rounded-lg text-sm",
-                        sessionOutcome.success
-                          ? "bg-green-50 text-green-800 border border-green-200"
-                          : "bg-red-50 text-red-800 border border-red-200",
-                      )}
-                    >
-                      {sessionOutcome.description}
-                    </div>
-                  </section>
-                )}
-
-                {/* Affected users */}
-                {affectedUsersList.length > 0 && (
-                  <AffectedUsersSection users={affectedUsersList} />
-                )}
-
-                {/* Steps to Reproduce */}
-                {selectedOcc?.user_journey?.length > 0 && (
-                  <section>
-                    <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3 flex items-center gap-2">
-                      <Laptop className="h-4 w-4 text-dark-600/50" />
-                      Steps to Reproduce
-                      <button
-                        onClick={copyStepsToClipboard}
-                        className="ml-auto text-xs font-medium text-dark-600/50 hover:text-dark-900 transition-colors flex items-center gap-1"
-                      >
-                        {stepsCopied ? (
-                          <><Check className="h-3 w-3 text-green-600" /> Copied</>
-                        ) : (
-                          <><Copy className="h-3 w-3" /> Copy</>
-                        )}
-                      </button>
-                    </h2>
-                    <div className="bg-vanilla-100 rounded-xl border border-dark-900/5 p-4">
-                      <UserJourney steps={selectedOcc.user_journey} />
-                    </div>
-                  </section>
-                )}
-              </>
+              <IssueDetailTab
+                matchingPattern={matchingPattern}
+                sessionOutcome={sessionOutcome}
+                affectedUsersList={affectedUsersList}
+                selectedOcc={selectedOcc}
+                stepsCopied={stepsCopied}
+                onCopySteps={copyStepsToClipboard}
+              />
             )}
 
-            {/* ---- Tab: Session Timeline ---- */}
             {rightTab === "timeline" && (
-              <>
-                {segments.length > 0 ? (
-                  <div>
-                    <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-5">
-                      Session Timeline
-                    </h2>
-
-                    <div className="relative pl-6">
-                      <div className="absolute left-[5px] top-1 bottom-1 border-l-2 border-dark-900/10" />
-                      <div className="space-y-6">
-                        {segments.map((seg: any, idx: number) => {
-                          const outcome = segmentOutcomes.find(
-                            (o: any) => o.segment_index === seg.index,
-                          );
-                          const isExpanded = expandedSegment === idx;
-                          const actions = seg.key_actions || [];
-
-                          return (
-                            <div key={idx} className="relative">
-                              <div
-                                className={cn(
-                                  "absolute -left-6 top-1 w-3 h-3 rounded-full border-2 bg-white",
-                                  outcome?.success === false
-                                    ? "border-red-500"
-                                    : "border-green-500",
-                                )}
-                              />
-                              <div>
-                                <button
-                                  onClick={() =>
-                                    setExpandedSegment(isExpanded ? null : idx)
-                                  }
-                                  className="w-full text-left group"
-                                >
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-semibold text-dark-900">
-                                      {seg.name}
-                                    </span>
-                                    {outcome && (
-                                      <span
-                                        className={cn(
-                                          "text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg border uppercase tracking-wider",
-                                          outcome.success
-                                            ? "bg-green-50 text-green-600 border-green-200"
-                                            : "bg-red-50 text-red-600 border-red-200",
-                                        )}
-                                      >
-                                        {outcome.success ? "Success" : "Issue detected"}
-                                      </span>
-                                    )}
-                                    {isExpanded ? (
-                                      <ChevronDown className="h-3.5 w-3.5 text-dark-600/40 ml-auto" />
-                                    ) : (
-                                      <ChevronRight className="h-3.5 w-3.5 text-dark-600/40 ml-auto" />
-                                    )}
-                                  </div>
-                                  {outcome && (
-                                    <p className="text-xs text-dark-600/60 mt-0.5 line-clamp-1">
-                                      {outcome.summary}
-                                    </p>
-                                  )}
-                                </button>
-
-                                {isExpanded && actions.length > 0 && (
-                                  <div className="mt-2 ml-2 border-l border-dark-900/5 pl-3 space-y-1.5">
-                                    {actions.map((action: any, ai: number) => (
-                                      <div
-                                        key={ai}
-                                        className="flex items-start gap-2 text-xs"
-                                      >
-                                        <div
-                                          className={cn(
-                                            "w-1.5 h-1.5 rounded-full shrink-0 mt-1.5",
-                                            action.exception === "blocking"
-                                              ? "bg-red-500"
-                                              : action.exception === "non-blocking"
-                                                ? "bg-amber-400"
-                                                : action.confusion
-                                                  ? "bg-purple-400"
-                                                  : action.abandonment
-                                                    ? "bg-orange-400"
-                                                    : "bg-dark-600/20",
-                                          )}
-                                        />
-                                        <div className="min-w-0 flex-1">
-                                          <span className="text-dark-900">
-                                            {action.description}
-                                          </span>
-                                          <div className="flex items-center gap-1.5 mt-0.5">
-                                            {action.exception && (
-                                              <span
-                                                className={cn(
-                                                  "inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider",
-                                                  action.exception === "blocking"
-                                                    ? "bg-red-50 text-red-600 border-red-200"
-                                                    : "bg-orange-50 text-orange-500 border-orange-200",
-                                                )}
-                                              >
-                                                {action.exception}
-                                              </span>
-                                            )}
-                                            {action.confusion && (
-                                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider bg-orange-50 text-orange-500 border-orange-200">
-                                                confusion
-                                              </span>
-                                            )}
-                                            {action.abandonment && (
-                                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider bg-red-50 text-red-500 border-red-200">
-                                                abandoned
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-                                        <span className="text-[10px] font-mono text-dark-600/40 shrink-0">
-                                          {action.event_id?.slice(0, 8)}
-                                        </span>
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+              <Suspense
+                fallback={
+                  <div className="flex items-center justify-center py-16">
+                    <div className="animate-pulse space-y-4 w-full">
+                      <div className="h-4 w-32 bg-dark-900/10 rounded" />
+                      {Array.from({ length: 4 }).map((_, i) => (
+                        <div key={i} className="flex items-center gap-3 pl-6">
+                          <div className="w-3 h-3 bg-dark-900/10 rounded-full" />
+                          <div className="h-4 bg-dark-900/5 rounded flex-1" />
+                        </div>
+                      ))}
                     </div>
                   </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-16 text-dark-600/40">
-                    <Activity className="h-8 w-8 mb-3" />
-                    <p className="text-sm font-medium">No timeline data</p>
-                    <p className="text-xs mt-1.5 text-dark-600/30">
-                      This session has no segment data available.
-                    </p>
-                  </div>
-                )}
-              </>
+                }
+              >
+                <TimelineTab segments={segments} segmentOutcomes={segmentOutcomes} />
+              </Suspense>
             )}
 
-            {/* ---- Tab: Technical Context ---- */}
             {rightTab === "context" && (
               <div className="flex flex-col items-center justify-center py-16 text-dark-600/40">
                 <Terminal className="h-8 w-8 mb-3" />
