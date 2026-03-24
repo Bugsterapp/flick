@@ -104,6 +104,99 @@ export default function PatternSessionDetailPage() {
     embedFixAttempted.current = false;
   }, [sessionId]);
 
+  // Callbacks (must be before early returns to maintain hooks order)
+  const handleCopyBugReport = useCallback(() => {
+    if (!summary) return;
+    const summaryData = summary.summary || {};
+    const segs: any[] = summaryData.segments || [];
+    const segOuts: any[] = summaryData.segment_outcomes || [];
+    const m = summary.session_metadata || {};
+    const rUrl = summary.replay_url;
+    const rEmbedToken = summary.replay_embed_token;
+
+    const mExample = matchingPattern
+      ? (matchingPattern.examples || []).find((ex: any) => ex.session_id === sessionId)
+      : undefined;
+
+    const phUrl = resolvePosthogOpenReplayUrl({
+      replayUrl: rEmbedToken ? undefined : rUrl,
+      posthogHost: project?.posthog_host,
+      posthogProjectId: project?.posthog_project_id,
+      sessionId: sessionId as string,
+      seekToSeconds: selectedOcc?.replay_offset_ms != null ? selectedOcc.replay_offset_ms / 1000 : undefined,
+    });
+
+    const parts: string[] = [];
+    parts.push("Fix the following bug:");
+
+    const identity = [
+      `**Bug:** ${matchingPattern?.name || "Unknown"}`,
+      matchingPattern?.severity && `**Severity:** ${matchingPattern.severity}`,
+      matchingPattern?.pattern_type && `**Type:** ${matchingPattern.pattern_type}`,
+      (mExample?.current_url || m.start_url) && `**Page URL:** ${mExample?.current_url || m.start_url}`,
+      mExample?.element_tag && `**Affected element:** ${mExample.element_tag}${mExample.element_text ? ` "${mExample.element_text}"` : ""}`,
+    ].filter(Boolean);
+    parts.push(identity.join("\n"));
+
+    if (matchingPattern?.description) {
+      parts.push(`## What is broken\n${matchingPattern.description}`);
+    }
+
+    if (segs.length > 0) {
+      const steps = segs
+        .map((seg: any, i: number) => {
+          const outcome = segOuts.find((o: any) => o.segment_index === seg.index);
+          return `${i + 1}. ${seg.name}${outcome ? ` — ${outcome.summary}` : ""}`;
+        })
+        .join("\n");
+      parts.push(`## Session timeline\n${steps}`);
+    }
+
+    const envItems = [
+      m.$browser && `- Browser: ${m.$browser}`,
+      m.$os && `- OS: ${m.$os}`,
+      summary.created_at && `- Time: ${new Date(summary.created_at).toISOString()}`,
+    ].filter(Boolean);
+    if (envItems.length) {
+      parts.push(`## Environment\n${envItems.join("\n")}`);
+    }
+
+    const replayLink = phUrl || rUrl;
+    if (replayLink) {
+      parts.push(`## Session replay\n${replayLink}`);
+    }
+
+    parts.push("---\nTo verify: reproduce the steps above and confirm the bug no longer occurs.");
+
+    navigator.clipboard.writeText(parts.join("\n\n")).then(() => {
+      setReportCopied(true);
+      setTimeout(() => setReportCopied(false), 2000);
+    }).catch(() => {});
+  }, [summary, matchingPattern, selectedOcc, sessionId, project]);
+
+  const handleResolve = useCallback(() => {}, []);
+
+  const handleDismiss = useCallback(() => {}, []);
+
+  const jumpToMoment = useCallback(() => {
+    if (selectedOcc?.replay_offset_ms != null) {
+      setIframeKey((k: number) => k + 1);
+    }
+  }, [selectedOcc]);
+
+  const copyStepsToClipboard = useCallback(() => {
+    if (!selectedOcc?.user_journey) return;
+    const text = selectedOcc.user_journey
+      .map((step: any, i: number) => {
+        const label = typeof step === "string" ? step : step.action || step.page || JSON.stringify(step);
+        return `${i + 1}. ${label}`;
+      })
+      .join("\n");
+    navigator.clipboard.writeText(text);
+    setStepsCopied(true);
+    setTimeout(() => setStepsCopied(false), 2000);
+  }, [selectedOcc]);
+
   // Early returns
   if (summaryLoading) {
     return (
@@ -173,79 +266,6 @@ export default function PatternSessionDetailPage() {
     displayGroup?.status === "resolved" ||
     displayGroup?.feedback === "false_positive" ||
     displayGroup?.feedback === "not_relevant";
-
-  // Callbacks
-  const handleCopyBugReport = useCallback(() => {
-    const parts: string[] = [];
-    parts.push("Fix the following bug:");
-
-    const identity = [
-      `**Bug:** ${matchingPattern?.name || "Unknown"}`,
-      matchingPattern?.severity && `**Severity:** ${matchingPattern.severity}`,
-      matchingPattern?.pattern_type && `**Type:** ${matchingPattern.pattern_type}`,
-      (matchingExample?.current_url || meta.start_url) && `**Page URL:** ${matchingExample?.current_url || meta.start_url}`,
-      matchingExample?.element_tag && `**Affected element:** ${matchingExample.element_tag}${matchingExample.element_text ? ` "${matchingExample.element_text}"` : ""}`,
-    ].filter(Boolean);
-    parts.push(identity.join("\n"));
-
-    if (matchingPattern?.description) {
-      parts.push(`## What is broken\n${matchingPattern.description}`);
-    }
-
-    if (segments.length > 0) {
-      const steps = segments
-        .map((seg: any, i: number) => {
-          const outcome = segmentOutcomes.find((o: any) => o.segment_index === seg.index);
-          return `${i + 1}. ${seg.name}${outcome ? ` — ${outcome.summary}` : ""}`;
-        })
-        .join("\n");
-      parts.push(`## Session timeline\n${steps}`);
-    }
-
-    const envItems = [
-      meta.$browser && `- Browser: ${meta.$browser}`,
-      meta.$os && `- OS: ${meta.$os}`,
-      summary.created_at && `- Time: ${new Date(summary.created_at).toISOString()}`,
-    ].filter(Boolean);
-    if (envItems.length) {
-      parts.push(`## Environment\n${envItems.join("\n")}`);
-    }
-
-    const replayLink = posthogExternalUrl || replayUrl;
-    if (replayLink) {
-      parts.push(`## Session replay\n${replayLink}`);
-    }
-
-    parts.push("---\nTo verify: reproduce the steps above and confirm the bug no longer occurs.");
-
-    navigator.clipboard.writeText(parts.join("\n\n")).then(() => {
-      setReportCopied(true);
-      setTimeout(() => setReportCopied(false), 2000);
-    }).catch(() => {});
-  }, [matchingPattern, matchingExample, meta, segments, segmentOutcomes, summary, posthogExternalUrl, replayUrl]);
-
-  const handleResolve = useCallback(() => {}, []);
-
-  const handleDismiss = useCallback(() => {}, []);
-
-  const jumpToMoment = useCallback(() => {
-    if (replayTimestampMs != null) {
-      setIframeKey((k: number) => k + 1);
-    }
-  }, [replayTimestampMs]);
-
-  const copyStepsToClipboard = useCallback(() => {
-    if (!selectedOcc?.user_journey) return;
-    const text = selectedOcc.user_journey
-      .map((step: any, i: number) => {
-        const label = typeof step === "string" ? step : step.action || step.page || JSON.stringify(step);
-        return `${i + 1}. ${label}`;
-      })
-      .join("\n");
-    navigator.clipboard.writeText(text);
-    setStepsCopied(true);
-    setTimeout(() => setStepsCopied(false), 2000);
-  }, [selectedOcc]);
 
   // -------------------------------------------------------------------------
   // Render
