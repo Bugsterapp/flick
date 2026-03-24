@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useState, useEffect } from "react";
 import { formatReplayTimestamp } from "@/lib/utils";
 import {
   ExternalLink,
@@ -32,6 +32,11 @@ export const ReplayPlayer = memo(function ReplayPlayer({
 }: ReplayPlayerProps) {
   const [iframeLoading, setIframeLoading] = useState(true);
   const [iframeError, setIframeError] = useState(false);
+
+  useEffect(() => {
+    setIframeLoading(true);
+    setIframeError(false);
+  }, [iframeKey]);
 
   return (
     <div className="w-full bg-white border border-dark-900/10 rounded-2xl shadow-sm overflow-hidden flex flex-col">

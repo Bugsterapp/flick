@@ -104,7 +104,7 @@ export default function PatternSessionDetailPage() {
       embedFixAttempted.current = true;
       enableEmbed.mutate();
     }
-  }, [summary]);
+  }, [summary, enableEmbed]);
 
   useEffect(() => {
     embedFixAttempted.current = false;
@@ -181,7 +181,7 @@ export default function PatternSessionDetailPage() {
     displayGroup?.feedback === "not_relevant";
 
   // Callbacks
-  function copyBugReport() {
+  const handleCopyBugReport = useCallback(() => {
     const parts: string[] = [];
     parts.push("Fix the following bug:");
 
@@ -228,15 +228,25 @@ export default function PatternSessionDetailPage() {
       setReportCopied(true);
       setTimeout(() => setReportCopied(false), 2000);
     }).catch(() => {});
-  }
+  }, [matchingPattern, matchingExample, meta, segments, segmentOutcomes, summary, posthogExternalUrl, replayUrl]);
 
-  function jumpToMoment() {
+  const handleResolve = useCallback(
+    () => updateGroup.mutate({ status: "resolved" }),
+    [updateGroup],
+  );
+
+  const handleDismiss = useCallback(
+    () => updateGroup.mutate({ feedback: "not_relevant", status: "open" }),
+    [updateGroup],
+  );
+
+  const jumpToMoment = useCallback(() => {
     if (replayTimestampMs != null) {
       setIframeKey((k: number) => k + 1);
     }
-  }
+  }, [replayTimestampMs]);
 
-  function copyStepsToClipboard() {
+  const copyStepsToClipboard = useCallback(() => {
     if (!selectedOcc?.user_journey) return;
     const text = selectedOcc.user_journey
       .map((step: any, i: number) => {
@@ -247,7 +257,7 @@ export default function PatternSessionDetailPage() {
     navigator.clipboard.writeText(text);
     setStepsCopied(true);
     setTimeout(() => setStepsCopied(false), 2000);
-  }
+  }, [selectedOcc]);
 
   // -------------------------------------------------------------------------
   // Render
@@ -267,9 +277,9 @@ export default function PatternSessionDetailPage() {
         matchingPattern={matchingPattern}
         isResolved={isResolved}
         reportCopied={reportCopied}
-        onCopyBugReport={copyBugReport}
-        onResolve={() => updateGroup.mutate({ status: "resolved" })}
-        onDismiss={() => updateGroup.mutate({ feedback: "not_relevant", status: "open" })}
+        onCopyBugReport={handleCopyBugReport}
+        onResolve={handleResolve}
+        onDismiss={handleDismiss}
       />
 
       {/* Two-column layout */}

@@ -182,7 +182,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Toolbar: Filters */}
-      {!(reports.length === 0 && !reportsLoading) && (
+      {reports.length > 0 && (
         <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
           <div className="relative" ref={severityRef}>
             <button
