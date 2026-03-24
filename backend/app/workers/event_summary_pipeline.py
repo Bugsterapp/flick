@@ -56,6 +56,7 @@ from src.posthog_pipeline.summarization.constants import (
     PATTERN_MODEL,
     SUMMARY_MODEL,
 )
+from src.posthog_pipeline.extraction.pipeline import _console_from_query_events, _network_from_query_events
 from src.posthog_pipeline.summarization.event_preprocessor import preprocess_session_events
 from src.posthog_pipeline.summarization.pattern_extractor import extract_patterns
 from src.posthog_pipeline.summarization.session_summarizer import summarize_single_session
@@ -366,6 +367,10 @@ async def _process_single_session_inner(
             session_id=session_id, status="skipped", error="No events found",
         )
 
+    # Extract console/network from query events
+    console_logs = _console_from_query_events(events)
+    network_requests = _network_from_query_events(events)
+
     # Build metadata
     session_meta = {
         "duration": recording.recording_duration,
@@ -435,6 +440,8 @@ async def _process_single_session_inner(
         event_id_to_timestamp_ms=preprocessed.event_id_to_timestamp_ms,
         url_mapping=preprocessed.url_mapping,
         event_id_to_context=preprocessed.event_id_to_context,
+        console_logs=console_logs,
+        network_requests=network_requests,
     )
 
 
@@ -546,6 +553,9 @@ async def _persist_summaries(
                         **row.session_metadata,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
+                        "event_id_to_timestamp_ms": res.event_id_to_timestamp_ms or {},
+                        "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
+                        "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     }
             else:
                 db.add(EventSessionSummary(
@@ -565,6 +575,9 @@ async def _persist_summaries(
                         "distinct_id": rec.distinct_id if rec else None,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
+                        "event_id_to_timestamp_ms": res.event_id_to_timestamp_ms or {},
+                        "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
+                        "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     },
                 ))
 

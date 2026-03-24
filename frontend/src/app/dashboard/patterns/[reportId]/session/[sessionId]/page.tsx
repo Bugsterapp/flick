@@ -56,6 +56,100 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(diffDays / 30)}mo ago`;
 }
 
+function formatDurationMs(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  if (ms >= 1_000) return `${(ms / 1_000).toFixed(2)}s`;
+  return `${Math.round(ms)}ms`;
+}
+
+function formatSize(bytes: number | null | undefined): string {
+  if (bytes == null) return "—";
+  if (bytes >= 1_048_576) return `${(bytes / 1_048_576).toFixed(1)} MB`;
+  if (bytes >= 1_024) return `${(bytes / 1_024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
+const LEVEL_STYLES: Record<string, { badge: string; row: string }> = {
+  error: { badge: "bg-red-100 text-red-700 border-red-200", row: "bg-red-50/40" },
+  warn: { badge: "bg-amber-100 text-amber-700 border-amber-200", row: "bg-amber-50/30" },
+  warning: { badge: "bg-amber-100 text-amber-700 border-amber-200", row: "bg-amber-50/30" },
+  info: { badge: "bg-blue-100 text-blue-700 border-blue-200", row: "" },
+  log: { badge: "bg-gray-100 text-gray-600 border-gray-200", row: "" },
+  debug: { badge: "bg-gray-100 text-gray-500 border-gray-200", row: "" },
+};
+
+const STATUS_STYLES: Record<string, string> = {
+  "2": "text-green-700 bg-green-50 border-green-200",
+  "3": "text-amber-700 bg-amber-50 border-amber-200",
+  "4": "text-red-600 bg-red-50 border-red-200",
+  "5": "text-red-700 bg-red-100 border-red-300",
+};
+
+function ConsoleLogsList({ entries }: { entries: { timestamp: number; level: string; message: string; trace?: string | null }[] }) {
+  if (entries.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
+        <Terminal className="h-6 w-6 mb-2" />
+        <p className="text-xs font-mono">No console logs available</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 max-h-64 overflow-y-auto">
+      {entries.map((entry, i) => {
+        const style = LEVEL_STYLES[entry.level] || LEVEL_STYLES.log;
+        return (
+          <div key={i} className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs ${style.row}`}>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium uppercase border leading-none mt-0.5 ${style.badge}`}>
+              {entry.level}
+            </span>
+            <span className="font-mono text-dark-900 break-all whitespace-pre-wrap leading-relaxed min-w-0">
+              {entry.message}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function NetworkRequestsList({ requests }: { requests: { timestamp: number; url: string; method?: string; status?: number | null; duration_ms?: number | null; response_size?: number | null }[] }) {
+  if (requests.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
+        <Wifi className="h-6 w-6 mb-2" />
+        <p className="text-xs font-mono">No network requests available</p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 max-h-64 overflow-y-auto">
+      {requests.map((req, i) => {
+        const statusGroup = req.status != null ? String(req.status)[0] : null;
+        const statusStyle = statusGroup ? STATUS_STYLES[statusGroup] || "text-gray-600 bg-gray-50 border-gray-200" : "text-gray-400 bg-gray-50 border-gray-200";
+        const isError = statusGroup === "4" || statusGroup === "5";
+        return (
+          <div key={i} className={`flex items-start gap-2 px-2.5 py-1.5 rounded-lg text-xs ${isError ? "bg-red-50/30" : ""}`}>
+            <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold uppercase bg-gray-100 text-gray-600 border border-gray-200 leading-none mt-0.5">
+              {req.method || "GET"}
+            </span>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium border leading-none mt-0.5 ${statusStyle}`}>
+              {req.status ?? "—"}
+            </span>
+            <span className="font-mono text-dark-900 truncate min-w-0 mt-0.5" title={req.url}>
+              {req.url}
+            </span>
+            <div className="shrink-0 flex items-center gap-2 ml-auto text-dark-600/50 font-mono mt-0.5">
+              <span>{formatDurationMs(req.duration_ms)}</span>
+              <span>{formatSize(req.response_size)}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
@@ -130,6 +224,7 @@ export default function PatternSessionDetailPage() {
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const [rightTab, setRightTab] = useState<"detail" | "timeline" | "context">("detail");
   const [iframeKey, setIframeKey] = useState(0);
+  const [timelineSeekMs, setTimelineSeekMs] = useState<number | null>(null);
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
 
   // Queries
@@ -224,6 +319,26 @@ export default function PatternSessionDetailPage() {
     return selectedOcc;
   }, [selectedOcc]);
 
+  // Build event_id → replay_offset_ms lookup from session_metadata
+  const getReplayOffsetMs = useMemo(() => {
+    const meta = summary?.session_metadata || {};
+    const tsMap: Record<string, number> = meta.event_id_to_timestamp_ms || {};
+    const startTime = meta.start_time;
+    let startMs: number | null = null;
+    if (startTime) {
+      try {
+        const dt = new Date(typeof startTime === "string" ? startTime.replace("Z", "+00:00") : startTime);
+        startMs = dt.getTime();
+      } catch { /* ignore */ }
+    }
+    return (eventId: string | undefined | null): number | null => {
+      if (!eventId || !startMs) return null;
+      const tsMs = tsMap[eventId];
+      if (tsMs == null) return null;
+      return Math.max(0, tsMs - startMs!);
+    };
+  }, [summary?.session_metadata]);
+
   // Early returns
   if (summaryLoading) {
     return (
@@ -253,6 +368,8 @@ export default function PatternSessionDetailPage() {
   const segmentOutcomes: any[] = summaryData.segment_outcomes || [];
   const sessionOutcome = summaryData.session_outcome || {};
   const meta = summary.session_metadata || {};
+  const consoleLogs: any[] = meta.console_logs || [];
+  const networkRequests: any[] = meta.network_requests || [];
   const replayUrl = summary.replay_url;
   const replayEmbedToken = summary.replay_embed_token;
 
@@ -264,15 +381,17 @@ export default function PatternSessionDetailPage() {
 
   const replayTimestampMs = enrichedSelectedOcc?.replay_offset_ms;
 
+  const activeSeekMs = timelineSeekMs ?? replayTimestampMs;
+
   const replaySeekUrl =
-    replayUrl && replayTimestampMs != null
+    replayUrl && activeSeekMs != null
       ? (() => {
           try {
             const u = new URL(replayUrl);
-            u.searchParams.set("t", String(Math.floor(replayTimestampMs / 1000)));
+            u.searchParams.set("t", String(Math.floor(activeSeekMs / 1000)));
             return u.toString();
           } catch {
-            return `${replayUrl}&t=${Math.floor(replayTimestampMs / 1000)}`;
+            return `${replayUrl}&t=${Math.floor(activeSeekMs / 1000)}`;
           }
         })()
       : replayUrl;
@@ -349,9 +468,16 @@ export default function PatternSessionDetailPage() {
 
   function jumpToMoment() {
     if (replayTimestampMs != null) {
+      setTimelineSeekMs(null);
       setIframeKey((k: number) => k + 1);
       setIframeLoading(true);
     }
+  }
+
+  function seekToTimestamp(offsetMs: number) {
+    setTimelineSeekMs(offsetMs);
+    setIframeKey((k: number) => k + 1);
+    setIframeLoading(true);
   }
 
   function copyStepsToClipboard() {
@@ -583,9 +709,9 @@ export default function PatternSessionDetailPage() {
               <div className="border-t border-dark-900/10">
                 <div className="flex items-center border-b border-dark-900/10 bg-[#FAFAFA]">
                   {([
-                    { id: "session" as const, label: "Session", icon: Globe },
-                    { id: "console" as const, label: "Console", icon: Terminal },
-                    { id: "network" as const, label: "Network", icon: Wifi },
+                    { id: "session" as const, label: "Session", icon: Globe, count: 0 },
+                    { id: "console" as const, label: "Console", icon: Terminal, count: consoleLogs.length },
+                    { id: "network" as const, label: "Network", icon: Wifi, count: networkRequests.length },
                   ] as const).map((tab) => {
                     const active = contextTab === tab.id;
                     return (
@@ -600,6 +726,9 @@ export default function PatternSessionDetailPage() {
                       >
                         <tab.icon className="w-3.5 h-3.5" />
                         {tab.label}
+                        {tab.count > 0 && (
+                          <span className="text-[10px] font-mono text-dark-600/40">{tab.count}</span>
+                        )}
                       </button>
                     );
                   })}
@@ -646,17 +775,11 @@ export default function PatternSessionDetailPage() {
                   )}
 
                   {contextTab === "console" && (
-                    <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
-                      <Terminal className="h-6 w-6 mb-2" />
-                      <p className="text-xs font-mono">Console logs coming soon</p>
-                    </div>
+                    <ConsoleLogsList entries={consoleLogs} />
                   )}
 
                   {contextTab === "network" && (
-                    <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
-                      <Wifi className="h-6 w-6 mb-2" />
-                      <p className="text-xs font-mono">Network requests coming soon</p>
-                    </div>
+                    <NetworkRequestsList requests={networkRequests} />
                   )}
                 </div>
               </div>
@@ -776,6 +899,13 @@ export default function PatternSessionDetailPage() {
                           const isExpanded = expandedSegment === idx;
                           const actions = seg.key_actions || [];
 
+                          // Validate seg.start_event_id against first action to detect hash collisions
+                          const rawSegOffset = getReplayOffsetMs(seg.start_event_id);
+                          const firstActionOffset = actions.length > 0 ? getReplayOffsetMs(actions[0].event_id) : null;
+                          const segOffsetMs = (rawSegOffset != null && firstActionOffset != null && firstActionOffset - rawSegOffset > 60_000)
+                            ? firstActionOffset
+                            : rawSegOffset ?? firstActionOffset;
+
                           return (
                             <div key={idx} className="relative">
                               <div
@@ -809,10 +939,21 @@ export default function PatternSessionDetailPage() {
                                         {outcome.success ? "Success" : "Issue detected"}
                                       </span>
                                     )}
+                                    {segOffsetMs != null && (
+                                      <span
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={(e) => { e.stopPropagation(); seekToTimestamp(segOffsetMs); }}
+                                        onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); seekToTimestamp(segOffsetMs); } }}
+                                        className="text-[10px] font-mono text-dark-600/50 hover:text-sky-600 cursor-pointer transition-colors ml-auto shrink-0"
+                                      >
+                                        {formatReplayTimestamp(segOffsetMs)}
+                                      </span>
+                                    )}
                                     {isExpanded ? (
-                                      <ChevronDown className="h-3.5 w-3.5 text-dark-600/40 ml-auto" />
+                                      <ChevronDown className={cn("h-3.5 w-3.5 text-dark-600/40", segOffsetMs == null && "ml-auto")} />
                                     ) : (
-                                      <ChevronRight className="h-3.5 w-3.5 text-dark-600/40 ml-auto" />
+                                      <ChevronRight className={cn("h-3.5 w-3.5 text-dark-600/40", segOffsetMs == null && "ml-auto")} />
                                     )}
                                   </div>
                                   {outcome && (
@@ -824,7 +965,20 @@ export default function PatternSessionDetailPage() {
 
                                 {isExpanded && actions.length > 0 && (
                                   <div className="mt-2 ml-2 border-l border-dark-900/5 pl-3 space-y-1.5">
-                                    {actions.map((action: any, ai: number) => (
+                                    {actions.map((action: any, ai: number) => {
+                                      // Validate action timestamp against corrected segment bounds
+                                      const rawActionOffset = getReplayOffsetMs(action.event_id);
+                                      const nextSeg = idx < segments.length - 1 ? segments[idx + 1] : null;
+                                      const nextSegRaw = nextSeg ? getReplayOffsetMs(nextSeg.start_event_id) : null;
+                                      const nextSegFirstAction = nextSeg?.key_actions?.[0] ? getReplayOffsetMs(nextSeg.key_actions[0].event_id) : null;
+                                      const nextSegOffset = (nextSegRaw != null && nextSegFirstAction != null && nextSegFirstAction - nextSegRaw > 60_000)
+                                        ? nextSegFirstAction
+                                        : nextSegRaw ?? nextSegFirstAction;
+                                      const actionInRange = rawActionOffset != null
+                                        && (segOffsetMs == null || rawActionOffset >= segOffsetMs)
+                                        && (nextSegOffset == null || rawActionOffset <= nextSegOffset);
+                                      const actionOffsetMs = actionInRange ? rawActionOffset : segOffsetMs;
+                                      return (
                                       <div
                                         key={ai}
                                         className="flex items-start gap-2 text-xs"
@@ -872,11 +1026,22 @@ export default function PatternSessionDetailPage() {
                                             )}
                                           </div>
                                         </div>
-                                        <span className="text-[10px] font-mono text-dark-600/40 shrink-0">
-                                          {action.event_id?.slice(0, 8)}
-                                        </span>
+                                        {actionOffsetMs != null ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => seekToTimestamp(actionOffsetMs)}
+                                            className="text-[10px] font-mono text-dark-600/40 hover:text-sky-600 cursor-pointer transition-colors shrink-0"
+                                          >
+                                            {formatReplayTimestamp(actionOffsetMs)}
+                                          </button>
+                                        ) : (
+                                          <span className="text-[10px] font-mono text-dark-600/40 shrink-0">
+                                            {action.event_id?.slice(0, 8)}
+                                          </span>
+                                        )}
                                       </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 )}
                               </div>

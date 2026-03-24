@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
@@ -17,11 +17,25 @@ import {
   Filter,
   Loader2,
   Network,
+  Play,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+function phaseLabel(phase?: string): string {
+  const labels: Record<string, string> = {
+    queued: "Queued",
+    event_discovery: "Discovering sessions",
+    event_summarisation: "Summarizing sessions",
+    event_summarisation_and_validation: "Summarizing & validating sessions",
+    pattern_extraction: "Extracting patterns",
+    completed: "Completed",
+    failed: "Failed",
+  };
+  return labels[phase || ""] || "Processing";
+}
 
 const SEVERITY_RANK: Record<string, number> = {
   critical: 3,
@@ -74,8 +88,11 @@ type TypeFilterKey = "all" | "abandonment" | "confusion" | "exception";
 
 export default function DashboardPage() {
   const project = useProject();
-  const { isAuthenticated } = useDashboardAuth();
+  const { isAuthenticated, isAdmin } = useDashboardAuth();
+  const queryClient = useQueryClient();
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
+  const [sessionCount, setSessionCount] = useState(25);
+  const [toast, setToast] = useState("");
   const [severityFilter, setSeverityFilter] = useState<SeverityFilterKey>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilterKey>("all");
   const [expandedPattern, setExpandedPattern] = useState<string | null>(null);
@@ -117,6 +134,39 @@ export default function DashboardPage() {
     queryKey: ["pattern-report", project?.id, selectedReportId],
     queryFn: () => eventAnalysis.getPattern(project.id, selectedReportId!),
     enabled: !!project?.id && !!selectedReportId && isAuthenticated,
+  });
+
+  // Analysis runs (admin only)
+  const { data: runs = [] } = useQuery({
+    queryKey: ["analysis-runs", project?.id],
+    queryFn: () => eventAnalysis.runs(project.id),
+    enabled: !!project?.id && isAuthenticated && isAdmin,
+    refetchInterval: (query) => {
+      const data = query.state.data as any[] | undefined;
+      return data?.some((r: any) => r.status === "running") ? 3000 : false;
+    },
+  });
+
+  const latestRun = runs[0];
+  const isRunning = latestRun?.status === "running";
+
+  const startAnalysis = useMutation({
+    mutationFn: () =>
+      eventAnalysis.start(project.id, sessionCount, false),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
+    },
+    onError: (err: any) => {
+      const detail = err?.detail;
+      if (typeof detail === "object" && detail?.remaining_seconds != null) {
+        const mins = Math.floor(detail.remaining_seconds / 60);
+        const secs = detail.remaining_seconds % 60;
+        setToast(`Analysis in progress. Try again in ${mins}m ${secs}s.`);
+      } else {
+        setToast(`Error: ${err.message || "Failed to start analysis"}`);
+      }
+      setTimeout(() => setToast(""), 6000);
+    },
   });
 
   // Derived data
@@ -168,6 +218,12 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-vanilla-100">
       {/* Header */}
+      {/* Toast */}
+      {toast && (
+        <div className="fixed top-4 right-4 z-50 bg-dark-900 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium">
+          {toast}
+        </div>
+      )}
       <div className="shrink-0 flex items-center justify-between px-6 md:px-10 py-5 bg-white border-b border-dark-900/10">
         <div>
           <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Active Issues</h1>
@@ -175,6 +231,52 @@ export default function DashboardPage() {
             Cross-session issues extracted from event-based analysis
           </p>
         </div>
+        {isAdmin && (
+          isRunning ? (
+            <div className="flex items-center gap-3 border border-dark-900/10 rounded-lg px-3 py-1.5 bg-vanilla-100">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-sky-500 shrink-0" />
+              <div className="min-w-[160px]">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-mono font-medium text-dark-900 uppercase tracking-wider">
+                    {phaseLabel(latestRun?.current_phase)}
+                  </span>
+                  <span className="text-[10px] font-mono font-semibold text-dark-600/70">
+                    {latestRun?.sessions_processed}/{latestRun?.sessions_total}
+                  </span>
+                </div>
+                <div className="w-full h-1 bg-dark-900/5 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-sky-500 rounded-full transition-all duration-500"
+                    style={{ width: `${Math.max(3, (latestRun?.sessions_processed / Math.max(1, latestRun?.sessions_total)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
+              <input
+                type="number"
+                min={1}
+                max={500}
+                value={sessionCount}
+                onChange={(e) => setSessionCount(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+                className="w-[52px] px-2 py-1.5 text-xs font-mono font-medium text-dark-900 text-center bg-white outline-none border-r border-dark-900/10 focus:bg-vanilla-100 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              <button
+                onClick={() => startAnalysis.mutate()}
+                disabled={startAnalysis.isPending}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-dark-900 text-white hover:bg-sky-500 disabled:opacity-50 transition-colors"
+              >
+                {startAnalysis.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                )}
+                Analyze
+              </button>
+            </div>
+          )
+        )}
       </div>
 
       {/* Toolbar: Filters */}
