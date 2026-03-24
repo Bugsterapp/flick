@@ -13,9 +13,6 @@ from sqlalchemy import select, delete
 from app.database import async_session
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
-from app.models.issue_group import IssueGroup
-from app.models.issue import Issue
-from app.models.pending_issue import PendingIssue
 from app.models.analysis_run import AnalysisRun
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
@@ -56,7 +53,7 @@ async def archive_and_delete_project(project_id: str, deleted_by: str) -> None:
 
         project_data = _row_to_dict(project, [
             "id", "user_id", "name", "posthog_host", "posthog_project_id",
-            "review_required", "created_at", "deleted_at",
+            "created_at", "deleted_at",
         ])
 
         creds = (await db.execute(
@@ -65,40 +62,6 @@ async def archive_and_delete_project(project_id: str, deleted_by: str) -> None:
         creds_data = _row_to_dict(creds, [
             "project_id", "posthog_api_key", "created_at",
         ]) if creds else None
-
-        groups = (await db.execute(
-            select(IssueGroup).where(IssueGroup.project_id == pid)
-        )).scalars().all()
-        groups_data = [_row_to_dict(g, [
-            "id", "project_id", "fingerprint", "type", "severity", "title",
-            "description", "affected_element", "first_seen", "last_seen",
-            "occurrence_count", "session_count", "affected_users",
-            "sample_session_ids", "sample_replay_url", "status",
-            "linear_issue_id", "source", "feedback", "feedback_note", "created_at",
-        ]) for g in groups]
-
-        issues = (await db.execute(
-            select(Issue).where(Issue.project_id == pid)
-        )).scalars().all()
-        issues_data = [_row_to_dict(i, [
-            "id", "project_id", "group_id", "session_id", "type", "severity",
-            "title", "description", "affected_element", "user_journey",
-            "technical_details", "replay_url", "replay_embed_token",
-            "session_metadata", "status", "linear_issue_id", "fingerprint",
-            "source", "braintrust_trace_id", "created_at",
-        ]) for i in issues]
-
-        pending = (await db.execute(
-            select(PendingIssue).where(PendingIssue.project_id == pid)
-        )).scalars().all()
-        pending_data = [_row_to_dict(p, [
-            "id", "project_id", "session_id", "type", "severity", "title",
-            "description", "affected_element", "user_journey",
-            "technical_details", "replay_url", "replay_embed_token",
-            "session_metadata", "fingerprint", "source", "braintrust_trace_id", "recording_metadata",
-            "review_status", "reviewed_at", "reviewed_by", "rejection_reason",
-            "created_at",
-        ]) for p in pending]
 
         runs = (await db.execute(
             select(AnalysisRun).where(AnalysisRun.project_id == pid)
@@ -160,9 +123,6 @@ async def archive_and_delete_project(project_id: str, deleted_by: str) -> None:
         archived_data = {
             "project": project_data,
             "credentials": creds_data,
-            "issue_groups": groups_data,
-            "issues": issues_data,
-            "pending_issues": pending_data,
             "analysis_runs": runs_data,
             "integrations": integrations_data,
             "integration_credentials": int_creds_data,

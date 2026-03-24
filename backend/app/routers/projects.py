@@ -35,7 +35,6 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    review_required: Optional[bool] = None
     analysis_filters: Optional[dict] = None
 
 
@@ -60,7 +59,6 @@ class ProjectResponse(BaseModel):
     name: str
     posthog_host: str
     posthog_project_id: str
-    review_required: bool = False
     analysis_filters: Optional[dict] = None
     posthog_status: str = "ok"
     posthog_status_message: Optional[str] = None
@@ -164,7 +162,6 @@ def _project_response(p: Project) -> ProjectResponse:
         name=p.name,
         posthog_host=p.posthog_host,
         posthog_project_id=p.posthog_project_id,
-        review_required=p.review_required,
         analysis_filters=p.analysis_filters,
         posthog_status=p.posthog_status or "ok",
         posthog_status_message=p.posthog_status_message,
@@ -289,8 +286,6 @@ async def update_project(
 ):
     project = await get_project_for_user_or_admin(db, project_id, user)
 
-    if body.review_required is not None:
-        project.review_required = body.review_required
     if body.analysis_filters is not None:
         project.analysis_filters = body.analysis_filters if body.analysis_filters else None
 

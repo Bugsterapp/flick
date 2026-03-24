@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { eventAnalysis, integrations as intApi, issueGroups as groupsApi } from "@/lib/api";
+import { eventAnalysis, integrations as intApi } from "@/lib/api";
 import { resolvePosthogOpenReplayUrl } from "@/lib/utils";
 import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
 import { Check, Loader2, Terminal } from "lucide-react";
@@ -79,12 +79,6 @@ export default function PatternSessionDetailPage() {
     },
   });
 
-  const updateGroup = useMutation({
-    mutationFn: (data: any) => groupsApi.update(project.id, matchingPattern?.id as string, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pattern-report"] });
-    },
-  });
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["integrations", project?.id],
@@ -230,15 +224,9 @@ export default function PatternSessionDetailPage() {
     }).catch(() => {});
   }, [matchingPattern, matchingExample, meta, segments, segmentOutcomes, summary, posthogExternalUrl, replayUrl]);
 
-  const handleResolve = useCallback(
-    () => updateGroup.mutate({ status: "resolved" }),
-    [updateGroup],
-  );
+  const handleResolve = useCallback(() => {}, []);
 
-  const handleDismiss = useCallback(
-    () => updateGroup.mutate({ feedback: "not_relevant", status: "open" }),
-    [updateGroup],
-  );
+  const handleDismiss = useCallback(() => {}, []);
 
   const jumpToMoment = useCallback(() => {
     if (replayTimestampMs != null) {

@@ -35,4 +35,3 @@ class FeedbackRule(Base):
     )
 
     project = relationship("Project", backref="feedback_rules")
-    source_group = relationship("IssueGroup", foreign_keys=[source_group_id])

@@ -9,7 +9,6 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models.issue import Issue
 from app.models.session_processing_log import SessionProcessingLog
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
 
@@ -118,28 +117,8 @@ async def get_dashboard_metrics(
     issues_per_session = round(float(row.avg_issues), 2)
     avg_minutes = round(float(row.avg_ms) / 60000.0, 1) if row.avg_ms is not None else None
 
-    # -- Category breakdown --
-    issue_filters = [Issue.project_id == pid]
-    for tf in time_filters:
-        issue_filters.append(tf(Issue.created_at))
-
-    cat_rows = (await db.execute(
-        select(Issue.type, func.count().label("cnt"))
-        .where(*issue_filters)
-        .group_by(Issue.type)
-        .order_by(func.count().desc())
-    )).all()
-
-    total_issues = sum(r.cnt for r in cat_rows)
-    categories = [
-        CategoryMetric(
-            category=r.type,
-            label=CATEGORY_LABELS.get(r.type, r.type.replace("_", " ").title()),
-            count=r.cnt,
-            percentage=round(r.cnt / total_issues * 100, 1) if total_issues > 0 else 0.0,
-        )
-        for r in cat_rows
-    ]
+    # Category breakdown removed (Issue model removed)
+    categories: list[CategoryMetric] = []
 
     return DashboardMetrics(
         sessions_processed=sessions_processed,
