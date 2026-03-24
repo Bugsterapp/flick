@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { eventAnalysis, integrations as intApi, issueGroups as groupsApi } from "@/lib/api";
+import { eventAnalysis, integrations as intApi } from "@/lib/api";
 import { cn, resolvePosthogOpenReplayUrl, formatReplayTimestamp } from "@/lib/utils";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
@@ -175,12 +175,6 @@ export default function PatternSessionDetailPage() {
     },
   });
 
-  const updateGroup = useMutation({
-    mutationFn: (data: any) => groupsApi.update(project.id, matchingPattern?.id as string, data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pattern-report"] });
-    },
-  });
 
   const { data: integrations = [] } = useQuery({
     queryKey: ["integrations", project?.id],
@@ -452,27 +446,6 @@ export default function PatternSessionDetailPage() {
                   <Send className="h-3.5 w-3.5" />
                   Create a ticket
                   <span className="ml-auto text-[10px] font-mono text-dark-600/30">Soon</span>
-                </button>
-                <div className="border-t border-dark-900/5 my-1" />
-                <button
-                  onClick={() => {
-                    updateGroup.mutate({ status: "resolved" });
-                    setShowActionsMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-vanilla-100 flex items-center gap-2"
-                >
-                  <Check className="h-3.5 w-3.5" />
-                  Resolve
-                </button>
-                <button
-                  onClick={() => {
-                    updateGroup.mutate({ feedback: "not_relevant", status: "open" });
-                    setShowActionsMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-600 hover:bg-vanilla-100 flex items-center gap-2"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  Dismiss
                 </button>
               </div>
             )}

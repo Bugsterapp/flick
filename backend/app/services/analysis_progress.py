@@ -83,7 +83,6 @@ async def try_complete_run(run_id: str) -> bool:
     from app.database import async_session
     from app.models.analysis_run import AnalysisRun
     from app.models.session_processing_log import SessionProcessingLog
-    from app.models.issue import Issue
 
     async with async_session() as db:
         result = await db.execute(
@@ -101,35 +100,18 @@ async def try_complete_run(run_id: str) -> bool:
 
         if processed_count < run.sessions_total:
             run.sessions_processed = processed_count
-            issues_count = await db.scalar(
-                select(func.count())
-                .select_from(Issue)
-                .where(
-                    Issue.project_id == run.project_id,
-                    Issue.created_at >= run.started_at,
-                )
-            ) or 0
-            run.issues_found = issues_count
+            run.issues_found = 0
             await db.commit()
             return False
-
-        issues_count = await db.scalar(
-            select(func.count())
-            .select_from(Issue)
-            .where(
-                Issue.project_id == run.project_id,
-                Issue.created_at >= run.started_at,
-            )
-        ) or 0
 
         run.status = "completed"
         run.completed_at = datetime.now(timezone.utc)
         run.sessions_processed = processed_count
-        run.issues_found = issues_count
+        run.issues_found = 0
         await db.commit()
 
-        complete_run_progress(run_id, issues_found=issues_count)
-        logger.info("Run %s completed: %d sessions, %d issues", run_id, processed_count, issues_count)
+        complete_run_progress(run_id, issues_found=0)
+        logger.info("Run %s completed: %d sessions", run_id, processed_count)
         return True
 
 

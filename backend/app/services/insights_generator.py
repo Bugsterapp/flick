@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings as app_settings
 from app.models.insight_report import InsightReport
-from app.models.issue_group import IssueGroup
 from app.models.session_summary import SessionSummary
 from app.services.llm_client import create_gemini_genai_client
 
@@ -94,7 +93,7 @@ async def generate_insight_report(
         )
         return None
 
-    issue_groups = await _fetch_issue_groups(db, project_id, period_start, period_end)
+    issue_groups = []
 
     previous_summaries = []
     if previous_period_start and previous_period_end:
@@ -114,19 +113,7 @@ async def generate_insight_report(
         "outcome_breakdown": dict(Counter(s.session_outcome for s in summaries if s.session_outcome)),
     }
 
-    critical_issues = [
-        {
-            "title": ig.title,
-            "type": ig.type,
-            "severity": ig.severity,
-            "users_affected": len(ig.affected_users) if ig.affected_users else 0,
-            "occurrence_count": ig.occurrence_count,
-            "group_id": str(ig.id),
-            "sample_session_ids": ig.sample_session_ids or [],
-        }
-        for ig in issue_groups
-        if ig.severity in ("critical", "high")
-    ][:10]
+    critical_issues: list[dict] = []
 
     report = await _upsert_report(
         db=db,
@@ -164,31 +151,9 @@ async def _fetch_summaries(
     return list(result.scalars().all())
 
 
-async def _fetch_issue_groups(
-    db: AsyncSession,
-    project_id: uuid.UUID,
-    start: date,
-    end: date,
-) -> list[IssueGroup]:
-    start_dt = datetime.combine(start, datetime.min.time(), tzinfo=timezone.utc)
-    end_dt = datetime.combine(end, datetime.max.time(), tzinfo=timezone.utc)
-    result = await db.execute(
-        select(IssueGroup)
-        .where(
-            IssueGroup.project_id == project_id,
-            IssueGroup.last_seen >= start_dt,
-            IssueGroup.last_seen <= end_dt,
-            IssueGroup.status == "open",
-        )
-        .order_by(IssueGroup.occurrence_count.desc())
-        .limit(50)
-    )
-    return list(result.scalars().all())
-
-
 def _aggregate_summaries(
     summaries: list[SessionSummary],
-    issue_groups: list[IssueGroup],
+    issue_groups: list,
     previous_summaries: list[SessionSummary],
 ) -> dict[str, Any]:
     """Aggregate session summaries into a structured input for Gemini."""
