@@ -44,7 +44,7 @@ async def verify_internal_caller(request: Request):
 
     Skipped in local dev when CLOUD_RUN_SERVICE_URL is not set.
     """
-    audience = (settings.CLOUD_RUN_WORKER_URL or settings.CLOUD_RUN_SERVICE_URL).rstrip("/")
+    audience = settings.CLOUD_RUN_SERVICE_URL.rstrip("/")
     if not audience:
         return
 

@@ -94,3 +94,15 @@ else
   echo "    Check logs: gcloud run services logs read $API_SERVICE --region=$REGION --limit=50"
   exit 1
 fi
+
+echo "==> Warming up Worker service..."
+WORKER_HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token --audiences="$WORKER_URL")" \
+  "$WORKER_URL/api/health/live" || true)
+if [ "$WORKER_HTTP_STATUS" = "200" ]; then
+  echo "    Worker health check: OK (200)"
+else
+  echo "    Worker health check: FAILED (HTTP $WORKER_HTTP_STATUS)"
+  echo "    Check logs: gcloud run services logs read $WORKER_SERVICE --region=$REGION --limit=50"
+  exit 1
+fi

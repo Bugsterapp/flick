@@ -11,6 +11,7 @@
 resource "google_cloud_run_v2_service" "worker" {
   name     = "flick-worker"
   location = var.region
+  ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY"
 
   template {
     service_account = google_service_account.cloud_run.email

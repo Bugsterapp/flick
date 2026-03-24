@@ -164,7 +164,7 @@ resource "google_monitoring_alert_policy" "uptime_failure" {
       EOT
       comparison      = "COMPARISON_LT"
       threshold_value = 1
-      duration        = "600s"
+      duration        = "300s"
       aggregations {
         alignment_period     = "300s"
         per_series_aligner   = "ALIGN_NEXT_OLDER"
