@@ -35,4 +35,3 @@ class Project(Base):
     detector_run_metrics = relationship("DetectorRunMetric", back_populates="project", cascade="all, delete-orphan")
     access_entries = relationship("ProjectAccess", back_populates="project", cascade="all, delete-orphan")
     session_summaries = relationship("SessionSummary", back_populates="project", cascade="all, delete-orphan")
-    insight_reports = relationship("InsightReport", back_populates="project", cascade="all, delete-orphan")

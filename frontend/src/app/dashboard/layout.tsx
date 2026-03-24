@@ -11,7 +11,6 @@ import {
   Blocks,
   FileText,
   LayoutDashboard,
-  Lightbulb,
   Loader2,
   Microscope,
   Network,
@@ -187,12 +186,11 @@ export default function DashboardLayout({
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
       ? [
-          { href: "/dashboard/insights", label: "Insights", icon: Lightbulb, badge: 0 },
           { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/metrics", "/dashboard/insights"];
+  const adminPaths = ["/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -280,7 +278,6 @@ export default function DashboardLayout({
               pathname === item.href ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
-              (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
               (item.href === "/dashboard/research-agents" && pathname.startsWith("/dashboard/research-agents")) ||
               (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));
