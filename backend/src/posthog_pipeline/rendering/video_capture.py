@@ -509,6 +509,7 @@ async def record_session_clips(
 
                     src = Path(video_path_str)
                     if src.exists() and src.stat().st_size > 1000:
+                        clip_path.parent.mkdir(parents=True, exist_ok=True)
                         shutil.move(str(src), str(clip_path))
                         logger.info(
                             "Clip %s saved: %s (%.1f MB, %d time mapping points)",
