@@ -429,6 +429,7 @@ def _build_final_patterns(
                 element_text=ctx.get("element_text"),
                 element_ids=ctx.get("element_ids"),
                 event_type=ctx.get("event_type"),
+                distinct_id=meta.get("distinct_id"),
                 replay_url=meta.get("replay_url"),
             ))
 

@@ -98,6 +98,7 @@ class PatternExample(BaseModel):
     element_text: Optional[str] = None
     element_ids: Optional[str] = None
     event_type: Optional[str] = None
+    distinct_id: Optional[str] = None
     replay_url: Optional[str] = None
 
 

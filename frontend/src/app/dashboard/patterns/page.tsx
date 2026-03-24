@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project-context";
@@ -10,68 +10,24 @@ import { cn } from "@/lib/utils";
 import { SeverityBadge } from "@/components/SeverityBadge";
 import { TypeBadge } from "@/components/TypeBadge";
 import {
-  AlertTriangle,
-  ArrowUpDown,
-  BarChart3,
   ChevronDown,
   ChevronRight,
   Clock,
   ExternalLink,
-  FileText,
   Filter,
   Loader2,
   Network,
-  ShieldAlert,
-  Users,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const SEVERITY_DOT: Record<string, string> = {
-  critical: "bg-red-500",
-  warning: "bg-amber-500",
-  info: "bg-blue-500",
-};
-
-const SEVERITY_BADGE: Record<string, string> = {
-  critical: "bg-red-50 text-red-700 border-red-200",
-  warning: "bg-amber-50 text-amber-700 border-amber-200",
-  info: "bg-blue-50 text-blue-700 border-blue-200",
-};
-
-const SEVERITY_BAR: Record<string, string> = {
-  critical: "bg-red-400",
-  warning: "bg-amber-400",
-  info: "bg-blue-400",
-};
-
 const SEVERITY_RANK: Record<string, number> = {
   critical: 3,
   warning: 2,
   info: 1,
 };
-
-function typeLabel(type: string) {
-  const labels: Record<string, string> = {
-    exception: "Exception",
-    confusion: "Confusion",
-    abandonment: "Abandonment",
-    performance: "Performance",
-  };
-  return labels[type] || type;
-}
-
-function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function timeAgo(dateStr: string): string {
   const d = new Date(dateStr);
@@ -103,20 +59,6 @@ function extractUrls(examples: any[]): string[] {
   return Array.from(urls).slice(0, 3);
 }
 
-/** Seeded random for deterministic sparkline bars */
-function seededRandom(seed: string) {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) {
-    h = (Math.imul(31, h) + seed.charCodeAt(i)) | 0;
-  }
-  return () => {
-    h = (h ^ (h >>> 16)) * 0x45d9f3b;
-    h = (h ^ (h >>> 16)) * 0x45d9f3b;
-    h = h ^ (h >>> 16);
-    return (h >>> 0) / 4294967296;
-  };
-}
-
 const EXAMPLES_PER_PAGE = 4;
 
 // ---------------------------------------------------------------------------
@@ -137,6 +79,24 @@ export default function PatternsPage() {
   const [severityFilter, setSeverityFilter] = useState<SeverityFilterKey>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilterKey>("all");
   const [expandedPattern, setExpandedPattern] = useState<string | null>(null);
+
+  const [showSeverityMenu, setShowSeverityMenu] = useState(false);
+  const [showTypeMenu, setShowTypeMenu] = useState(false);
+  const severityRef = useRef<HTMLDivElement>(null);
+  const typeRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (severityRef.current && !severityRef.current.contains(event.target as Node)) {
+        setShowSeverityMenu(false);
+      }
+      if (typeRef.current && !typeRef.current.contains(event.target as Node)) {
+        setShowTypeMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Fetch all reports
   const { data: reports = [], isLoading: reportsLoading } = useQuery({
@@ -162,25 +122,6 @@ export default function PatternsPage() {
   // Derived data
   const patterns: any[] = selectedReport?.patterns?.patterns || [];
   const sessionsAnalyzed = selectedReport?.sessions_analyzed || 0;
-
-  // Counts for filter pills
-  const counts = useMemo(() => {
-    const c: Record<string, number> = {
-      allSeverity: patterns.length,
-      critical: 0,
-      warning: 0,
-      info: 0,
-      allType: patterns.length,
-      abandonment: 0,
-      confusion: 0,
-      exception: 0,
-    };
-    for (const p of patterns) {
-      if (p.severity) c[p.severity] = (c[p.severity] || 0) + 1;
-      if (p.pattern_type) c[p.pattern_type] = (c[p.pattern_type] || 0) + 1;
-    }
-    return c;
-  }, [patterns]);
 
   // Filtered patterns
   const filteredPatterns = useMemo(() => {
@@ -239,55 +180,84 @@ export default function PatternsPage() {
       {/* Toolbar: Filters */}
       {!(reports.length === 0 && !reportsLoading) && (
         <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
-          <div className="flex items-center gap-2">
-            <Filter className="h-3.5 w-3.5 text-dark-600/40" />
-            <span className="text-xs font-mono font-medium text-dark-600 uppercase tracking-wider">Severity</span>
-          </div>
-          <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
-            {[
-              { key: "all", label: "All" },
-              { key: "critical", label: "Critical" },
-              { key: "warning", label: "Warning" },
-              { key: "info", label: "Info" },
-            ].map((opt, i) => (
-              <button
-                key={opt.key}
-                onClick={() => setSeverityFilter(opt.key as SeverityFilterKey)}
-                className={`px-3 py-1.5 text-xs font-mono font-medium transition-colors ${i > 0 ? "border-l border-dark-900/10" : ""} ${
-                  severityFilter === opt.key
-                    ? "bg-dark-900 text-white"
-                    : "bg-white text-dark-600 hover:bg-dark-900/5"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="relative" ref={severityRef}>
+            <button
+              onClick={() => {
+                setShowSeverityMenu(!showSeverityMenu);
+                setShowTypeMenu(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                severityFilter !== "all"
+                  ? "bg-sky-50 border-sky-200 text-sky-700"
+                  : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+              }`}
+            >
+              Severity: {severityFilter === "all" ? "All" : severityFilter.charAt(0).toUpperCase() + severityFilter.slice(1)}
+              <ChevronDown className="h-3 w-3 opacity-50" />
+            </button>
+            {showSeverityMenu && (
+              <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
+                {[
+                  { key: "all", label: "All severities" },
+                  { key: "critical", label: "Critical" },
+                  { key: "warning", label: "Warning" },
+                  { key: "info", label: "Info" },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setSeverityFilter(opt.key as SeverityFilterKey);
+                      setShowSeverityMenu(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
+                      severityFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="w-px h-5 bg-dark-900/10 mx-1" />
-
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono font-medium text-dark-600 uppercase tracking-wider">Type</span>
-          </div>
-          <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
-            {[
-              { key: "all", label: "All" },
-              { key: "abandonment", label: "Abandonment" },
-              { key: "confusion", label: "Confusion" },
-              { key: "exception", label: "Exception" },
-            ].map((opt, i) => (
-              <button
-                key={opt.key}
-                onClick={() => setTypeFilter(opt.key as TypeFilterKey)}
-                className={`px-3 py-1.5 text-xs font-mono font-medium transition-colors ${i > 0 ? "border-l border-dark-900/10" : ""} ${
-                  typeFilter === opt.key
-                    ? "bg-dark-900 text-white"
-                    : "bg-white text-dark-600 hover:bg-dark-900/5"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+          <div className="relative" ref={typeRef}>
+            <button
+              onClick={() => {
+                setShowTypeMenu(!showTypeMenu);
+                setShowSeverityMenu(false);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                typeFilter !== "all"
+                  ? "bg-sky-50 border-sky-200 text-sky-700"
+                  : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+              }`}
+            >
+              Type: {typeFilter === "all" ? "All" : typeFilter.charAt(0).toUpperCase() + typeFilter.slice(1)}
+              <ChevronDown className="h-3 w-3 opacity-50" />
+            </button>
+            {showTypeMenu && (
+              <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
+                {[
+                  { key: "all", label: "All types" },
+                  { key: "abandonment", label: "Abandonment" },
+                  { key: "confusion", label: "Confusion" },
+                  { key: "exception", label: "Exception" },
+                ].map((opt) => (
+                  <button
+                    key={opt.key}
+                    onClick={() => {
+                      setTypeFilter(opt.key as TypeFilterKey);
+                      setShowTypeMenu(false);
+                    }}
+                    className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
+                      typeFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -295,157 +265,54 @@ export default function PatternsPage() {
       {/* Content */}
       <div className="flex-1 overflow-auto p-6 md:p-10">
         {reportLoading ? (
-        <div className="flex items-center justify-center h-48">
-          <Loader2 className="h-6 w-6 animate-spin text-dark-600/40" />
-        </div>
-      ) : (
-        <>
-          {/* Summary stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <StatCard
-              label="Active patterns"
-              value={patterns.length}
-              icon={<BarChart3 className="h-4 w-4 text-dark-600/50" />}
-            />
-            <StatCard
-              label="Sessions affected"
-              value={
-                sessionsAnalyzed > 0
-                  ? `${totalAffectedSessions} / ${sessionsAnalyzed} (${Math.round((totalAffectedSessions / sessionsAnalyzed) * 100)}%)`
-                  : `${totalAffectedSessions}`
-              }
-              icon={<Users className="h-4 w-4 text-dark-600/50" />}
-            />
-            <StatCard
-              label="Top impact area"
-              value={topImpactPattern?.name || "—"}
-              icon={<AlertTriangle className="h-4 w-4 text-dark-600/50" />}
-              truncate
-            />
-            <StatCard
-              label="Critical"
-              value={criticalCount}
-              icon={<ShieldAlert className="h-4 w-4 text-red-500/70" />}
-              highlight={criticalCount > 0}
-            />
+          <div className="flex items-center justify-center h-48">
+            <Loader2 className="h-6 w-6 animate-spin text-dark-600/40" />
           </div>
-
-          {/* Filter pills + sort */}
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <Filter className="h-3.5 w-3.5 text-dark-600/40 mr-1" />
-              {filterPills.map(({ key, label }) => (
-                <button
-                  key={key}
-                  onClick={() => setActiveFilter(key)}
-                  className={cn(
-                    "inline-flex items-center px-2.5 py-1 rounded-[6px] border text-[11px] font-medium transition-colors",
-                    activeFilter === key
-                      ? "bg-dark-900 text-white border-dark-900"
-                      : "bg-white text-dark-600 border-dark-900/10 hover:border-sky-500/30",
-                  )}
-                >
-                  {label}
-                  <span
-                    className={cn(
-                      "ml-1.5 font-mono text-[10px]",
-                      activeFilter === key ? "text-white/70" : "text-dark-600/40",
-                    )}
-                  >
-                    ({counts[key] || 0})
+        ) : (
+          <div className="max-w-[1400px] mx-auto w-full">
+            {sortedPatterns.length === 0 ? (
+              <div className="text-center py-12 text-sm text-dark-600/60">
+                No patterns match the current filter.
+              </div>
+            ) : (
+              <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
+                <div className="grid grid-cols-[1fr_100px_120px_60px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
+                  <span className="text-xs font-medium text-dark-600/70 pl-2">
+                    Pattern
                   </span>
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <ArrowUpDown className="h-3.5 w-3.5 text-dark-600/40" />
-              {(["impact", "severity", "recency"] as SortKey[]).map((s) => (
-                <button
-                  key={s}
-                  onClick={() => setSortBy(s)}
-                  className={cn(
-                    "px-2 py-1 rounded-[6px] border text-[11px] font-medium capitalize transition-colors",
-                    sortBy === s
-                      ? "bg-dark-900 text-white border-dark-900"
-                      : "bg-white text-dark-600 border-dark-900/10 hover:border-sky-500/30",
-                  )}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+                  <span className="text-xs font-medium text-dark-600/70 text-center">
+                    Severity
+                  </span>
+                  <span className="text-xs font-medium text-dark-600/70 text-center">
+                    Issue type
+                  </span>
+                  <span className="text-xs font-medium text-dark-600/70 text-center">
+                    Users
+                  </span>
+                  <div className="w-6" />
+                </div>
+                <div className="divide-y divide-dark-900/5">
+                  {sortedPatterns.map((pattern: any) => (
+                    <PatternCard
+                      key={pattern.pattern_id}
+                      pattern={pattern}
+                      sessionsAnalyzed={sessionsAnalyzed}
+                      reportId={selectedReportId!}
+                      isExpanded={expandedPattern === pattern.pattern_id}
+                      onToggle={() =>
+                        setExpandedPattern(
+                          expandedPattern === pattern.pattern_id
+                            ? null
+                            : pattern.pattern_id,
+                        )
+                      }
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-
-          {/* Pattern cards */}
-          {sortedPatterns.length === 0 ? (
-            <div className="text-center py-12 text-sm text-dark-600/60">
-              No patterns match the current filter.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {sortedPatterns.map((pattern: any) => (
-                <PatternCard
-                  key={pattern.pattern_id}
-                  pattern={pattern}
-                  sessionsAnalyzed={sessionsAnalyzed}
-                  reportId={selectedReportId!}
-                  isExpanded={expandedPattern === pattern.pattern_id}
-                  onToggle={() =>
-                    setExpandedPattern(
-                      expandedPattern === pattern.pattern_id
-                        ? null
-                        : pattern.pattern_id,
-                    )
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// StatCard
-// ---------------------------------------------------------------------------
-
-function StatCard({
-  label,
-  value,
-  icon,
-  highlight,
-  truncate,
-}: {
-  label: string;
-  value: string | number;
-  icon: React.ReactNode;
-  highlight?: boolean;
-  truncate?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "bg-white border border-dark-900/10 rounded-lg p-4",
-        highlight && "border-red-200",
-      )}
-    >
-      <div className="flex items-center gap-2 mb-2">
-        {icon}
-        <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600/50">
-          {label}
-        </span>
-      </div>
-      <div
-        className={cn(
-          "text-lg font-semibold font-mono",
-          highlight ? "text-red-700" : "text-dark-900",
-          truncate && "truncate text-sm",
         )}
-        title={typeof value === "string" ? value : undefined}
-      >
-        {value}
       </div>
     </div>
   );
@@ -470,113 +337,57 @@ function PatternCard({
 }) {
   const [examplesShown, setExamplesShown] = useState(EXAMPLES_PER_PAGE);
   const examples: any[] = pattern.examples || [];
-  const pct =
-    sessionsAnalyzed > 0
-      ? Math.round((pattern.affected_session_count / sessionsAnalyzed) * 100)
-      : 0;
-
-  const urls = useMemo(() => extractUrls(examples), [examples]);
-
-  // Deterministic sparkline heights
-  const sparkBars = useMemo(() => {
-    const rand = seededRandom(pattern.pattern_id || pattern.name);
-    return Array.from({ length: 7 }, () => 20 + rand() * 80);
-  }, [pattern.pattern_id, pattern.name]);
+  
+  // Calculate unique users (by distinct_id) across examples for this pattern
+  const uniqueUsers = useMemo(() => {
+    const users = new Set<string>();
+    for (const ex of examples) {
+      const uid = ex.distinct_id || ex.session_id;
+      if (uid) users.add(uid);
+    }
+    return users.size;
+  }, [examples]);
 
   return (
-    <div className="bg-white border border-dark-900/10 rounded-lg overflow-hidden hover:border-sky-500/30 hover:shadow-sm transition-all">
-      <button
+    <div className="group border-b border-dark-900/5 last:border-0 hover:bg-vanilla-200/50 transition-colors">
+      <div 
+        className="grid grid-cols-[1fr_100px_120px_60px_24px] gap-4 items-center px-4 py-3 cursor-pointer"
         onClick={onToggle}
-        className="w-full text-left p-4 hover:bg-vanilla-50/50 transition-colors"
       >
-        <div className="flex items-start gap-4">
-          {/* Left: severity dot */}
-          <div className="pt-1.5 shrink-0">
-            <div
-              className={cn(
-                "w-2.5 h-2.5 rounded-full",
-                SEVERITY_DOT[pattern.severity] || "bg-blue-500",
-              )}
-            />
-          </div>
-
-          {/* Center: content */}
-          <div className="flex-1 min-w-0">
-            <div className="text-sm font-medium text-dark-900">
-              {pattern.name}
-            </div>
-            <div className="text-xs text-dark-600/70 mt-0.5 line-clamp-2">
-              {pattern.description}
-            </div>
-
-            {/* Meta row */}
-            <div className="flex items-center gap-2 mt-2 flex-wrap">
-              {/* Severity badge */}
-              <span
-                className={cn(
-                  "inline-flex items-center px-2.5 py-0.5 rounded-[6px] border text-[10px] font-mono font-bold uppercase tracking-wider",
-                  SEVERITY_BADGE[pattern.severity] || SEVERITY_BADGE.info,
-                )}
-              >
-                {pattern.severity}
-              </span>
-
-              {/* Type label */}
-              <span className="text-[10px] font-mono font-medium text-dark-600/60 bg-vanilla-100 px-2 py-0.5 rounded-[6px]">
-                {typeLabel(pattern.pattern_type)}
-              </span>
-
-              {/* URL paths */}
-              {urls.length > 0 && (
-                <span className="text-[10px] font-mono text-dark-600/40 truncate max-w-[200px]">
-                  {urls.join(", ")}
-                </span>
-              )}
-
-              {/* Session count */}
-              <span className="text-[10px] font-mono text-dark-600/50">
-                {pattern.affected_session_count} of {sessionsAnalyzed} sessions
-                ({pct}%)
-              </span>
-            </div>
-          </div>
-
-          {/* Right: large count + sparkline + chevron */}
-          <div className="flex items-center gap-4 shrink-0">
-            {/* Sparkline */}
-            <div className="flex items-end gap-[3px] h-8">
-              {sparkBars.map((h, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    "w-[4px] rounded-sm",
-                    SEVERITY_BAR[pattern.severity] || "bg-blue-400",
-                  )}
-                  style={{ height: `${h}%` }}
-                />
-              ))}
-            </div>
-
-            {/* Large session count */}
-            <div className="text-right">
-              <div className="text-2xl font-bold font-mono text-dark-900 leading-none">
-                {pattern.affected_session_count}
-              </div>
-              <div className="text-[10px] font-mono text-dark-600/40 mt-0.5">
-                sessions
-              </div>
-            </div>
-
-            {/* Chevron */}
-            <ChevronRight
-              className={cn(
-                "h-4 w-4 text-dark-600/40 transition-transform duration-200",
-                isExpanded && "rotate-90",
-              )}
-            />
-          </div>
+        <div className="min-w-0 flex flex-col pl-2">
+          <h3 className="text-sm font-medium text-dark-900 truncate">
+            {pattern.name}
+          </h3>
+          <span className="text-[11px] text-dark-600/70 font-mono truncate mt-0.5">
+            {pattern.description || "No description"}
+          </span>
         </div>
-      </button>
+
+        <div className="flex justify-center">
+          <SeverityBadge severity={pattern.severity} />
+        </div>
+
+        <div className="flex justify-center">
+          {pattern.pattern_type ? (
+            <TypeBadge type={pattern.pattern_type} />
+          ) : (
+            <span className="text-xs text-dark-600/40">-</span>
+          )}
+        </div>
+
+        <span className="text-[11px] font-mono text-dark-900 text-center">
+          {uniqueUsers}
+        </span>
+
+        <div className="flex justify-end transition-opacity">
+          <ChevronRight
+            className={cn(
+              "h-4 w-4 text-dark-400 transition-transform duration-200",
+              isExpanded && "rotate-90 text-dark-900"
+            )}
+          />
+        </div>
+      </div>
 
       {/* Expanded examples panel */}
       {isExpanded && examples.length > 0 && (
@@ -627,7 +438,7 @@ function PatternExamples({
                 `/dashboard/patterns/${reportId}/session/${ex.session_id}`,
               )
             }
-            className="w-full text-left p-3 bg-white rounded-lg border border-dark-900/5 hover:border-sky-500/30 hover:shadow-sm transition-all group"
+            className="w-full text-left p-3 bg-white rounded-lg border border-dark-900/10 hover:bg-vanilla-100 transition-all group"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -673,13 +484,13 @@ function PatternExamples({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-600 hover:text-sky-700 transition-colors"
+                    className="inline-flex items-center gap-1 text-[10px] font-medium text-dark-600 hover:text-dark-900 transition-colors"
                   >
                     <ExternalLink className="h-3 w-3" />
                     Replay
                   </a>
                 )}
-                <ChevronRight className="h-4 w-4 text-dark-600/30 group-hover:text-sky-500 transition-colors" />
+                <ChevronRight className="h-4 w-4 text-dark-600/30 group-hover:text-dark-900 transition-colors" />
               </div>
             </div>
           </button>
@@ -694,12 +505,6 @@ function PatternExamples({
           >
             Show more
           </button>
-        )}
-
-        {totalExamples > 4 && (
-          <span className="text-xs text-sky-600 font-medium ml-auto">
-            View all {totalExamples} sessions &rarr;
-          </span>
         )}
       </div>
     </div>
