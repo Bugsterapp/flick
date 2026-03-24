@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     GCP_PROJECT_ID: str = ""
     CLOUD_TASKS_QUEUE: str = ""
     CLOUD_RUN_SERVICE_URL: str = ""
+    CLOUD_RUN_WORKER_URL: str = ""
     CLOUD_TASKS_MAX_CONCURRENT: int = 5
 
     class Config:

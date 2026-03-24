@@ -32,6 +32,12 @@ variable "cloud_run_service_url" {
   default     = ""
 }
 
+variable "cloud_run_worker_url" {
+  description = "Cloud Run worker service URL (set after first deploy, leave empty for initial apply)"
+  type        = string
+  default     = ""
+}
+
 variable "notification_email" {
   description = "Email address for monitoring alert notifications"
   type        = string

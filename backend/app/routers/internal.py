@@ -44,7 +44,8 @@ async def verify_internal_caller(request: Request):
 
     Skipped in local dev when CLOUD_RUN_SERVICE_URL is not set.
     """
-    if not settings.CLOUD_RUN_SERVICE_URL:
+    audience = settings.CLOUD_RUN_SERVICE_URL.rstrip("/")
+    if not audience:
         return
 
     auth_header = request.headers.get("authorization", "")
@@ -60,7 +61,7 @@ async def verify_internal_caller(request: Request):
             lambda: google_id_token.verify_oauth2_token(
                 token,
                 _get_google_request(),
-                audience=settings.CLOUD_RUN_SERVICE_URL.rstrip("/"),
+                audience=audience,
             ),
         )
     except Exception as exc:

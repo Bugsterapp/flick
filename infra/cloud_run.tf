@@ -6,12 +6,12 @@ resource "google_cloud_run_v2_service" "backend" {
     service_account = google_service_account.cloud_run.email
 
     scaling {
-      min_instance_count = 2
-      max_instance_count = 10
+      min_instance_count = 1
+      max_instance_count = 5
     }
 
-    max_instance_request_concurrency = 50
-    timeout                          = "3600s"
+    max_instance_request_concurrency = 80
+    timeout                          = "60s"
 
     containers {
       image = "${var.region}-docker.pkg.dev/${var.project_id}/flick-backend/api:latest"
@@ -22,8 +22,8 @@ resource "google_cloud_run_v2_service" "backend" {
 
       resources {
         limits = {
-          cpu    = "4"
-          memory = "8Gi"
+          cpu    = "2"
+          memory = "2Gi"
         }
         cpu_idle          = false
         startup_cpu_boost = true
@@ -67,6 +67,10 @@ resource "google_cloud_run_v2_service" "backend" {
         value = var.cloud_run_service_url
       }
       env {
+        name  = "CLOUD_RUN_WORKER_URL"
+        value = var.cloud_run_worker_url
+      }
+      env {
         name  = "SLACK_AUTO_NOTIFY_ENABLED"
         value = "false"
       }
@@ -93,6 +97,27 @@ resource "google_cloud_run_v2_service" "backend" {
       env {
         name  = "POSTHOG_OAUTH_REDIRECT_URI"
         value = "${var.frontend_url}/auth/posthog/callback"
+      }
+
+      startup_probe {
+        http_get {
+          path = "/api/health/live"
+          port = 8000
+        }
+        initial_delay_seconds = 5
+        period_seconds        = 10
+        failure_threshold     = 3
+        timeout_seconds       = 5
+      }
+
+      liveness_probe {
+        http_get {
+          path = "/api/health/live"
+          port = 8000
+        }
+        period_seconds    = 30
+        failure_threshold = 3
+        timeout_seconds   = 5
       }
 
       # --- Secrets from Secret Manager ---
