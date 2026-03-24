@@ -764,26 +764,6 @@ export const sessionRules = {
     ),
 };
 
-export const auditLogs = {
-  list: async (projectId: string, params?: Record<string, string>) => {
-    const qs = new URLSearchParams();
-    if (params?.limit) qs.set("limit", params.limit);
-    if (params?.offset) qs.set("offset", params.offset);
-    if (params?.status) qs.set("status", params.status);
-    if (params?.run_id) qs.set("run_id", params.run_id);
-    if (params?.session_id) qs.set("session_id", params.session_id);
-    const suffix = qs.toString() ? `?${qs}` : "";
-    return requestBackend<any[]>(
-      `/api/projects/${projectId}/audit-logs/${suffix}`,
-    );
-  },
-
-  stats: (projectId: string) =>
-    requestBackend<{ total: number; success: number; failed: number; skipped: number; skipped_duplicate: number }>(
-      `/api/projects/${projectId}/audit-logs/stats`,
-    ),
-};
-
 export const eventAnalysis = {
   start: (
     projectId: string,
