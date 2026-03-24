@@ -41,6 +41,7 @@ export default function PatternSessionDetailPage() {
     queryFn: () => eventAnalysis.getPattern(project.id, reportId as string),
     enabled: !!project?.id && !!reportId && isAuthenticated,
     staleTime: 300_000,
+    retry: (failureCount, error: any) => error?.status !== 404 && failureCount < 1,
   });
 
   const allPatterns = report?.patterns?.patterns || [];
@@ -66,6 +67,7 @@ export default function PatternSessionDetailPage() {
     queryKey: ["session-summary", project?.id, sessionId],
     queryFn: () => eventAnalysis.getSummary(project.id, sessionId as string),
     enabled: !!project?.id && !!sessionId && isAuthenticated,
+    retry: (failureCount, error: any) => error?.status !== 404 && failureCount < 1,
   });
 
   // Mutations
@@ -103,6 +105,13 @@ export default function PatternSessionDetailPage() {
   useEffect(() => {
     embedFixAttempted.current = false;
   }, [sessionId]);
+
+  // Redirect to dashboard if project changed and report doesn't match
+  useEffect(() => {
+    if (project?.id && report && !matchingPattern) {
+      router.replace("/dashboard");
+    }
+  }, [project?.id, report, matchingPattern, router]);
 
   // Callbacks (must be before early returns to maintain hooks order)
   const handleCopyBugReport = useCallback(() => {

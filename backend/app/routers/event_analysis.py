@@ -69,6 +69,15 @@ class SessionSummaryResponse(BaseModel):
     created_at: str
 
 
+class PatternReportListItem(BaseModel):
+    id: str
+    title: str
+    sessions_analyzed: int
+    sessions_succeeded: int
+    model_used: Optional[str] = None
+    created_at: str
+
+
 class PatternReportResponse(BaseModel):
     id: str
     title: str
@@ -297,32 +306,37 @@ async def enable_replay_embed(
     return _summary_response(s)
 
 
-@router.get("/patterns", response_model=list[PatternReportResponse])
+@router.get("/patterns", response_model=list[PatternReportListItem])
 async def list_pattern_reports(
     project_id: str,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """List cross-session pattern reports for a project."""
+    """List cross-session pattern reports for a project (lightweight, no patterns JSONB)."""
     await get_project_for_user_or_admin(db, project_id, user)
     result = await db.execute(
-        select(SessionPatternReport)
+        select(
+            SessionPatternReport.id,
+            SessionPatternReport.title,
+            SessionPatternReport.sessions_analyzed,
+            SessionPatternReport.sessions_succeeded,
+            SessionPatternReport.model_used,
+            SessionPatternReport.created_at,
+        )
         .where(SessionPatternReport.project_id == uuid.UUID(project_id))
         .order_by(desc(SessionPatternReport.created_at))
         .limit(20)
     )
     return [
-        PatternReportResponse(
+        PatternReportListItem(
             id=str(r.id),
             title=r.title,
-            session_ids=r.session_ids,
-            patterns=r.patterns,
             sessions_analyzed=r.sessions_analyzed,
             sessions_succeeded=r.sessions_succeeded,
             model_used=r.model_used,
             created_at=r.created_at.isoformat(),
         )
-        for r in result.scalars().all()
+        for r in result.all()
     ]
 
 

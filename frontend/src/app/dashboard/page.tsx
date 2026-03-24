@@ -98,6 +98,12 @@ export default function DashboardPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Reset selection when project changes
+  useEffect(() => {
+    setSelectedReportId(null);
+    setExpandedPattern(null);
+  }, [project?.id]);
+
   // Fetch all reports
   const { data: reports = [], isLoading: reportsLoading } = useQuery({
     queryKey: ["pattern-reports", project?.id],
