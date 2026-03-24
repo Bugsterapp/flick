@@ -10,8 +10,36 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  title: "Bugster - Every bug your users hit. Found automatically.",
-  description: "AI-powered UX issue detection from PostHog session replays",
+  metadataBase: new URL("https://bugster.dev"),
+  title: "Bugster - Every replay watched. Every bug caught.",
+  description:
+    "Bugster automatically watches your PostHog session replays and finds the bugs your users hit — so you don't have to watch a single one.",
+  icons: {
+    icon: "/flick-icon.svg",
+    apple: "/flick-icon.svg",
+  },
+  openGraph: {
+    title: "Bugster - Every replay watched. Every bug caught.",
+    description:
+      "AI-powered bug detection from PostHog session replays. Find rage clicks, broken flows, and UX issues automatically.",
+    images: [
+      {
+        url: "/meta-description.png",
+        width: 1200,
+        height: 630,
+        alt: "Bugster - Every replay watched. Every bug caught.",
+      },
+    ],
+    siteName: "Bugster",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Bugster - Every replay watched. Every bug caught.",
+    description:
+      "AI-powered bug detection from PostHog session replays. Find rage clicks, broken flows, and UX issues automatically.",
+    images: ["/meta-description.png"],
+  },
 };
 
 export default function RootLayout({
