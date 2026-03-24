@@ -10,14 +10,10 @@ const figtree = Figtree({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://bugster.dev"),
+  metadataBase: new URL("https://heyflick.dev"),
   title: "Bugster - Every replay watched. Every bug caught.",
   description:
     "Bugster automatically watches your PostHog session replays and finds the bugs your users hit — so you don't have to watch a single one.",
-  icons: {
-    icon: "/flick-icon.svg",
-    apple: "/flick-icon.svg",
-  },
   openGraph: {
     title: "Bugster - Every replay watched. Every bug caught.",
     description:
