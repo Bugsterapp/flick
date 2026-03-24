@@ -37,9 +37,14 @@ The application favors functional density and smooth performance over flashy ele
 
 ### Layout & Spacing
 - **Wrappers & Centering**: Root pages in the dashboard should use `mx-auto w-full` along with a standardized max-width of `max-w-[1400px]` to allow the UI to utilize large screens while preventing it from stretching infinitely on ultrawide monitors. Avoid clamping max widths too small (`max-w-5xl`, `max-w-4xl`) on data-dense pages.
+- **Detail Pages**: Favor a clean two-column Flex layout (`flex-row`) for detail views. Typically, use `flex-[6]` on the left for the primary content (e.g., video player, timeline, logs) and `flex-[4]` on the right for metadata, context, and secondary actions.
 - **Border Radii**: Use `rounded-xl` or `rounded-lg` for most cards and containers. Use fully rounded (`rounded-full`) for small badges.
 - **Shadows**: Keep shadows minimal and soft. Use `shadow-sm` on white cards resting on vanilla backgrounds.
-- **Structure**: Favor CSS Grids (`grid-cols-[...]`) to create highly scannable, table-like rows rather than standard flexbox lists. 
+- **Structure**: Favor CSS Grids (`grid-cols-[...]`) to create highly scannable, table-like rows rather than standard flexbox lists. Table headers should use normal case or standard text styling, avoiding overly bold all-caps headers unless explicitly matching a legacy standard.
+
+### Navigation & Filtering
+- **Tabs**: For switching context within a section (e.g., Session, Console, Network), use clean border-bottom tabs with `font-mono text-xs font-medium uppercase tracking-wider`.
+- **Filters & Dropdowns**: Prefer dropdown selectors with a `ChevronDown` over space-consuming segmented pills when horizontal real estate is valuable. Use standard popovers (`absolute bg-white border border-dark-900/10 rounded-lg shadow-lg z-50`).
 
 ### Performance & Transitions (The "Seemingly Fast" Rule)
 - **Data Fetching**: Use React Query's `placeholderData: keepPreviousData` during pagination or filtering so the UI doesn't abruptly disappear.
@@ -49,15 +54,16 @@ The application favors functional density and smooth performance over flashy ele
   - **Subtle Fetching**: When data is updating but layout is retained, apply a subtle transition to the container: `transition-opacity duration-200 ${isFetching ? 'opacity-50 pointer-events-none' : 'opacity-100'}`.
 
 ### Tags and Badges
-- **Style**: Soft pastel backgrounds with slightly darker text. Often paired with tiny monochrome icons.
+- **Style**: Soft pastel backgrounds with slightly darker text. Often paired with tiny monochrome icons. Always prefer standard shared components (e.g., `SeverityBadge`, `TypeBadge`) over inline custom designs.
 - **Examples**:
   - Regular badge: `px-2 py-0.5 text-[10px] font-mono font-semibold rounded-lg bg-gray-200 text-dark-600/70 uppercase tracking-wider`
   - Status badge: `px-2.5 py-1 text-[10px] font-mono font-bold rounded-lg bg-red-50 text-red-600 border border-red-200`
 
 ### Buttons & Actions
 - **Primary Actions**: Solid backgrounds (`bg-sky-500 text-white`) with subtle hover states and slight `shadow-sm`.
-- **Secondary Actions**: Transparent backgrounds with borders (`border border-dark-900/10 hover:bg-gray-100`).
+- **Secondary Actions**: Transparent backgrounds with borders (`border border-dark-900/10 hover:bg-vanilla-100`).
 - **Feedback Buttons**: Use muted hover states (e.g., `hover:bg-vanilla-100/50`) rather than drastic color shifts.
+- **List / Row Hovers**: Avoid brand-colored (e.g., blue/sky) hover states on general interactive elements or list rows. Use neutral hovers (`hover:bg-vanilla-200/50` or `hover:bg-vanilla-100`) to keep the UI calm.
 
 ## 4. Interaction Principles
 - **No jarring layout shifts**: Maintain element dimensions during async actions.

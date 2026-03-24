@@ -6,7 +6,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
-import { issueGroups as groupsApi, analysis as analysisApi, projects as projectsApi, videoApi } from "@/lib/api";
+import { issueGroups as groupsApi, analysis as analysisApi, eventAnalysis as eventAnalysisApi, projects as projectsApi, videoApi } from "@/lib/api";
 import type { AnalysisFilters } from "@/lib/use-analysis-filters";
 import { IssueTableRow } from "@/components/IssueGroupCard";
 import {
@@ -34,10 +34,15 @@ function phaseLabel(phase?: string): string {
     phase0_discovery: "Discovering sessions",
     phase1_ingestion: "Ingesting replay",
     phase2_v2_pipeline: "Analyzing video",
+    phase2_custom_rule: "Custom rule analysis",
     phase3_issue_filtering: "Filtering issues",
     analysis: "Analyzing with LLM",
     persisting: "Saving results",
     notifying: "Notifying integrations",
+    event_discovery: "Discovering sessions",
+    event_summarisation: "Summarizing sessions",
+    event_summarisation_and_validation: "Summarizing & validating sessions",
+    pattern_extraction: "Extracting patterns",
     completed: "Completed",
     failed: "Failed",
   };
@@ -105,7 +110,7 @@ function DashboardContent() {
   const [toast, setToast] = useState("");
   const [sessionCount, setSessionCount] = useState(10);
   const [forceReprocess, setForceReprocess] = useState(false);
-  const [detectionMode, setDetectionMode] = useState<"video_v2">("video_v2");
+  const [detectionMode, setDetectionMode] = useState<"video_v2" | "event_summary">("video_v2");
   const [showSortMenu, setShowSortMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [userSearch, setUserSearch] = useState("");
@@ -237,7 +242,12 @@ function DashboardContent() {
   const isRunning = latestRun?.status === "running";
 
   const startAnalysis = useMutation({
-    mutationFn: () => analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode, hasAnalysisFilters ? analysisFilters : undefined),
+    mutationFn: () => {
+      if (detectionMode === "event_summary") {
+        return eventAnalysisApi.start(project.id, sessionCount, forceReprocess, undefined, hasAnalysisFilters ? analysisFilters : undefined);
+      }
+      return analysisApi.start(project.id, sessionCount, forceReprocess, undefined, detectionMode, hasAnalysisFilters ? analysisFilters : undefined);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["analysis-runs"] });
     },
@@ -712,10 +722,11 @@ function DashboardContent() {
                 </label>
                 <select
                   value={detectionMode}
-                  onChange={(e) => setDetectionMode(e.target.value as "video_v2")}
+                  onChange={(e) => setDetectionMode(e.target.value as "video_v2" | "event_summary")}
                   className="px-2 py-1.5 text-xs font-medium text-dark-700 bg-white border border-dark-900/10 rounded-lg outline-none focus:ring-1 focus:ring-dark-900/20 cursor-pointer"
                 >
                   <option value="video_v2">Video V2</option>
+                  <option value="event_summary">Event Summary</option>
                 </select>
                 <div className="inline-flex items-center rounded-lg border border-dark-900/10 overflow-hidden">
                   <input

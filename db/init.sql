@@ -210,6 +210,39 @@ CREATE TABLE session_rules (
 
 ALTER TABLE analysis_runs ADD COLUMN triggered_rule_id UUID REFERENCES session_rules(id) ON DELETE SET NULL;
 
+-- Event-based session summaries (separate from video-centric session_summaries)
+CREATE TABLE event_session_summaries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    run_id UUID REFERENCES analysis_runs(id) ON DELETE SET NULL,
+    session_id VARCHAR(255) NOT NULL,
+    summary JSONB NOT NULL,
+    url_mapping JSONB,
+    event_ids_mapping JSONB,
+    model_used VARCHAR(100),
+    video_validated BOOLEAN NOT NULL DEFAULT false,
+    event_count INT NOT NULL DEFAULT 0,
+    session_metadata JSONB,
+    replay_url TEXT,
+    replay_embed_token VARCHAR(255),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    UNIQUE(project_id, session_id)
+);
+
+-- Cross-session pattern reports from event pipeline
+CREATE TABLE session_pattern_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    run_id UUID REFERENCES analysis_runs(id) ON DELETE SET NULL,
+    title VARCHAR(500) NOT NULL DEFAULT 'Pattern Report',
+    session_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+    patterns JSONB NOT NULL,
+    sessions_analyzed INT NOT NULL DEFAULT 0,
+    sessions_succeeded INT NOT NULL DEFAULT 0,
+    model_used VARCHAR(100),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE deleted_projects (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     original_project_id UUID NOT NULL,
@@ -251,6 +284,12 @@ CREATE INDEX idx_integrations_project_id ON integrations(project_id);
 CREATE INDEX idx_session_rules_project_id ON session_rules(project_id);
 CREATE INDEX idx_session_rules_project_active ON session_rules(project_id, active) WHERE active = TRUE;
 
+CREATE INDEX idx_event_session_summaries_project ON event_session_summaries(project_id);
+CREATE INDEX idx_event_session_summaries_session ON event_session_summaries(session_id);
+CREATE INDEX idx_event_session_summaries_run ON event_session_summaries(run_id);
+CREATE INDEX idx_session_pattern_reports_project ON session_pattern_reports(project_id);
+CREATE INDEX idx_session_pattern_reports_run ON session_pattern_reports(run_id);
+
 CREATE INDEX idx_session_summaries_project_id ON session_summaries(project_id);
 CREATE INDEX idx_session_summaries_project_date ON session_summaries(project_id, session_date DESC);
 CREATE INDEX idx_session_summaries_drop_off ON session_summaries(project_id, drop_off_page) WHERE drop_off_page IS NOT NULL;
@@ -271,6 +310,8 @@ ALTER TABLE analysis_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE project_credentials ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integration_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE event_session_summaries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE session_pattern_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE session_summaries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE insight_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE session_rules ENABLE ROW LEVEL SECURITY;
@@ -287,6 +328,16 @@ USING (has_project_access(project_id))
 WITH CHECK (has_project_access(project_id));
 
 CREATE POLICY insight_reports_access_policy ON insight_reports
+FOR ALL
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
+
+CREATE POLICY event_session_summaries_access_policy ON event_session_summaries
+FOR ALL
+USING (has_project_access(project_id))
+WITH CHECK (has_project_access(project_id));
+
+CREATE POLICY session_pattern_reports_access_policy ON session_pattern_reports
 FOR ALL
 USING (has_project_access(project_id))
 WITH CHECK (has_project_access(project_id));

@@ -76,7 +76,7 @@ htmlcov/
 *.seed
 *.pid.lock
 frontend/tsconfig.tsbuildinfo
-
+*.webm
 # ------------------------------
 # Terraform
 # ------------------------------
