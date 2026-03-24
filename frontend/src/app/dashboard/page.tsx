@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback, memo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project-context";
@@ -115,6 +115,12 @@ export default function DashboardPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  // Reset selection when project changes
+  useEffect(() => {
+    setSelectedReportId(null);
+    setExpandedPattern(null);
+  }, [project?.id]);
+
   // Fetch all reports
   const { data: reports = [], isLoading: reportsLoading } = useQuery({
     queryKey: ["pattern-reports", project?.id],
@@ -192,6 +198,10 @@ export default function DashboardPage() {
     );
     return arr;
   }, [filteredPatterns]);
+
+  const handleTogglePattern = useCallback((patternId: string) => {
+    setExpandedPattern((prev) => (prev === patternId ? null : patternId));
+  }, []);
 
   // Loading state
   if (reportsLoading) {
@@ -280,7 +290,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Toolbar: Filters */}
-      {!(reports.length === 0 && !reportsLoading) && (
+      {reports.length > 0 && (
         <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
           <div className="relative" ref={severityRef}>
             <button
@@ -366,7 +376,7 @@ export default function DashboardPage() {
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-6 md:p-10">
-        {reportLoading ? (
+        {(reportLoading || (reports.length > 0 && !selectedReportId)) ? (
           <div className="flex items-center justify-center h-48">
             <Loader2 className="h-6 w-6 animate-spin text-dark-600/40" />
           </div>
@@ -401,13 +411,7 @@ export default function DashboardPage() {
                       sessionsAnalyzed={sessionsAnalyzed}
                       reportId={selectedReportId!}
                       isExpanded={expandedPattern === pattern.pattern_id}
-                      onToggle={() =>
-                        setExpandedPattern(
-                          expandedPattern === pattern.pattern_id
-                            ? null
-                            : pattern.pattern_id,
-                        )
-                      }
+                      onToggle={handleTogglePattern}
                     />
                   ))}
                 </div>
@@ -424,7 +428,7 @@ export default function DashboardPage() {
 // PatternCard
 // ---------------------------------------------------------------------------
 
-function PatternCard({
+const PatternCard = memo(function PatternCard({
   pattern,
   sessionsAnalyzed,
   reportId,
@@ -435,7 +439,7 @@ function PatternCard({
   sessionsAnalyzed: number;
   reportId: string;
   isExpanded: boolean;
-  onToggle: () => void;
+  onToggle: (patternId: string) => void;
 }) {
   const [examplesShown, setExamplesShown] = useState(EXAMPLES_PER_PAGE);
   const examples: any[] = pattern.examples || [];
@@ -454,7 +458,7 @@ function PatternCard({
     <div className="group border-b border-dark-900/5 last:border-0 hover:bg-vanilla-200/50 transition-colors">
       <div
         className="grid grid-cols-[1fr_100px_120px_60px_24px] gap-4 items-center px-4 py-3 cursor-pointer"
-        onClick={onToggle}
+        onClick={() => onToggle(pattern.pattern_id)}
       >
         <div className="min-w-0 flex flex-col pl-2">
           <h3 className="text-sm font-medium text-dark-900 truncate">
@@ -503,7 +507,7 @@ function PatternCard({
       )}
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // PatternExamples

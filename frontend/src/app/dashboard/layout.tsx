@@ -4,19 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { signOut } from "@/lib/auth";
-import { projects as projectsApi, pendingIssues as pendingApi, me as meApi, metrics as metricsApi } from "@/lib/api";
+import { projects as projectsApi, me as meApi, metrics as metricsApi } from "@/lib/api";
 import {
   AlertTriangle,
   BarChart3,
   Blocks,
-  ClipboardCheck,
   FileText,
   LayoutDashboard,
-  Lightbulb,
   Loader2,
   Microscope,
   Network,
-  ScrollText,
   Settings,
   LogOut,
   ChevronDown,
@@ -172,16 +169,6 @@ export default function DashboardLayout({
     router.replace("/auth/login");
   }
 
-  const reviewEnabled = currentProject?.review_required === true;
-
-  const { data: pendingStats } = useQuery({
-    queryKey: ["pending-issues-stats", currentProject?.id],
-    queryFn: () => pendingApi.stats(currentProject.id),
-    enabled: !!currentProject?.id && reviewEnabled && isAuthenticated,
-    refetchInterval: 30_000,
-  });
-  const pendingCount = pendingStats?.pending ?? 0;
-
   const { data: dashboardMetrics } = useQuery({
     queryKey: ["metrics-dashboard-usage", currentProject?.id],
     queryFn: () => metricsApi.dashboard(currentProject.id, { days: 365 }),
@@ -199,17 +186,11 @@ export default function DashboardLayout({
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
       ? [
-          { href: "/dashboard/insights", label: "Insights", icon: Lightbulb, badge: 0 },
-          { href: "/dashboard/legacy-issues", label: "Legacy Issues", icon: LayoutDashboard, badge: 0 },
-          ...(reviewEnabled
-            ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
-            : []),
-          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
           { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights", "/dashboard/legacy-issues"];
+  const adminPaths = ["/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -295,13 +276,8 @@ export default function DashboardLayout({
           {mainNav.map((item) => {
             const active =
               pathname === item.href ||
-              (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues")) ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
-              (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
-              (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
-              (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
-              (item.href === "/dashboard/legacy-issues" && pathname.startsWith("/dashboard/legacy-issues")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
               (item.href === "/dashboard/research-agents" && pathname.startsWith("/dashboard/research-agents")) ||
               (item.href === "/dashboard/integrations" && pathname.startsWith("/dashboard/integrations"));

@@ -17,14 +17,11 @@ from app.config import settings
 from app.database import get_db
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
-from app.models.issue import Issue
-from app.models.issue_group import IssueGroup
 from app.models.integration import Integration
 from app.models.integration_credential import IntegrationCredential
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin
 from app.services.linear_client import LinearClient, LinearClientError
 from app.services.slack_client import SlackClient, SlackApiError
-from app.routers.issue_groups import _extract_feedback_rule
 
 router = APIRouter(prefix="/api/projects/{project_id}/integrations", tags=["integrations"])
 
@@ -59,16 +56,6 @@ class IntegrationResponse(BaseModel):
     type: str
     config: dict
     created_at: str
-
-
-class SendToLinearRequest(BaseModel):
-    issue_id: str
-    group_id: Optional[str] = None
-
-
-class SendToSlackRequest(BaseModel):
-    issue_id: str
-    group_id: Optional[str] = None
 
 
 class LinearOAuthCallbackRequest(BaseModel):
@@ -829,179 +816,6 @@ async def get_valid_posthog_token(project_id: uuid.UUID, db: AsyncSession) -> st
 
 
 # ── Send to Linear / Slack ──────────────────────────────────────────────
-
-
-@router.post("/linear/send")
-async def send_to_linear(
-    project_id: str,
-    req: SendToLinearRequest,
-    user: AuthUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    project = await _verify_project(project_id, user, db)
-
-    access_token, team_id = await _get_valid_linear_token(project.id, db)
-
-    group = None
-    if req.group_id:
-        grp_result = await db.execute(
-            select(IssueGroup).where(
-                IssueGroup.id == uuid.UUID(req.group_id),
-                IssueGroup.project_id == project.id,
-            )
-        )
-        group = grp_result.scalar_one_or_none()
-
-    if group:
-        title = f"[{group.severity.upper()}] {group.title}"
-        description = _format_linear_description_from_group(group)
-        priority = _severity_to_linear_priority(group.severity)
-    else:
-        result = await db.execute(
-            select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
-        )
-        issue = result.scalar_one_or_none()
-        if not issue:
-            raise HTTPException(status_code=404, detail="Issue not found")
-        title = f"[{issue.severity.upper()}] {issue.title}"
-        description = _format_linear_description(issue)
-        priority = _severity_to_linear_priority(issue.severity)
-
-    client = LinearClient(access_token)
-    try:
-        linear_issue = await client.create_issue(
-            team_id=team_id,
-            title=title,
-            description=description,
-            priority=priority,
-        )
-    except LinearClientError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Failed to create Linear issue: {exc}",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Failed to connect to Linear API",
-        ) from exc
-
-    linear_issue_id = linear_issue.get("id")
-    if not linear_issue_id:
-        raise HTTPException(
-            status_code=502,
-            detail="Linear issue creation returned no issue ID",
-        )
-
-    if group:
-        group.linear_issue_id = linear_issue_id
-        await db.flush()
-        await _extract_feedback_rule(db, group, "sent_to_linear")
-    else:
-        issue.linear_issue_id = linear_issue_id
-        issue.status = "sent"
-    await db.commit()
-
-    return {
-        "ok": True,
-        "linear_issue_id": linear_issue_id,
-        "linear_identifier": linear_issue.get("identifier"),
-        "url": linear_issue.get("url"),
-    }
-
-
-@router.post("/slack/send")
-async def send_to_slack(
-    project_id: str,
-    req: SendToSlackRequest,
-    user: AuthUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    project = await _verify_project(project_id, user, db)
-
-    integration_config = await _get_integration_config(project.id, "slack", db)
-    if not integration_config:
-        raise HTTPException(status_code=400, detail="Slack integration not configured")
-
-    bot_token = integration_config.get("bot_token", "")
-    channel_id = integration_config.get("channel_id", "")
-    if not bot_token or not channel_id:
-        raise HTTPException(status_code=400, detail="Slack bot token or channel not configured")
-
-    group = None
-    if req.group_id:
-        grp_result = await db.execute(
-            select(IssueGroup).where(
-                IssueGroup.id == uuid.UUID(req.group_id),
-                IssueGroup.project_id == project.id,
-            )
-        )
-        group = grp_result.scalar_one_or_none()
-
-    client = SlackClient(bot_token, channel_id)
-    try:
-        if group:
-            await client.send_issue_group(group)
-        else:
-            result = await db.execute(
-                select(Issue).where(Issue.id == uuid.UUID(req.issue_id), Issue.project_id == project.id)
-            )
-            issue = result.scalar_one_or_none()
-            if not issue:
-                raise HTTPException(status_code=404, detail="Issue not found")
-            await client.send_issue(issue)
-    except SlackApiError as exc:
-        base_error = exc.error.split(" — ")[0] if " — " in exc.error else exc.error
-        if base_error in _SLACK_USER_ERRORS:
-            raise HTTPException(status_code=422, detail=_SLACK_USER_ERRORS[base_error]) from exc
-        if "not_in_channel" in exc.error:
-            raise HTTPException(
-                status_code=422,
-                detail="The Slack bot is not in the configured channel. Please invite the bot to the channel and try again.",
-            ) from exc
-        raise HTTPException(status_code=502, detail=f"Slack API error: {exc.error}") from exc
-
-    return {"ok": True}
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────
-
-
-def _format_linear_description(issue: Issue) -> str:
-    parts = [f"**Type:** {issue.type.replace('_', ' ').title()}"]
-    parts.append(f"**Severity:** {issue.severity.upper()}")
-    if issue.description:
-        parts.append(f"\n{issue.description}")
-    if issue.affected_element:
-        parts.append(f"\n**Affected Element:** `{issue.affected_element}`")
-    if issue.user_journey:
-        parts.append("\n**User Journey:**")
-        for i, step in enumerate(issue.user_journey, 1):
-            parts.append(f"{i}. {step}")
-    if issue.replay_url:
-        parts.append(f"\n**Session Replay:** {issue.replay_url}")
-    return "\n".join(parts)
-
-
-def _format_linear_description_from_group(group: IssueGroup) -> str:
-    parts = [f"**Type:** {group.type.replace('_', ' ').title()}"]
-    parts.append(f"**Severity:** {group.severity.upper()}")
-    parts.append(f"**Occurrences:** {group.occurrence_count}")
-    parts.append(f"**Sessions affected:** {group.session_count}")
-    affected = group.affected_users or []
-    if affected:
-        parts.append(f"**Affected users:** {len(affected)}")
-    if group.description:
-        parts.append(f"\n{group.description}")
-    if group.affected_element:
-        parts.append(f"\n**Affected Element:** `{group.affected_element}`")
-    if group.sample_replay_url:
-        parts.append(f"\n**Sample Session Replay:** {group.sample_replay_url}")
-    return "\n".join(parts)
-
-
-def _severity_to_linear_priority(severity: str) -> int:
-    return {"critical": 1, "warning": 2, "info": 3}.get(severity, 2)
 
 
 async def _get_integration_config(project_id: uuid.UUID, integration_type: str, db: AsyncSession) -> dict:
