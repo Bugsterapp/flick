@@ -3,8 +3,8 @@ resource "google_cloud_tasks_queue" "session_processing" {
   location = var.region
 
   rate_limits {
-    max_dispatches_per_second = 25
-    max_concurrent_dispatches = 20
+    max_dispatches_per_second = 15
+    max_concurrent_dispatches = 15
   }
 
   retry_config {
@@ -27,14 +27,14 @@ resource "google_cloud_scheduler_job" "ongoing_discovery" {
   time_zone = "UTC"
 
   http_target {
-    uri         = "${google_cloud_run_v2_service.backend.uri}/internal/discover-new-sessions"
+    uri         = "${google_cloud_run_v2_service.worker.uri}/internal/discover-new-sessions"
     http_method = "POST"
     body        = base64encode("{}")
     headers     = { "Content-Type" = "application/json" }
 
     oidc_token {
       service_account_email = google_service_account.task_invoker.email
-      audience              = google_cloud_run_v2_service.backend.uri
+      audience              = google_cloud_run_v2_service.worker.uri
     }
   }
 

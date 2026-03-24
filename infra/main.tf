@@ -6,6 +6,11 @@ terraform {
       version = "~> 5.0"
     }
   }
+
+  backend "gcs" {
+    bucket = "flick-490302-terraform-state"
+    prefix = "infra"
+  }
 }
 
 provider "google" {

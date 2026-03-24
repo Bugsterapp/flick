@@ -3,6 +3,11 @@ output "cloud_run_url" {
   value       = google_cloud_run_v2_service.backend.uri
 }
 
+output "cloud_run_worker_url" {
+  description = "URL of the deployed Cloud Run worker service"
+  value       = google_cloud_run_v2_service.worker.uri
+}
+
 output "cloud_tasks_queue" {
   description = "Fully-qualified Cloud Tasks queue name"
   value       = google_cloud_tasks_queue.session_processing.id

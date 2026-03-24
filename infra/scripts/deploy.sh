@@ -4,6 +4,10 @@ set -euo pipefail
 # ---------------------------------------------------------------------------
 # Local deploy script for the Bugster backend to GCP Cloud Run
 #
+# Deploys the same Docker image to two Cloud Run services:
+#   - flick-backend (API)   — user-facing, always on
+#   - flick-worker  (Worker) — background processing, scale-to-zero
+#
 # Usage:
 #   ./infra/scripts/deploy.sh              # deploy latest code
 #   ./infra/scripts/deploy.sh --skip-build # re-deploy existing image
@@ -11,7 +15,8 @@ set -euo pipefail
 
 PROJECT_ID="flick-490302"
 REGION="us-central1"
-SERVICE_NAME="flick-backend"
+API_SERVICE="flick-backend"
+WORKER_SERVICE="flick-worker"
 REPO="$REGION-docker.pkg.dev/$PROJECT_ID/flick-backend/api"
 TAG=$(git rev-parse --short HEAD 2>/dev/null || echo "latest")
 IMAGE="$REPO:$TAG"
@@ -27,11 +32,12 @@ done
 echo "==> Deploy config"
 echo "    Project:  $PROJECT_ID"
 echo "    Region:   $REGION"
-echo "    Service:  $SERVICE_NAME"
+echo "    API:      $API_SERVICE"
+echo "    Worker:   $WORKER_SERVICE"
 echo "    Image:    $IMAGE"
 echo ""
 
-# Step 1: Build
+# Step 1: Build (shared image)
 if [ "$SKIP_BUILD" = false ]; then
   echo "==> Building Docker image (linux/amd64)..."
   docker build \
@@ -47,31 +53,44 @@ else
   echo "==> Skipping build (--skip-build)"
 fi
 
-# Step 2: Deploy (zero-downtime rolling update)
+# Step 2: Deploy both services
 # Public access (allUsers IAM binding) is managed by Terraform, not here.
-echo "==> Deploying to Cloud Run..."
-gcloud run deploy "$SERVICE_NAME" \
+echo "==> Deploying API service ($API_SERVICE)..."
+gcloud run deploy "$API_SERVICE" \
+  --project="$PROJECT_ID" \
+  --region="$REGION" \
+  --image="$IMAGE" \
+  --quiet
+
+echo "==> Deploying Worker service ($WORKER_SERVICE)..."
+gcloud run deploy "$WORKER_SERVICE" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --image="$IMAGE" \
   --quiet
 
 # Step 3: Verify
-URL=$(gcloud run services describe "$SERVICE_NAME" \
+API_URL=$(gcloud run services describe "$API_SERVICE" \
+  --project="$PROJECT_ID" \
+  --region="$REGION" \
+  --format="value(status.url)")
+
+WORKER_URL=$(gcloud run services describe "$WORKER_SERVICE" \
   --project="$PROJECT_ID" \
   --region="$REGION" \
   --format="value(status.url)")
 
 echo ""
 echo "==> Deployed successfully!"
-echo "    URL: $URL"
+echo "    API URL:    $API_URL"
+echo "    Worker URL: $WORKER_URL"
 echo "    Verifying health..."
 
-HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL/api/health" || true)
+HTTP_STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_URL/api/health/live" || true)
 if [ "$HTTP_STATUS" = "200" ]; then
-  echo "    Health check: OK (200)"
+  echo "    API health check: OK (200)"
 else
-  echo "    Health check: FAILED (HTTP $HTTP_STATUS)"
-  echo "    Check logs: gcloud run services logs read $SERVICE_NAME --region=$REGION --limit=50"
+  echo "    API health check: FAILED (HTTP $HTTP_STATUS)"
+  echo "    Check logs: gcloud run services logs read $API_SERVICE --region=$REGION --limit=50"
   exit 1
 fi

@@ -130,10 +130,11 @@ resource "google_monitoring_alert_policy" "high_latency" {
         resource.type = "cloud_run_revision"
         AND resource.labels.service_name = "flick-backend"
         AND metric.type = "run.googleapis.com/request_latencies"
+        AND metric.labels.response_code_class != "5xx"
       EOT
       comparison      = "COMPARISON_GT"
       threshold_value = 10000
-      duration        = "300s"
+      duration        = "600s"
       aggregations {
         alignment_period     = "300s"
         per_series_aligner   = "ALIGN_PERCENTILE_95"
@@ -163,7 +164,7 @@ resource "google_monitoring_alert_policy" "uptime_failure" {
       EOT
       comparison      = "COMPARISON_LT"
       threshold_value = 1
-      duration        = "120s"
+      duration        = "600s"
       aggregations {
         alignment_period     = "300s"
         per_series_aligner   = "ALIGN_NEXT_OLDER"
@@ -278,7 +279,7 @@ resource "google_monitoring_dashboard" "flick" {
           widget = {
             title = ""
             text = {
-              content = "## Cloud Run — flick-backend"
+              content = "## Cloud Run — flick-backend (API)"
               format  = "MARKDOWN"
             }
           }
@@ -467,9 +468,206 @@ resource "google_monitoring_dashboard" "flick" {
           }
         }],
 
-        # ── Section header: Cloud Tasks ──
+        # ── Section header: Cloud Run Worker ──
         [{
           yPos   = 9
+          width  = 12
+          height = 1
+          widget = {
+            title = ""
+            text = {
+              content = "## Cloud Run — flick-worker (Processing)"
+              format  = "MARKDOWN"
+            }
+          }
+        }],
+
+        # Worker Row 1: Request count by response code
+        [{
+          xPos   = 0
+          yPos   = 10
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker Request Count by Response Code"
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/request_count\""
+                    aggregation = {
+                      alignmentPeriod  = "60s"
+                      perSeriesAligner = "ALIGN_RATE"
+                      groupByFields    = ["metric.labels.response_code_class"]
+                      crossSeriesReducer = "REDUCE_SUM"
+                    }
+                  }
+                }
+                plotType = "STACKED_BAR"
+              }]
+            }
+          }
+        }],
+
+        # Worker Row 1: Request latency percentiles
+        [{
+          xPos   = 4
+          yPos   = 10
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker Request Latency (p50 / p95 / p99)"
+            xyChart = {
+              dataSets = [
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/request_latencies\""
+                      aggregation = {
+                        alignmentPeriod  = "60s"
+                        perSeriesAligner = "ALIGN_PERCENTILE_50"
+                      }
+                    }
+                  }
+                  plotType   = "LINE"
+                  legendTemplate = "p50"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/request_latencies\""
+                      aggregation = {
+                        alignmentPeriod  = "60s"
+                        perSeriesAligner = "ALIGN_PERCENTILE_95"
+                      }
+                    }
+                  }
+                  plotType   = "LINE"
+                  legendTemplate = "p95"
+                },
+                {
+                  timeSeriesQuery = {
+                    timeSeriesFilter = {
+                      filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/request_latencies\""
+                      aggregation = {
+                        alignmentPeriod  = "60s"
+                        perSeriesAligner = "ALIGN_PERCENTILE_99"
+                      }
+                    }
+                  }
+                  plotType   = "LINE"
+                  legendTemplate = "p99"
+                },
+              ]
+            }
+          }
+        }],
+
+        # Worker Row 1: Instance count
+        [{
+          xPos   = 8
+          yPos   = 10
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker Active Instances"
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/container/instance_count\""
+                    aggregation = {
+                      alignmentPeriod  = "60s"
+                      perSeriesAligner = "ALIGN_MEAN"
+                      crossSeriesReducer = "REDUCE_SUM"
+                      groupByFields    = ["metric.labels.state"]
+                    }
+                  }
+                }
+                plotType = "STACKED_AREA"
+              }]
+            }
+          }
+        }],
+
+        # Worker Row 2: CPU utilization
+        [{
+          xPos   = 0
+          yPos   = 14
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker CPU Utilization"
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/container/cpu/utilizations\""
+                    aggregation = {
+                      alignmentPeriod  = "60s"
+                      perSeriesAligner = "ALIGN_PERCENTILE_95"
+                    }
+                  }
+                }
+                plotType = "LINE"
+              }]
+            }
+          }
+        }],
+
+        # Worker Row 2: Memory utilization
+        [{
+          xPos   = 4
+          yPos   = 14
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker Memory Utilization"
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/container/memory/utilizations\""
+                    aggregation = {
+                      alignmentPeriod  = "60s"
+                      perSeriesAligner = "ALIGN_PERCENTILE_95"
+                    }
+                  }
+                }
+                plotType = "LINE"
+              }]
+            }
+          }
+        }],
+
+        # Worker Row 2: Startup latency
+        [{
+          xPos   = 8
+          yPos   = 14
+          width  = 4
+          height = 4
+          widget = {
+            title = "Worker Container Startup Latency"
+            xyChart = {
+              dataSets = [{
+                timeSeriesQuery = {
+                  timeSeriesFilter = {
+                    filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND metric.type = \"run.googleapis.com/container/startup_latencies\""
+                    aggregation = {
+                      alignmentPeriod  = "60s"
+                      perSeriesAligner = "ALIGN_PERCENTILE_99"
+                    }
+                  }
+                }
+                plotType = "LINE"
+              }]
+            }
+          }
+        }],
+
+        # ── Section header: Cloud Tasks ──
+        [{
+          yPos   = 18
           width  = 12
           height = 1
           widget = {
@@ -484,7 +682,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 3: Queue depth
         [{
           xPos   = 0
-          yPos   = 10
+          yPos   = 19
           width  = 4
           height = 4
           widget = {
@@ -509,7 +707,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 3: Task attempts
         [{
           xPos   = 4
-          yPos   = 10
+          yPos   = 19
           width  = 4
           height = 4
           widget = {
@@ -536,7 +734,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 3: Task dispatch latency
         [{
           xPos   = 8
-          yPos   = 10
+          yPos   = 19
           width  = 4
           height = 4
           widget = {
@@ -560,7 +758,7 @@ resource "google_monitoring_dashboard" "flick" {
 
         # ── Section header: Cloud Scheduler ──
         [{
-          yPos   = 14
+          yPos   = 23
           width  = 12
           height = 1
           widget = {
@@ -575,7 +773,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 4: Scheduler execution status
         [{
           xPos   = 0
-          yPos   = 15
+          yPos   = 24
           width  = 6
           height = 4
           widget = {
@@ -602,7 +800,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 4: Scheduler execution latency
         [{
           xPos   = 6
-          yPos   = 15
+          yPos   = 24
           width  = 6
           height = 4
           widget = {
@@ -626,7 +824,7 @@ resource "google_monitoring_dashboard" "flick" {
 
         # ── Section header: Logs ──
         [{
-          yPos   = 19
+          yPos   = 28
           width  = 12
           height = 1
           widget = {
@@ -641,13 +839,28 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 5: Error logs from Cloud Run
         [{
           xPos   = 0
-          yPos   = 20
+          yPos   = 29
           width  = 6
           height = 6
           widget = {
-            title = "Backend Error Logs"
+            title = "API Error Logs"
             logsPanel = {
               filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-backend\" AND severity >= ERROR"
+              resourceNames = ["projects/${var.project_id}"]
+            }
+          }
+        }],
+
+        # Row 5: Worker error logs
+        [{
+          xPos   = 0
+          yPos   = 35
+          width  = 6
+          height = 6
+          widget = {
+            title = "Worker Error Logs"
+            logsPanel = {
+              filter = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"flick-worker\" AND severity >= ERROR"
               resourceNames = ["projects/${var.project_id}"]
             }
           }
@@ -656,7 +869,7 @@ resource "google_monitoring_dashboard" "flick" {
         # Row 5: Custom metric – replay processing errors
         [{
           xPos   = 6
-          yPos   = 20
+          yPos   = 29
           width  = 6
           height = 6
           widget = {

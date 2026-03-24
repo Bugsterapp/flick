@@ -19,8 +19,13 @@ def _get_client():
     return _client
 
 
+def _worker_url() -> str:
+    """Return the worker service URL (preferred) or fall back to the main service URL."""
+    return settings.CLOUD_RUN_WORKER_URL or settings.CLOUD_RUN_SERVICE_URL
+
+
 def is_cloud_tasks_enabled() -> bool:
-    return bool(settings.CLOUD_TASKS_QUEUE and settings.CLOUD_RUN_SERVICE_URL)
+    return bool(settings.CLOUD_TASKS_QUEUE and _worker_url())
 
 
 def enqueue_task(
@@ -44,7 +49,7 @@ def enqueue_task(
     import datetime
 
     client = _get_client()
-    service_url = settings.CLOUD_RUN_SERVICE_URL.rstrip("/")
+    service_url = _worker_url().rstrip("/")
 
     task: dict = {
         "http_request": {
