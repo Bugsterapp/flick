@@ -12,8 +12,6 @@ import { UserJourney } from "@/components/UserJourney";
 import { useState, useEffect, useRef, useMemo } from "react";
 import {
   Activity,
-  AlertOctagon,
-  AlertTriangle,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -24,14 +22,10 @@ import {
   Globe,
   Laptop,
   Loader2,
-  MessageSquare,
   Monitor,
-  MousePointerClick,
   Play,
-  Scissors,
   Send,
   Terminal,
-  Trash2,
   User,
   Wifi,
 } from "lucide-react";
@@ -130,10 +124,8 @@ export default function PatternSessionDetailPage() {
   const [expandedSegment, setExpandedSegment] = useState<number | null>(null);
   const [reportCopied, setReportCopied] = useState(false);
   const embedFixAttempted = useRef(false);
-  const [showStatusMenu, setShowStatusMenu] = useState(false);
-  const statusRef = useRef<HTMLDivElement>(null);
-  const [splitMode, setSplitMode] = useState(false);
-  const [splitSelected, setSplitSelected] = useState<Set<string>>(new Set());
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const [stepsCopied, setStepsCopied] = useState(false);
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
   const [rightTab, setRightTab] = useState<"detail" | "timeline" | "context">("detail");
@@ -190,28 +182,23 @@ export default function PatternSessionDetailPage() {
     },
   });
 
-  const sendSlack = useMutation({
-    mutationFn: () => intApi.sendToSlack(project.id, matchingPattern?.id as string, matchingPattern?.id as string),
-    onSuccess: () => {
-      setToast({ message: "Sent to Slack!" });
-      setTimeout(() => setToast(null), 4000);
-    },
-  });
-
-  const deleteGroup = useMutation({
-    mutationFn: () => groupsApi.delete(project.id, matchingPattern?.id as string),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["pattern-reports"] });
-      router.push("/dashboard/patterns");
-    },
-  });
-
   const { data: integrations = [] } = useQuery({
     queryKey: ["integrations", project?.id],
     queryFn: () => intApi.list(project.id),
     enabled: !!project?.id,
     staleTime: 300_000,
   });
+
+  // Close actions menu on click outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
+        setShowActionsMenu(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   // Effects
   useEffect(() => {
@@ -286,18 +273,13 @@ export default function PatternSessionDetailPage() {
   const posthogExternalUrl = posthogUrl;
 
   const affectedUsersList = Array.from(
-    new Set(displayOccurrences.map((o: any) => o.distinct_id || o.session_id))
+    new Set(displayOccurrences.map((o: any) => o.distinct_id || o.session_metadata?.person || o.session_id))
   ).filter(Boolean) as string[];
 
-  const isSlackConfigured = integrations.some((i: any) => i.type === "slack");
   const isResolved =
     displayGroup?.status === "resolved" ||
     displayGroup?.feedback === "false_positive" ||
     displayGroup?.feedback === "not_relevant";
-  const statusLabel = isResolved ? "Resolved" : "Open";
-  const statusColor = isResolved
-    ? "bg-green-100 text-green-700 border border-green-200"
-    : "bg-sky-100 text-sky-700 border border-sky-200";
 
   // Copy for AI
   function copyBugReport() {
@@ -417,118 +399,71 @@ export default function PatternSessionDetailPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Copy for AI */}
-          <button
-            onClick={copyBugReport}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600 hover:bg-vanilla-100 transition-colors"
-          >
-            {reportCopied ? (
-              <Check className="h-3.5 w-3.5 text-green-600" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" />
+          {/* Status badge */}
+          <span
+            className={cn(
+              "inline-flex items-center px-2.5 py-1 text-[10px] font-mono font-bold uppercase tracking-wider rounded-lg border",
+              isResolved
+                ? "bg-green-50 text-green-600 border-green-200"
+                : "bg-sky-50 text-sky-600 border-sky-200",
             )}
-            {reportCopied ? "Copied!" : "Copy for AI"}
-          </button>
+          >
+            {isResolved ? "Resolved" : "Open"}
+          </span>
 
-          <div className="w-px h-4 bg-dark-900/10 mx-1" />
-
-          {/* Status dropdown */}
-          <div className="relative" ref={statusRef}>
+          {/* Actions dropdown */}
+          <div className="relative" ref={actionsRef}>
             <button
-              onClick={() => setShowStatusMenu(!showStatusMenu)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-mono font-medium uppercase tracking-wider rounded-md transition-colors ${statusColor}`}
+              onClick={() => setShowActionsMenu(!showActionsMenu)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600 hover:bg-vanilla-100 transition-colors"
             >
-              {statusLabel}
-              <ChevronDown className="h-3 w-3 opacity-50" />
+              Actions
+              <ChevronDown className="h-3.5 w-3.5 opacity-50" />
             </button>
-            {showStatusMenu && (
-              <div className="absolute top-full right-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg overflow-hidden py-1 z-50">
+            {showActionsMenu && (
+              <div className="absolute top-full right-0 mt-1 w-48 bg-white border border-dark-900/10 rounded-lg shadow-lg overflow-hidden py-1 z-50">
                 <button
                   onClick={() => {
-                    updateGroup.mutate({ status: "open", feedback: null, feedback_note: null });
-                    setShowStatusMenu(false);
+                    copyBugReport();
+                    setShowActionsMenu(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-sm text-sky-700 hover:bg-vanilla-100"
+                  className="w-full text-left px-3 py-2 text-sm text-dark-900 hover:bg-vanilla-100 flex items-center gap-2"
                 >
-                  Open
+                  <Copy className="h-3.5 w-3.5 text-dark-600/50" />
+                  {reportCopied ? "Copied!" : "Copy for AI"}
                 </button>
                 <button
-                  onClick={() => {
-                    updateGroup.mutate({ status: "resolved" });
-                    setShowStatusMenu(false);
-                  }}
-                  className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-vanilla-100"
+                  disabled
+                  className="w-full text-left px-3 py-2 text-sm text-dark-600/40 flex items-center gap-2 cursor-not-allowed"
                 >
-                  Resolve
+                  <Send className="h-3.5 w-3.5" />
+                  Create a ticket
+                  <span className="ml-auto text-[10px] font-mono text-dark-600/30">Soon</span>
                 </button>
                 <div className="border-t border-dark-900/5 my-1" />
                 <button
                   onClick={() => {
-                    updateGroup.mutate({ feedback: "not_relevant", status: "open" });
-                    setShowStatusMenu(false);
+                    updateGroup.mutate({ status: "resolved" });
+                    setShowActionsMenu(false);
                   }}
-                  className="w-full text-left px-3 py-2 text-sm text-dark-600 hover:bg-vanilla-100"
+                  className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-vanilla-100 flex items-center gap-2"
                 >
+                  <Check className="h-3.5 w-3.5" />
+                  Resolve
+                </button>
+                <button
+                  onClick={() => {
+                    updateGroup.mutate({ feedback: "not_relevant", status: "open" });
+                    setShowActionsMenu(false);
+                  }}
+                  className="w-full text-left px-3 py-2 text-sm text-dark-600 hover:bg-vanilla-100 flex items-center gap-2"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
                   Dismiss
                 </button>
               </div>
             )}
           </div>
-
-          {/* Create Ticket */}
-          <button
-            disabled
-            title="Linear integration coming soon"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600/40 cursor-not-allowed opacity-50"
-          >
-            <Send className="h-3.5 w-3.5" />
-            <span className="hidden xl:inline">Create Ticket</span>
-          </button>
-
-          {/* Slack */}
-          {isSlackConfigured && (
-            <button
-              onClick={() => sendSlack.mutate()}
-              disabled={sendSlack.isPending}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg border border-dark-900/10 text-dark-600 hover:bg-vanilla-100 transition-colors disabled:opacity-50"
-            >
-              {sendSlack.isPending ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <MessageSquare className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden xl:inline">Slack</span>
-            </button>
-          )}
-
-          {/* Split */}
-          {displayOccurrences.length > 1 && (
-            <button
-              onClick={() => {
-                setSplitMode(!splitMode);
-                setSplitSelected(new Set());
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                splitMode
-                  ? "bg-dark-900 text-white border-dark-900"
-                  : "border-dark-900/10 text-dark-600 hover:bg-vanilla-100"
-              }`}
-            >
-              <Scissors className="h-3.5 w-3.5" />
-              <span className="hidden xl:inline">{splitMode ? "Cancel Split" : "Split"}</span>
-            </button>
-          )}
-
-          {/* Delete */}
-          <button
-            onClick={() => {
-              if (window.confirm("Delete this issue permanently?")) deleteGroup.mutate();
-            }}
-            title="Delete Issue"
-            className="p-1.5 text-dark-600/30 hover:text-red-500 hover:bg-red-50 rounded-md transition-colors"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
         </div>
       </div>
 
@@ -680,15 +615,19 @@ export default function PatternSessionDetailPage() {
                       </div>
                       <div>
                         <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          Browser
+                          User
                         </span>
-                        <span className="font-medium text-dark-900">{meta.$browser || "-"}</span>
+                        <span className="font-medium text-dark-900 truncate block" title={meta.distinct_id}>
+                          {meta.distinct_id || "Anonymous"}
+                        </span>
                       </div>
                       <div>
                         <span className="block text-xs font-mono text-dark-600/50 uppercase tracking-wider mb-1">
-                          OS
+                          Start URL
                         </span>
-                        <span className="font-medium text-dark-900">{meta.$os || "-"}</span>
+                        <span className="font-medium text-dark-900 truncate block text-xs" title={meta.start_url}>
+                          {meta.start_url || "-"}
+                        </span>
                       </div>
                     </div>
                   )}
@@ -810,26 +749,13 @@ export default function PatternSessionDetailPage() {
               <>
                 {segments.length > 0 ? (
                   <div>
-                    <div className="flex items-center justify-between mb-5">
-                      <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider">
-                        Session Timeline
-                      </h2>
-                      {posthogUrl && (
-                        <a
-                          href={posthogUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-600 hover:text-sky-700 bg-sky-50 rounded-md hover:bg-sky-100 transition-colors"
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                          Open replay
-                        </a>
-                      )}
-                    </div>
+                    <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-5">
+                      Session Timeline
+                    </h2>
 
                     <div className="relative pl-6">
                       <div className="absolute left-[5px] top-1 bottom-1 border-l-2 border-dark-900/10" />
-                      <div className="space-y-4">
+                      <div className="space-y-6">
                         {segments.map((seg: any, idx: number) => {
                           const outcome = segmentOutcomes.find(
                             (o: any) => o.segment_index === seg.index,
@@ -861,10 +787,10 @@ export default function PatternSessionDetailPage() {
                                     {outcome && (
                                       <span
                                         className={cn(
-                                          "text-[10px] font-medium px-1.5 py-0.5 rounded-full",
+                                          "text-[10px] font-mono font-bold px-2 py-0.5 rounded-lg border uppercase tracking-wider",
                                           outcome.success
-                                            ? "bg-green-100 text-green-700"
-                                            : "bg-red-100 text-red-700",
+                                            ? "bg-green-50 text-green-600 border-green-200"
+                                            : "bg-red-50 text-red-600 border-red-200",
                                         )}
                                       >
                                         {outcome.success ? "Success" : "Issue detected"}
@@ -912,22 +838,22 @@ export default function PatternSessionDetailPage() {
                                             {action.exception && (
                                               <span
                                                 className={cn(
-                                                  "inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase",
+                                                  "inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider",
                                                   action.exception === "blocking"
-                                                    ? "bg-red-100 text-red-700"
-                                                    : "bg-amber-100 text-amber-700",
+                                                    ? "bg-red-50 text-red-600 border-red-200"
+                                                    : "bg-orange-50 text-orange-500 border-orange-200",
                                                 )}
                                               >
                                                 {action.exception}
                                               </span>
                                             )}
                                             {action.confusion && (
-                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-purple-100 text-purple-700">
+                                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider bg-orange-50 text-orange-500 border-orange-200">
                                                 confusion
                                               </span>
                                             )}
                                             {action.abandonment && (
-                                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-orange-100 text-orange-700">
+                                              <span className="inline-flex items-center px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold uppercase tracking-wider bg-red-50 text-red-500 border-red-200">
                                                 abandoned
                                               </span>
                                             )}
