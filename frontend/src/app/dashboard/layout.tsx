@@ -16,7 +16,6 @@ import {
   Loader2,
   Microscope,
   Network,
-  ScrollText,
   Settings,
   LogOut,
   ChevronDown,
@@ -204,12 +203,11 @@ export default function DashboardLayout({
           ...(reviewEnabled
             ? [{ href: "/dashboard/review", label: "Review", icon: ClipboardCheck, badge: pendingCount }]
             : []),
-          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
           { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/review", "/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights", "/dashboard/legacy-issues"];
+  const adminPaths = ["/dashboard/review", "/dashboard/metrics", "/dashboard/insights", "/dashboard/legacy-issues"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -298,7 +296,6 @@ export default function DashboardLayout({
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/issues")) ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
               (item.href === "/dashboard/review" && pathname.startsWith("/dashboard/review")) ||
-              (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
               (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
               (item.href === "/dashboard/legacy-issues" && pathname.startsWith("/dashboard/legacy-issues")) ||
