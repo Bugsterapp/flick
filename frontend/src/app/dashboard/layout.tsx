@@ -15,7 +15,6 @@ import {
   Loader2,
   Microscope,
   Network,
-  ScrollText,
   Settings,
   LogOut,
   ChevronDown,
@@ -189,12 +188,11 @@ export default function DashboardLayout({
     ...(isAdmin
       ? [
           { href: "/dashboard/insights", label: "Insights", icon: Lightbulb, badge: 0 },
-          { href: "/dashboard/audit-logs", label: "Audit Logs", icon: ScrollText, badge: 0 },
           { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/audit-logs", "/dashboard/metrics", "/dashboard/insights"];
+  const adminPaths = ["/dashboard/metrics", "/dashboard/insights"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -281,7 +279,6 @@ export default function DashboardLayout({
             const active =
               pathname === item.href ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
-              (item.href === "/dashboard/audit-logs" && pathname.startsWith("/dashboard/audit-logs")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
               (item.href === "/dashboard/insights" && pathname.startsWith("/dashboard/insights")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
