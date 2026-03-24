@@ -541,6 +541,12 @@ async def _persist_summaries(
                 row.event_count = res.event_count
                 row.url_mapping = res.url_mapping
                 row.event_ids_mapping = res.event_ids_mapping
+                if row.session_metadata:
+                    row.session_metadata = {
+                        **row.session_metadata,
+                        "person_display": _person_display(rec) if rec else None,
+                        "start_time": rec.start_time if rec else None,
+                    }
             else:
                 db.add(EventSessionSummary(
                     project_id=project_id,

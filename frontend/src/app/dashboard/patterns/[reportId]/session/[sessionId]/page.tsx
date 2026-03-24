@@ -266,7 +266,15 @@ export default function PatternSessionDetailPage() {
 
   const replaySeekUrl =
     replayUrl && replayTimestampMs != null
-      ? `${replayUrl.split("?")[0]}?t=${Math.floor(replayTimestampMs / 1000)}`
+      ? (() => {
+          try {
+            const u = new URL(replayUrl);
+            u.searchParams.set("t", String(Math.floor(replayTimestampMs / 1000)));
+            return u.toString();
+          } catch {
+            return `${replayUrl}&t=${Math.floor(replayTimestampMs / 1000)}`;
+          }
+        })()
       : replayUrl;
 
   const posthogExternalUrl = resolvePosthogOpenReplayUrl({
