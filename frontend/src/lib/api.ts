@@ -783,3 +783,54 @@ export const auditLogs = {
       `/api/projects/${projectId}/audit-logs/stats`,
     ),
 };
+
+export const eventAnalysis = {
+  start: (
+    projectId: string,
+    sessionCount?: number,
+    forceReprocess?: boolean,
+    sessionIds?: string[],
+    filters?: {
+      person_distinct_id?: string;
+      visited_url?: string;
+      min_duration_seconds?: number;
+      has_console_errors?: boolean;
+    },
+  ) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/start`, {
+      method: "POST",
+      body: JSON.stringify({
+        session_count: sessionCount ?? 25,
+        force_reprocess: forceReprocess || false,
+        ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
+        ...(filters && Object.values(filters).some((v) => v != null && v !== "" && v !== false)
+          ? { filters }
+          : {}),
+      }),
+    }),
+
+  runs: (projectId: string) =>
+    requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/runs`),
+
+  getRun: (projectId: string, runId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/runs/${runId}`),
+
+  summaries: (projectId: string, limit?: number) => {
+    const qs = limit ? `?limit=${limit}` : "";
+    return requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/summaries${qs}`);
+  },
+
+  getSummary: (projectId: string, sessionId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/summaries/${sessionId}`),
+
+  enableReplayEmbed: (projectId: string, sessionId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/summaries/${sessionId}/enable-replay-embed`, {
+      method: "POST",
+    }),
+
+  patterns: (projectId: string) =>
+    requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/patterns`),
+
+  getPattern: (projectId: string, reportId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}`),
+};

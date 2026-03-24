@@ -217,6 +217,8 @@ fi
   printf '\n%s\n' "# Defaults"
   printf '%s\n' "SAVE_DEBUG_FRAMES=false"
   printf '%s\n' "ENABLE_HEURISTIC_USER_JOURNEY=true"
+  printf '\n%s\n' "# Event pipeline — video validation for blocking exceptions"
+  printf '%s\n' "EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED=true"
   printf '\n%s\n' "# GCP / Cloud Tasks"
   printf '%s\n' "GCP_PROJECT_ID=${GCP_PROJECT_ID}"
   printf '%s\n' "VIDEO_GCS_BUCKET=${VIDEO_GCS_BUCKET}"

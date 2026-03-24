@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 
 from app.config import settings as app_settings
 from app.logging_config import setup_logging, set_request_context, clear_request_context
-from app.routers import projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues, users, audit_logs, video, insights, session_rules
+from app.routers import projects, issues, issue_groups, analysis, integrations, metrics, internal, project_context, pending_issues, users, audit_logs, video, insights, session_rules, event_analysis
 
 # ---------------------------------------------------------------------------
 # Logging — must be configured before anything else logs
@@ -138,6 +138,7 @@ app.include_router(audit_logs.router)
 app.include_router(video.router)
 app.include_router(insights.router)
 app.include_router(session_rules.router)
+app.include_router(event_analysis.router)
 
 
 @app.get("/api/health/live")

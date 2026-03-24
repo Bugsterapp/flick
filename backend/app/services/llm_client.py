@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 _braintrust_enabled = bool(settings.BRAINTRUST_API_KEY)
 
 if _braintrust_enabled:
-    from braintrust import init_logger, wrap_anthropic, traced, current_span
+    from braintrust import init_logger, wrap_anthropic, traced, current_span, start_span
     from braintrust.wrappers.google_genai import wrap_client, wrap_models
 
     init_logger(project="flick", api_key=settings.BRAINTRUST_API_KEY)
@@ -43,8 +43,15 @@ else:
         def export(self): return None
         def permalink(self): return None
 
+    class _NoopSpanCtx:
+        def __enter__(self): return _NoopSpan()
+        def __exit__(self, *a): pass
+
     def current_span():
         return _NoopSpan()
+
+    def start_span(**kwargs):
+        return _NoopSpanCtx()
 
 GEMINI_FLASH = "gemini-3-flash-preview"
 GEMINI_PRO = "gemini-3-pro-preview"
@@ -144,17 +151,18 @@ class GeminiClient:
         self.default_model = GEMINI_FLASH
 
     async def generate(self, prompt: str, *, system: str | None = None, model: str | None = None) -> str:
-        response = await asyncio.to_thread(
-            self.client.models.generate_content,
-            model=model or self.default_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0,
-                system_instruction=system,
-            ),
-        )
-        return response.text
+        with start_span(name="gemini_generate"):
+            response = await asyncio.to_thread(
+                self.client.models.generate_content,
+                model=model or self.default_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0,
+                    system_instruction=system,
+                ),
+            )
+            return response.text
 
     async def generate_with_images(
         self,
@@ -183,13 +191,14 @@ class GeminiClient:
             )
 
         client = self.client if use_traced else self._untraced_client
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model or self.default_model,
-            contents=parts,
-            config=types.GenerateContentConfig(temperature=0),
-        )
-        return response.text
+        with start_span(name="gemini_generate_with_images"):
+            response = await asyncio.to_thread(
+                client.models.generate_content,
+                model=model or self.default_model,
+                contents=parts,
+                config=types.GenerateContentConfig(temperature=0),
+            )
+            return response.text
 
 
 class AnthropicClient:
