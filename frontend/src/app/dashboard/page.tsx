@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, useRef, useCallback, memo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  Filter,
   Loader2,
   Network,
 } from "lucide-react";
@@ -82,8 +81,32 @@ export default function DashboardPage() {
 
   const [showSeverityMenu, setShowSeverityMenu] = useState(false);
   const [showTypeMenu, setShowTypeMenu] = useState(false);
+  const [showExecutionModeMenu, setShowExecutionModeMenu] = useState(false);
+  const [showRunMenu, setShowRunMenu] = useState(false);
+  
+  const [executionModeFilter, setExecutionModeFilter] = useState<string>("all");
+  const [runSessionCount, setRunSessionCount] = useState<number>(25);
+  const [runExecutionMode, setRunExecutionMode] = useState<string>("event_summary");
+  const [runForceReprocess, setRunForceReprocess] = useState<boolean>(false);
+  const [runReextractOnly, setRunReextractOnly] = useState<boolean>(false);
+  
   const severityRef = useRef<HTMLDivElement>(null);
   const typeRef = useRef<HTMLDivElement>(null);
+  const executionModeRef = useRef<HTMLDivElement>(null);
+  const runMenuRef = useRef<HTMLDivElement>(null);
+
+  const queryClient = useQueryClient();
+
+  const startAnalysis = useMutation({
+    mutationFn: () => eventAnalysis.start(project!.id, runSessionCount, runForceReprocess, undefined, undefined, runExecutionMode, runReextractOnly),
+    onSuccess: () => {
+      setShowRunMenu(false);
+      // Wait a moment then invalidate
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["pattern-reports", project?.id] });
+      }, 2000);
+    },
+  });
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -93,21 +116,27 @@ export default function DashboardPage() {
       if (typeRef.current && !typeRef.current.contains(event.target as Node)) {
         setShowTypeMenu(false);
       }
+      if (executionModeRef.current && !executionModeRef.current.contains(event.target as Node)) {
+        setShowExecutionModeMenu(false);
+      }
+      if (runMenuRef.current && !runMenuRef.current.contains(event.target as Node)) {
+        setShowRunMenu(false);
+      }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Reset selection when project changes
+  // Reset selection when project or execution mode filter changes
   useEffect(() => {
     setSelectedReportId(null);
     setExpandedPattern(null);
-  }, [project?.id]);
+  }, [project?.id, executionModeFilter]);
 
   // Fetch all reports
   const { data: reports = [], isLoading: reportsLoading } = useQuery({
-    queryKey: ["pattern-reports", project?.id],
-    queryFn: () => eventAnalysis.patterns(project.id),
+    queryKey: ["pattern-reports", project?.id, executionModeFilter],
+    queryFn: () => eventAnalysis.patterns(project!.id, executionModeFilter),
     enabled: !!project?.id && isAuthenticated,
   });
 
@@ -162,18 +191,7 @@ export default function DashboardPage() {
     );
   }
 
-  if (reports.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64 text-center">
-        <Network className="h-10 w-10 text-dark-600/20 mb-3" />
-        <h3 className="text-sm font-medium text-dark-900">No issues found yet</h3>
-        <p className="text-xs text-dark-600/60 mt-1 max-w-xs">
-          Run an Event Summary analysis with 5+ sessions to generate cross-session
-          issue reports.
-        </p>
-      </div>
-    );
-  }
+  const hasReports = reports.length > 0;
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-vanilla-100">
@@ -185,96 +203,243 @@ export default function DashboardPage() {
             Cross-session issues extracted from event-based analysis
           </p>
         </div>
+        <div className="relative" ref={runMenuRef}>
+          <button
+            onClick={() => setShowRunMenu(!showRunMenu)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-dark-900 rounded-xl hover:bg-dark-700 transition-colors active:scale-[0.97]"
+          >
+            Run Analysis
+            <ChevronDown className="h-4 w-4 opacity-70" />
+          </button>
+          
+          {showRunMenu && (
+            <div className="absolute right-0 mt-2 w-72 bg-white border border-dark-900/10 rounded-xl shadow-xl p-4 z-50">
+              <h3 className="text-sm font-semibold text-dark-900 mb-3">Start Analysis Run</h3>
+              
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-dark-600 mb-1.5">Execution Mode</label>
+                  <select 
+                    value={runExecutionMode}
+                    onChange={(e) => setRunExecutionMode(e.target.value)}
+                    className="w-full text-sm border border-dark-900/10 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-dark-900/10 bg-white"
+                  >
+                    <option value="event_summary">Event Summary (LLM)</option>
+                    <option value="embeddings">Embeddings + Clustering</option>
+                  </select>
+                </div>
+                
+                <div>
+                  <label className="block text-xs font-medium text-dark-600 mb-1.5">Session Count</label>
+                  <input 
+                    type="number"
+                    value={runSessionCount}
+                    onChange={(e) => setRunSessionCount(parseInt(e.target.value, 10) || 25)}
+                    className="w-full text-sm border border-dark-900/10 rounded-lg p-2 focus:outline-none focus:ring-2 focus:ring-dark-900/10 bg-white"
+                    min="1"
+                    max="500"
+                  />
+                </div>
+
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={runForceReprocess}
+                    onClick={() => setRunForceReprocess(!runForceReprocess)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      runForceReprocess ? "bg-sky-500" : "bg-vanilla-200"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-3.5 w-3.5 mt-[1px] ml-[1px] rounded-full bg-white shadow-sm ring-1 ring-dark-900/5 transition-transform ${
+                        runForceReprocess ? "translate-x-[14px]" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-xs font-medium text-dark-600">Re-analyze existing sessions</span>
+                </label>
+
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={runReextractOnly}
+                    onClick={() => setRunReextractOnly(!runReextractOnly)}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                      runReextractOnly ? "bg-sky-500" : "bg-vanilla-200"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-3.5 w-3.5 mt-[1px] ml-[1px] rounded-full bg-white shadow-sm ring-1 ring-dark-900/5 transition-transform ${
+                        runReextractOnly ? "translate-x-[14px]" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                  <span className="text-xs font-medium text-dark-600">Use latest summaries (skip re-summarization)</span>
+                </label>
+                
+                {startAnalysis.isSuccess && (
+                  <div className="px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-700 font-medium">
+                    Analysis started. Results will appear shortly.
+                  </div>
+                )}
+                
+                <button
+                  onClick={() => startAnalysis.mutate()}
+                  disabled={startAnalysis.isPending}
+                  className="w-full inline-flex justify-center items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-dark-900 rounded-lg hover:bg-dark-700 transition-colors disabled:opacity-50"
+                >
+                  {startAnalysis.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Start
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Toolbar: Filters */}
-      {reports.length > 0 && (
-        <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
-          <div className="relative" ref={severityRef}>
-            <button
-              onClick={() => {
-                setShowSeverityMenu(!showSeverityMenu);
-                setShowTypeMenu(false);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                severityFilter !== "all"
-                  ? "bg-sky-50 border-sky-200 text-sky-700"
-                  : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
-              }`}
-            >
-              Severity: {severityFilter === "all" ? "All" : severityFilter.charAt(0).toUpperCase() + severityFilter.slice(1)}
-              <ChevronDown className="h-3 w-3 opacity-50" />
-            </button>
-            {showSeverityMenu && (
-              <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
-                {[
-                  { key: "all", label: "All severities" },
-                  { key: "critical", label: "Critical" },
-                  { key: "warning", label: "Warning" },
-                  { key: "info", label: "Info" },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => {
-                      setSeverityFilter(opt.key as SeverityFilterKey);
-                      setShowSeverityMenu(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
-                      severityFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="relative" ref={typeRef}>
-            <button
-              onClick={() => {
-                setShowTypeMenu(!showTypeMenu);
-                setShowSeverityMenu(false);
-              }}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
-                typeFilter !== "all"
-                  ? "bg-sky-50 border-sky-200 text-sky-700"
-                  : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
-              }`}
-            >
-              Type: {typeFilter === "all" ? "All" : typeFilter.charAt(0).toUpperCase() + typeFilter.slice(1)}
-              <ChevronDown className="h-3 w-3 opacity-50" />
-            </button>
-            {showTypeMenu && (
-              <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
-                {[
-                  { key: "all", label: "All types" },
-                  { key: "abandonment", label: "Abandonment" },
-                  { key: "confusion", label: "Confusion" },
-                  { key: "exception", label: "Exception" },
-                ].map((opt) => (
-                  <button
-                    key={opt.key}
-                    onClick={() => {
-                      setTypeFilter(opt.key as TypeFilterKey);
-                      setShowTypeMenu(false);
-                    }}
-                    className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
-                      typeFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+      <div className="shrink-0 flex items-center gap-3 px-6 md:px-10 py-3 bg-white border-b border-dark-900/10">
+        <div className="relative" ref={executionModeRef}>
+          <button
+            onClick={() => {
+              setShowExecutionModeMenu(!showExecutionModeMenu);
+              setShowSeverityMenu(false);
+              setShowTypeMenu(false);
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+              executionModeFilter !== "all"
+                ? "bg-sky-50 border-sky-200 text-sky-700"
+                : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+            }`}
+          >
+            Mode: {executionModeFilter === "all" ? "All" : (executionModeFilter === "event_summary" ? "Event Summary" : "Embeddings")}
+            <ChevronDown className="h-3 w-3 opacity-50" />
+          </button>
+          {showExecutionModeMenu && (
+            <div className="absolute top-full left-0 mt-1 w-48 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
+              {[
+                { key: "all", label: "All modes" },
+                { key: "event_summary", label: "Event Summary" },
+                { key: "embeddings", label: "Embeddings" },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  onClick={() => {
+                    setExecutionModeFilter(opt.key);
+                    setShowExecutionModeMenu(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
+                    executionModeFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-      )}
+
+        {hasReports && (
+          <>
+            <div className="relative" ref={severityRef}>
+              <button
+                onClick={() => {
+                  setShowSeverityMenu(!showSeverityMenu);
+                  setShowTypeMenu(false);
+                  setShowExecutionModeMenu(false);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                  severityFilter !== "all"
+                    ? "bg-sky-50 border-sky-200 text-sky-700"
+                    : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+                }`}
+              >
+                Severity: {severityFilter === "all" ? "All" : severityFilter.charAt(0).toUpperCase() + severityFilter.slice(1)}
+                <ChevronDown className="h-3 w-3 opacity-50" />
+              </button>
+              {showSeverityMenu && (
+                <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
+                  {[
+                    { key: "all", label: "All severities" },
+                    { key: "critical", label: "Critical" },
+                    { key: "warning", label: "Warning" },
+                    { key: "info", label: "Info" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => {
+                        setSeverityFilter(opt.key as SeverityFilterKey);
+                        setShowSeverityMenu(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
+                        severityFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative" ref={typeRef}>
+              <button
+                onClick={() => {
+                  setShowTypeMenu(!showTypeMenu);
+                  setShowSeverityMenu(false);
+                  setShowExecutionModeMenu(false);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                  typeFilter !== "all"
+                    ? "bg-sky-50 border-sky-200 text-sky-700"
+                    : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
+                }`}
+              >
+                Type: {typeFilter === "all" ? "All" : typeFilter.charAt(0).toUpperCase() + typeFilter.slice(1)}
+                <ChevronDown className="h-3 w-3 opacity-50" />
+              </button>
+              {showTypeMenu && (
+                <div className="absolute top-full left-0 mt-1 w-40 bg-white border border-dark-900/10 rounded-lg shadow-lg py-1 z-50">
+                  {[
+                    { key: "all", label: "All types" },
+                    { key: "abandonment", label: "Abandonment" },
+                    { key: "confusion", label: "Confusion" },
+                    { key: "exception", label: "Exception" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      onClick={() => {
+                        setTypeFilter(opt.key as TypeFilterKey);
+                        setShowTypeMenu(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 text-xs hover:bg-vanilla-100 transition-colors ${
+                        typeFilter === opt.key ? "text-sky-600 font-semibold" : "text-dark-900"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </div>
 
       {/* Content */}
       <div className="flex-1 overflow-auto p-6 md:p-10">
-        {(reportLoading || (reports.length > 0 && !selectedReportId)) ? (
+        {!hasReports ? (
+          <div className="flex flex-col items-center justify-center h-64 text-center">
+            <Network className="h-10 w-10 text-dark-600/20 mb-3" />
+            <h3 className="text-sm font-medium text-dark-900">No issues found yet</h3>
+            <p className="text-xs text-dark-600/60 mt-1 max-w-xs">
+              Click &ldquo;Run Analysis&rdquo; above to start an analysis run and generate
+              cross-session issue reports.
+            </p>
+          </div>
+        ) : (reportLoading || !selectedReportId) ? (
           <div className="flex items-center justify-center h-48">
             <Loader2 className="h-6 w-6 animate-spin text-dark-600/40" />
           </div>
