@@ -635,7 +635,6 @@ async def _persist_summaries(
                         **row.session_metadata,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
-                        "event_id_to_timestamp_ms": res.event_id_to_timestamp_ms or {},
                         "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
                         "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     }
@@ -657,7 +656,6 @@ async def _persist_summaries(
                         "distinct_id": rec.distinct_id if rec else None,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
-                        "event_id_to_timestamp_ms": res.event_id_to_timestamp_ms or {},
                         "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
                         "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     },

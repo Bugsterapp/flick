@@ -112,11 +112,11 @@ function NetworkRequestsList({ requests }: { requests: NetworkRequest[] }) {
 
   return (
     <div className="max-h-80 overflow-y-auto">
-      <table className="w-full text-xs font-mono">
+      <table className="w-full text-xs font-mono table-fixed">
         <thead>
           <tr className="text-left text-[10px] text-dark-600/50 uppercase tracking-wider border-b border-dark-900/10">
-            <th className="py-1.5 pr-2">Time</th>
-            <th className="py-1.5 pr-2">Method</th>
+            <th className="py-1.5 pr-2 w-16">Time</th>
+            <th className="py-1.5 pr-2 w-16">Method</th>
             <th className="py-1.5 pr-2">URL</th>
             <th className="py-1.5 pr-2 text-right">Status</th>
             <th className="py-1.5 text-right">Duration</th>

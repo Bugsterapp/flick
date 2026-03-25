@@ -257,7 +257,7 @@ export default function DashboardPage() {
                 <div className="w-full h-1 bg-dark-900/5 rounded-full overflow-hidden">
                   <div
                     className="h-full bg-sky-500 rounded-full transition-all duration-500"
-                    style={{ width: `${Math.max(3, (latestRun?.sessions_processed / Math.max(1, latestRun?.sessions_total)) * 100)}%` }}
+                    style={{ width: `${Math.max(3, ((latestRun?.sessions_processed ?? 0) / Math.max(1, latestRun?.sessions_total ?? 1)) * 100)}%` }}
                   />
                 </div>
               </div>
