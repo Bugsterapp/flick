@@ -7,6 +7,7 @@ import Providers from "./providers";
 const figtree = Figtree({
   subsets: ["latin"],
   variable: "--font-figtree",
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -34,7 +35,12 @@ export const metadata: Metadata = {
     title: "Bugster - Every replay watched. Every bug caught.",
     description:
       "AI-powered bug detection from PostHog session replays. Find rage clicks, broken flows, and UX issues automatically.",
-    images: ["/meta-description.png"],
+    images: [
+      {
+        url: "/meta-description.png",
+        alt: "Bugster AI-powered bug detection from PostHog session replays",
+      },
+    ],
   },
 };
 

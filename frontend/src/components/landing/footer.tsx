@@ -1,5 +1,3 @@
-"use client";
-
 import { Button } from "./ui/button";
 
 export function Footer() {
@@ -12,7 +10,7 @@ export function Footer() {
           {/* Logo Area */}
           <div className="flex flex-col items-start w-[365px] relative">
             <div className="flex items-center gap-2 group mb-6">
-              <img src="/Bugster-Logo.svg" alt="Bugster" className="h-7 md:h-10 w-auto transition-transform group-hover:scale-105" />
+              <img src="/Bugster-Logo.svg" alt="Bugster logo" loading="lazy" className="h-7 md:h-10 w-auto transition-transform group-hover:scale-105" />
             </div>
           </div>
 
@@ -42,11 +40,11 @@ export function Footer() {
 
           {/* Illustration Area */}
           <div className="hidden lg:flex relative flex-row w-[365px] max-[1300px]:w-[320px] max-[1200px]:w-[275px] shrink-0 justify-end">
-              <img src="/image_11.svg" alt="Bugster mascot illustration" 
+              <img src="/image_11.svg" alt="Bugster mascot illustration" loading="lazy"
                   className="absolute top-[-8px] right-[-70px] w-[282px] h-[311px] z-30 object-contain
                       max-[1300px]:w-[247px] max-[1300px]:h-[272px] max-[1300px]:top-[-13px] max-[1300px]:right-[-61px]
                       max-[1200px]:w-[212px] max-[1200px]:h-[234px] max-[1200px]:top-[-6px] max-[1200px]:right-[-53px]" />
-              <img src="/image_3.svg" alt="" 
+              <img src="/image_3.svg" alt="" role="presentation" loading="lazy"
                   className="absolute top-[-4px] right-[-12px] w-[365px] h-[298px] z-10 object-contain
                       max-[1300px]:w-[320px] max-[1300px]:h-[261px] max-[1300px]:top-[-13px] max-[1300px]:right-[-10px]
                       max-[1200px]:w-[275px] max-[1200px]:h-[224px] max-[1200px]:top-[1px] max-[1200px]:right-[-9px]" />

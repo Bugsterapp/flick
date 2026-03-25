@@ -1,5 +1,3 @@
-"use client";
-
 import { SectionWrapper } from "./ui/section-wrapper";
 import { FadeIn, StaggerContainer, StaggerItem } from "./ui/fade-in";
 import { SpotlightCard } from "./ui/spotlight-card";

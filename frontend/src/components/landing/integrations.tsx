@@ -1,5 +1,3 @@
-"use client";
-
 import { SectionWrapper } from "./ui/section-wrapper";
 import { FadeIn, StaggerContainer, StaggerItem } from "./ui/fade-in";
 import { SpotlightCard } from "./ui/spotlight-card";
@@ -30,10 +28,10 @@ const EmailIcon = () => (
 );
 
 const integrations = [
-  { name: "PostHog", description: "Session replays", icon: <img src="/posthog_logo.svg" alt="PostHog" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
-  { name: "Slack", description: "Bug alerts", icon: <img src="/slack_logo.png" alt="Slack" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
-  { name: "Linear", description: "Issue tracking", icon: <img src="/linearlogo.svg" alt="Linear" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
-  { name: "Email", description: "User alerts", icon: <img src="/gmail_logo.png" alt="Email" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
+  { name: "PostHog", description: "Session replays", icon: <img src="/posthog_logo.svg" alt="PostHog logo" loading="lazy" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
+  { name: "Slack", description: "Bug alerts", icon: <img src="/slack_logo.png" alt="Slack logo" loading="lazy" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
+  { name: "Linear", description: "Issue tracking", icon: <img src="/linearlogo.svg" alt="Linear logo" loading="lazy" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
+  { name: "Email", description: "User alerts", icon: <img src="/gmail_logo.png" alt="Gmail logo" loading="lazy" className="h-8 w-8 opacity-80 mix-blend-multiply" style={{ filter: "brightness(0)" }} /> },
 ];
 
 export function Integrations() {
