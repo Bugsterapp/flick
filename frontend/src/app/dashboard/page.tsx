@@ -98,7 +98,7 @@ export default function DashboardPage() {
   const queryClient = useQueryClient();
 
   const startAnalysis = useMutation({
-    mutationFn: () => eventAnalysis.start(project!.id, runSessionCount, runForceReprocess, undefined, undefined, runExecutionMode, runReextractOnly),
+    mutationFn: () => eventAnalysis.start(project!.id, runSessionCount, runForceReprocess, undefined, project?.analysis_filters ?? undefined, runExecutionMode, runReextractOnly),
     onSuccess: () => {
       setShowRunMenu(false);
       // Wait a moment then invalidate
