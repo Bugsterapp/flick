@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import sentry_sdk
-from sqlalchemy import select
+from sqlalchemy import desc, select
 
 from app.config import settings as app_settings
 from app.database import async_session, db_retry
@@ -98,6 +98,8 @@ async def run_event_summary_pipeline(
     force_reprocess: bool = False,
     session_ids: Optional[list[str]] = None,
     filters: Optional[dict] = None,
+    execution_mode: str = "event_summary",
+    reextract_only: bool = False,
 ) -> None:
     """Run the full event-based summary pipeline for a project."""
     project_uuid = uuid.UUID(project_id)
@@ -105,151 +107,213 @@ async def run_event_summary_pipeline(
     t_start = time.monotonic()
 
     try:
-        async with async_session() as db:
-            project, posthog, retrieval_client = await _load_clients(project_id, db)
+        gemini_client = create_gemini_genai_client(app_settings.GEMINI_API_KEY)
 
-            result = await db.execute(
-                select(AnalysisRun).where(AnalysisRun.id == run_uuid)
+        if reextract_only:
+            # ---------------------------------------------------------------
+            # Fast path: load existing summaries from DB, skip discovery +
+            # summarisation, jump straight to pattern extraction.
+            # ---------------------------------------------------------------
+            update_run_progress(
+                run_id=run_id,
+                phase="loading_summaries",
+                message=f"Loading latest {session_count} summaries from database",
+                current_session_index=0,
+                current_session_total=session_count,
             )
-            run = result.scalar_one_or_none()
-            if not run:
-                logger.error("Analysis run %s not found", run_id)
+
+            summaries_from_db = await _load_existing_summaries(project_uuid, session_count)
+            if not summaries_from_db:
+                logger.info("Reextract [%s]: no existing summaries found", run_id)
+                async with async_session() as db:
+                    run_obj = await db.get(AnalysisRun, run_uuid)
+                    if run_obj:
+                        run_obj.status = "completed"
+                        run_obj.sessions_total = 0
+                        await db.commit()
+                complete_run_progress(run_id, issues_found=0)
                 return
 
-        # Phase 0: Discovery
-        update_run_progress(
-            run_id=run_id,
-            phase="event_discovery",
-            message="Discovering sessions for event-based analysis",
-            current_session_index=0,
-            current_session_total=session_count,
-        )
+            successful_summaries: dict[str, SingleSessionSummary] = {}
+            session_metadata_map: dict[str, dict[str, Any]] = {}
+            event_urls: dict[str, dict[str, str]] = {}
 
-        recordings = await _discover(
-            retrieval_client=retrieval_client,
-            project_id=project_uuid,
-            session_count=min(session_count, MAX_SESSIONS_TO_SUMMARIZE),
-            force_reprocess=force_reprocess,
-            session_ids=session_ids,
-            filters=filters,
-        )
+            for row in summaries_from_db:
+                sid = row.session_id
+                try:
+                    successful_summaries[sid] = SingleSessionSummary.model_validate(row.summary)
+                except Exception:
+                    logger.warning("Reextract: could not parse summary for session %s, skipping", sid)
+                    continue
+                session_metadata_map[sid] = {
+                    "replay_url": row.replay_url,
+                    **(row.session_metadata or {}),
+                }
+                event_urls[sid] = row.url_mapping or {}
 
-        if not recordings:
-            logger.info("Event pipeline [%s]: no eligible sessions found", run_id)
+            total_loaded = len(successful_summaries)
+            logger.info("Reextract [%s]: loaded %d summaries from DB", run_id, total_loaded)
+
             async with async_session() as db:
                 run_obj = await db.get(AnalysisRun, run_uuid)
                 if run_obj:
-                    run_obj.status = "completed"
-                    run_obj.sessions_total = 0
+                    run_obj.sessions_total = total_loaded
                     await db.commit()
-            complete_run_progress(run_id, issues_found=0)
-            return
 
-        async with async_session() as db:
-            run_obj = await db.get(AnalysisRun, run_uuid)
-            if run_obj:
-                run_obj.sessions_total = len(recordings)
-                await db.commit()
+            event_timestamps: dict[str, dict[str, int]] = {}
+            event_contexts: dict[str, dict[str, dict]] = {}
 
-        # Phase 1+2: Fetch events, preprocess, and summarise each session
-        gemini_client = create_gemini_genai_client(app_settings.GEMINI_API_KEY)
+        else:
+            # ---------------------------------------------------------------
+            # Full path: discover, summarise, then extract patterns.
+            # ---------------------------------------------------------------
+            async with async_session() as db:
+                project, posthog, retrieval_client = await _load_clients(project_id, db)
 
-        session_results: dict[str, SessionSummaryResult] = {}
-        session_metadata_map: dict[str, dict[str, Any]] = {}
+                result = await db.execute(
+                    select(AnalysisRun).where(AnalysisRun.id == run_uuid)
+                )
+                run = result.scalar_one_or_none()
+                if not run:
+                    logger.error("Analysis run %s not found", run_id)
+                    return
 
-        validation_phase = (
-            "event_summarisation_and_validation"
-            if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED
-            else "event_summarisation"
-        )
-
-        for batch_start in range(0, len(recordings), BATCH_SIZE):
-            batch = recordings[batch_start:batch_start + BATCH_SIZE]
-            phase_msg = (
-                f"Summarising & validating sessions"
-                if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED
-                else f"Summarising sessions"
-            )
+            # Phase 0: Discovery
             update_run_progress(
                 run_id=run_id,
-                phase=validation_phase,
-                message=f"{phase_msg} {batch_start + 1}-{min(batch_start + BATCH_SIZE, len(recordings))}/{len(recordings)}",
-                current_session_index=batch_start + 1,
-                current_session_total=len(recordings),
+                phase="event_discovery",
+                message="Discovering sessions for event-based analysis",
+                current_session_index=0,
+                current_session_total=session_count,
             )
 
-            tasks = [
-                _process_single_session(
-                    retrieval_client=retrieval_client,
-                    posthog=posthog,
-                    gemini_client=gemini_client,
-                    recording=rec,
-                    project_id=project_uuid,
-                )
-                for rec in batch
-            ]
-            results = await asyncio.gather(*tasks, return_exceptions=True)
-
-            for rec, res in zip(batch, results):
-                if isinstance(res, Exception):
-                    sentry_sdk.capture_exception(res)
-                    logger.error("Event pipeline: session %s failed — %s", rec.id, res)
-                    session_results[rec.id] = SessionSummaryResult(
-                        session_id=rec.id, status="failed", error=str(res),
-                    )
-                else:
-                    session_results[rec.id] = res
-                    if res.summary:
-                        session_metadata_map[rec.id] = {
-                            "replay_url": _get_replay_url(posthog, rec),
-                            "distinct_id": rec.distinct_id,
-                            "person_display": _person_display(rec),
-                            "start_url": rec.start_url,
-                            "start_time": rec.start_time,
-                        }
-
-            # Persist batch to DB
-            await _persist_summaries(
+            recordings = await _discover(
+                retrieval_client=retrieval_client,
                 project_id=project_uuid,
-                run_id=run_uuid,
-                results=[session_results[rec.id] for rec in batch],
-                recordings={rec.id: rec for rec in batch},
-                posthog=posthog,
+                session_count=min(session_count, MAX_SESSIONS_TO_SUMMARIZE),
+                force_reprocess=force_reprocess,
+                session_ids=session_ids,
+                filters=filters,
             )
 
-        # Check failure ratio
-        succeeded = [r for r in session_results.values() if r.status == "success"]
-        if len(recordings) > 0 and len(succeeded) / len(recordings) < FAILED_SESSION_SUMMARIES_MIN_RATIO:
-            logger.error(
-                "Event pipeline [%s]: too many sessions failed (%d/%d)",
-                run_id, len(recordings) - len(succeeded), len(recordings),
+            if not recordings:
+                logger.info("Event pipeline [%s]: no eligible sessions found", run_id)
+                async with async_session() as db:
+                    run_obj = await db.get(AnalysisRun, run_uuid)
+                    if run_obj:
+                        run_obj.status = "completed"
+                        run_obj.sessions_total = 0
+                        await db.commit()
+                complete_run_progress(run_id, issues_found=0)
+                return
+
+            async with async_session() as db:
+                run_obj = await db.get(AnalysisRun, run_uuid)
+                if run_obj:
+                    run_obj.sessions_total = len(recordings)
+                    await db.commit()
+
+            # Phase 1+2: Fetch events, preprocess, and summarise each session
+            session_results: dict[str, SessionSummaryResult] = {}
+            session_metadata_map = {}
+
+            validation_phase = (
+                "event_summarisation_and_validation"
+                if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED
+                else "event_summarisation"
             )
 
-        # Phase 4: Cross-session pattern extraction
+            for batch_start in range(0, len(recordings), BATCH_SIZE):
+                batch = recordings[batch_start:batch_start + BATCH_SIZE]
+                phase_msg = (
+                    f"Summarising & validating sessions"
+                    if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED
+                    else f"Summarising sessions"
+                )
+                update_run_progress(
+                    run_id=run_id,
+                    phase=validation_phase,
+                    message=f"{phase_msg} {batch_start + 1}-{min(batch_start + BATCH_SIZE, len(recordings))}/{len(recordings)}",
+                    current_session_index=batch_start + 1,
+                    current_session_total=len(recordings),
+                )
+
+                tasks = [
+                    _process_single_session(
+                        retrieval_client=retrieval_client,
+                        posthog=posthog,
+                        gemini_client=gemini_client,
+                        recording=rec,
+                        project_id=project_uuid,
+                    )
+                    for rec in batch
+                ]
+                results = await asyncio.gather(*tasks, return_exceptions=True)
+
+                for rec, res in zip(batch, results):
+                    if isinstance(res, Exception):
+                        sentry_sdk.capture_exception(res)
+                        logger.error("Event pipeline: session %s failed — %s", rec.id, res)
+                        session_results[rec.id] = SessionSummaryResult(
+                            session_id=rec.id, status="failed", error=str(res),
+                        )
+                    else:
+                        session_results[rec.id] = res
+                        if res.summary:
+                            session_metadata_map[rec.id] = {
+                                "replay_url": _get_replay_url(posthog, rec),
+                                "distinct_id": rec.distinct_id,
+                                "person_display": _person_display(rec),
+                                "start_url": rec.start_url,
+                                "start_time": rec.start_time,
+                            }
+
+                # Persist batch to DB
+                await _persist_summaries(
+                    project_id=project_uuid,
+                    run_id=run_uuid,
+                    results=[session_results[rec.id] for rec in batch],
+                    recordings={rec.id: rec for rec in batch},
+                    posthog=posthog,
+                )
+
+            # Check failure ratio
+            succeeded = [r for r in session_results.values() if r.status == "success"]
+            if len(recordings) > 0 and len(succeeded) / len(recordings) < FAILED_SESSION_SUMMARIES_MIN_RATIO:
+                logger.error(
+                    "Event pipeline [%s]: too many sessions failed (%d/%d)",
+                    run_id, len(recordings) - len(succeeded), len(recordings),
+                )
+
+            successful_summaries = {
+                r.session_id: r.summary
+                for r in succeeded
+                if r.summary is not None
+            }
+
+            event_timestamps = {}
+            event_urls = {}
+            event_contexts = {}
+            for r in succeeded:
+                if r.summary is not None:
+                    event_timestamps[r.session_id] = r.event_id_to_timestamp_ms
+                    event_urls[r.session_id] = r.url_mapping
+                    event_contexts[r.session_id] = r.event_id_to_context
+
+            total_loaded = len(successful_summaries)
+
+        # ---------------------------------------------------------------
+        # Phase 4: Cross-session pattern extraction (shared by both paths)
+        # ---------------------------------------------------------------
         pattern_report_id: Optional[str] = None
-        successful_summaries = {
-            r.session_id: r.summary
-            for r in succeeded
-            if r.summary is not None
-        }
-
-        # Build per-session event lookups for pattern enrichment
-        event_timestamps: dict[str, dict[str, int]] = {}
-        event_urls: dict[str, dict[str, str]] = {}
-        event_contexts: dict[str, dict[str, dict]] = {}
-        for r in succeeded:
-            if r.summary is not None:
-                event_timestamps[r.session_id] = r.event_id_to_timestamp_ms
-                event_urls[r.session_id] = r.url_mapping
-                event_contexts[r.session_id] = r.event_id_to_context
 
         if len(successful_summaries) >= GROUP_SUMMARIES_MIN_SESSIONS:
             update_run_progress(
                 run_id=run_id,
                 phase="pattern_extraction",
                 message=f"Extracting patterns from {len(successful_summaries)} sessions",
-                current_session_index=len(recordings),
-                current_session_total=len(recordings),
+                current_session_index=total_loaded,
+                current_session_total=total_loaded,
             )
             try:
                 with start_span(name=f"pattern_extraction [{len(successful_summaries)} sessions]"):
@@ -261,12 +325,14 @@ async def run_event_summary_pipeline(
                         event_timestamps=event_timestamps,
                         event_urls=event_urls,
                         event_contexts=event_contexts,
+                        execution_mode=execution_mode,
                     )
                 pattern_report_id = await _persist_pattern_report(
                     project_id=project_uuid,
                     run_id=run_uuid,
                     report=report,
                     session_ids=list(successful_summaries.keys()),
+                    execution_mode=execution_mode,
                 )
                 logger.info(
                     "Event pipeline [%s]: extracted %d patterns from %d sessions",
@@ -279,8 +345,8 @@ async def run_event_summary_pipeline(
         # Complete
         elapsed_s = time.monotonic() - t_start
         logger.info(
-            "Event pipeline [%s]: completed in %.1fs — %d/%d sessions, %s patterns",
-            run_id, elapsed_s, len(succeeded), len(recordings),
+            "Event pipeline [%s]: completed in %.1fs — %d sessions, %s patterns",
+            run_id, elapsed_s, total_loaded,
             len(report.patterns) if pattern_report_id else "no",
         )
 
@@ -290,8 +356,8 @@ async def run_event_summary_pipeline(
                 from datetime import datetime, timezone
                 run_obj.status = "completed"
                 run_obj.completed_at = datetime.now(timezone.utc)
-                run_obj.sessions_processed = len(recordings)
-                run_obj.issues_found = sum(
+                run_obj.sessions_processed = total_loaded
+                run_obj.issues_found = 0 if reextract_only else sum(
                     _count_issues(r.summary) for r in succeeded if r.summary
                 )
                 await db.commit()
@@ -458,6 +524,25 @@ def _cleanup_dir(path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Load existing summaries (for reextract_only mode)
+# ---------------------------------------------------------------------------
+
+async def _load_existing_summaries(
+    project_id: uuid.UUID,
+    limit: int,
+) -> list[EventSessionSummary]:
+    """Load the latest N session summaries from the DB."""
+    async with async_session() as db:
+        result = await db.execute(
+            select(EventSessionSummary)
+            .where(EventSessionSummary.project_id == project_id)
+            .order_by(desc(EventSessionSummary.created_at))
+            .limit(limit)
+        )
+        return list(result.scalars().all())
+
+
+# ---------------------------------------------------------------------------
 # Discovery
 # ---------------------------------------------------------------------------
 
@@ -576,6 +661,7 @@ async def _persist_pattern_report(
     run_id: uuid.UUID,
     report: Any,
     session_ids: list[str],
+    execution_mode: str,
 ) -> str:
     report_id = str(uuid.uuid4())
 
@@ -590,6 +676,7 @@ async def _persist_pattern_report(
             sessions_analyzed=report.sessions_analyzed,
             sessions_succeeded=report.sessions_succeeded,
             model_used=PATTERN_MODEL,
+            execution_mode=execution_mode,
         ))
 
     await db_retry(_do)
