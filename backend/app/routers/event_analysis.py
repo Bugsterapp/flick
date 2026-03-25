@@ -124,7 +124,10 @@ async def start_event_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
-    filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
+    base_filters = dict(project.analysis_filters) if project.analysis_filters else {}
+    request_filters = req.filters.model_dump(exclude_none=True) if req.filters else {}
+    merged = {**base_filters, **request_filters}
+    filters_dict = merged or None
 
     from app.workers.event_summary_pipeline import run_event_summary_pipeline
 
