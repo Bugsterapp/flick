@@ -93,6 +93,7 @@ class PatternExample(BaseModel):
     event_id: str
     description: str
     timestamp: Optional[str] = None
+    session_start_time: Optional[str] = None
     replay_offset_ms: Optional[int] = None
     current_url: Optional[str] = None
     element_tag: Optional[str] = None

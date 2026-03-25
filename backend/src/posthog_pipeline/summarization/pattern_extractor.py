@@ -1267,11 +1267,14 @@ def _build_final_patterns(
             # Per-event URL (fall back to session start_url)
             current_url = ctx.get("current_url") or meta.get("start_url")
 
+            session_start_str = session_start if isinstance(session_start, str) else None
+
             examples.append(PatternExample(
                 session_id=sid,
                 event_id=eid,
                 description=m.get("description", ""),
-                timestamp=timestamp_str,
+                timestamp=timestamp_str or session_start_str,
+                session_start_time=session_start_str,
                 replay_offset_ms=replay_offset_ms,
                 current_url=current_url,
                 element_tag=ctx.get("element_tag"),

@@ -7,7 +7,7 @@ import uuid
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Any, Optional
 from urllib.parse import urlparse, urlunparse
 
 import httpx
@@ -43,7 +43,9 @@ from src.posthog_pipeline.ingestion.session_discovery import (
     MIN_SESSION_DURATION_S,
     SessionDiscoveryContext,
 )
+from app.models.event_session_summary import EventSessionSummary
 from app.models.project_context import ProjectContext
+from app.models.session_pattern_report import SessionPatternReport
 from app.models.session_rule import SessionRule
 from src.posthog_pipeline.verification.product_context import render_product_context
 
@@ -129,23 +131,24 @@ async def _tag_session_in_posthog(
         return
 
     try:
-        creds_result = await db.execute(
-            select(IntegrationCredential).where(
-                IntegrationCredential.project_id == project_id,
-                IntegrationCredential.type == "posthog",
+        with db.no_autoflush:
+            creds_result = await db.execute(
+                select(IntegrationCredential).where(
+                    IntegrationCredential.project_id == project_id,
+                    IntegrationCredential.type == "posthog",
+                )
             )
-        )
-        credentials = creds_result.scalar_one_or_none()
-        if not credentials:
-            return
+            credentials = creds_result.scalar_one_or_none()
+            if not credentials:
+                return
 
-        project_api_key = (credentials.config or {}).get("posthog_project_api_key")
-        if not project_api_key:
-            return
+            project_api_key = (credentials.config or {}).get("posthog_project_api_key")
+            if not project_api_key:
+                return
 
-        project = await db.get(Project, project_id)
-        if not project or not project.posthog_host:
-            return
+            project = await db.get(Project, project_id)
+            if not project or not project.posthog_host:
+                return
 
         capture_url = f"{project.posthog_host.rstrip('/')}/capture/"
         payload = {
@@ -602,8 +605,17 @@ async def process_replays(
                         )
                         db.add(log)
                     elif isinstance(result, SessionResult):
-                        await _persist_session_result(db, result, rec, project.id, run)
-                        total_issues_found += len(result.issues)
+                        try:
+                            await _persist_session_result(db, result, rec, project.id, run)
+                            total_issues_found += len(result.issues)
+                        except Exception as persist_err:
+                            logger.error(
+                                "Failed to persist session %s: %s",
+                                rec.id, persist_err,
+                            )
+                            sentry_sdk.capture_exception(persist_err)
+                            await db.rollback()
+                            db.add(run)
 
                 run.sessions_processed = min(i + batch_size, len(recordings))
                 run.issues_found = total_issues_found
@@ -640,6 +652,15 @@ async def process_replays(
                 f"{len(already_processed)} excluded (already processed), "
                 f"{total_issues_found} issues found"
             )
+
+            if forced_rule_id and run.triggered_rule_id:
+                try:
+                    await aggregate_research_agent_report(db, run, project.id)
+                    await db.commit()
+                except Exception as e:
+                    sentry_sdk.capture_exception(e)
+                    logger.error("Failed to aggregate research agent report: %s", e)
+
             complete_run_progress(run_id, issues_found=total_issues_found)
 
         except PostHogPermissionError as e:
@@ -662,8 +683,13 @@ async def _persist_session_result(
     project_id: uuid.UUID, run: AnalysisRun,
 ) -> None:
     """Write a SessionResult to the database (issues, logs, session summary)."""
-    # Persist session summary if we have clip summaries
-    if session_result.clip_summaries and session_result.status == "success":
+    # Persist session summary if we have clip summaries (skip for custom rules —
+    # they don't need a generic SessionSummary, only the EventSessionSummary below)
+    if (
+        session_result.clip_summaries
+        and session_result.status == "success"
+        and session_result.detection_source != "custom_rule"
+    ):
         try:
             await _persist_session_summary(
                 db=db,
@@ -674,6 +700,21 @@ async def _persist_session_result(
         except Exception as e:
             logger.warning(
                 "Failed to persist session summary for %s: %s",
+                session_result.session_id, e,
+            )
+
+    if session_result.detection_source == "custom_rule" and session_result.status == "success":
+        try:
+            await _persist_custom_rule_event_summary(
+                db=db,
+                project_id=project_id,
+                run=run,
+                session_result=session_result,
+                recording=recording,
+            )
+        except Exception as e:
+            logger.warning(
+                "Failed to persist EventSessionSummary for custom_rule session %s: %s",
                 session_result.session_id, e,
             )
 
@@ -808,6 +849,236 @@ async def _persist_session_summary(
             session_id=session_result.session_id,
             **fields,
         ))
+
+
+async def _persist_custom_rule_event_summary(
+    db,
+    project_id: uuid.UUID,
+    run: AnalysisRun,
+    session_result: SessionResult,
+    recording: SessionRecordingMetadata,
+) -> None:
+    """Create a minimal EventSessionSummary for a custom-rule session.
+
+    Stores the raw issues inside the summary JSONB so that the aggregation
+    step can reconstruct a SessionPatternReport without keeping everything
+    in memory (important for the Cloud Tasks path).
+    """
+    session_meta = dict(session_result.session_metadata or {})
+    if not session_meta.get("start_time") and recording.start_time:
+        session_meta["start_time"] = recording.start_time
+    if not session_meta.get("end_time") and recording.end_time:
+        session_meta["end_time"] = recording.end_time
+    clip_summary = session_result.clip_summaries[0] if session_result.clip_summaries else ""
+    embed_url = session_result.replay_url
+    embed_token = None
+    if session_result.issues:
+        embed_token = session_result.issues[0].get("replay_embed_token")
+
+    def _jsonable(obj: Any) -> Any:
+        if isinstance(obj, uuid.UUID):
+            return str(obj)
+        if isinstance(obj, dict):
+            return {k: _jsonable(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [_jsonable(v) for v in obj]
+        return obj
+
+    summary_json = {
+        "segments": [],
+        "segment_outcomes": [],
+        "session_outcome": {
+            "description": clip_summary or "Custom rule analysis",
+            "success": None,
+        },
+        "research_agent_issues": _jsonable(session_result.issues),
+    }
+
+    result = await db.execute(
+        select(EventSessionSummary).where(
+            EventSessionSummary.project_id == project_id,
+            EventSessionSummary.session_id == session_result.session_id,
+        )
+    )
+    existing = result.scalar_one_or_none()
+
+    if existing:
+        existing.summary = summary_json
+        existing.run_id = run.id
+        existing.replay_url = embed_url
+        existing.replay_embed_token = embed_token
+        existing.session_metadata = _jsonable(session_meta)
+        existing.event_count = 0
+    else:
+        db.add(EventSessionSummary(
+            project_id=project_id,
+            run_id=run.id,
+            session_id=session_result.session_id,
+            summary=summary_json,
+            model_used="custom_rule",
+            event_count=0,
+            session_metadata=_jsonable(session_meta),
+            replay_url=embed_url,
+            replay_embed_token=embed_token,
+        ))
+
+
+_SEVERITY_RANK = {"critical": 3, "warning": 2, "info": 1}
+
+
+async def aggregate_research_agent_report(
+    db,
+    run: AnalysisRun,
+    project_id: uuid.UUID,
+) -> Optional[str]:
+    """Create or update the fixed SessionPatternReport for the research agent
+    that triggered this run.  Returns the report id or None."""
+
+    rule_id = run.triggered_rule_id
+    if not rule_id:
+        return None
+
+    rule_result = await db.execute(
+        select(SessionRule).where(SessionRule.id == rule_id)
+    )
+    rule = rule_result.scalar_one_or_none()
+    if not rule:
+        logger.warning("Research agent rule %s not found, skipping aggregation", rule_id)
+        return None
+
+    summaries_result = await db.execute(
+        select(EventSessionSummary).where(
+            EventSessionSummary.run_id == run.id,
+            EventSessionSummary.project_id == project_id,
+        )
+    )
+    summaries = summaries_result.scalars().all()
+
+    new_issues: list[dict] = []
+    new_session_ids: set[str] = set()
+    for s in summaries:
+        issues = (s.summary or {}).get("research_agent_issues", [])
+        for issue in issues:
+            new_issues.append(issue)
+            new_session_ids.add(s.session_id)
+
+    if not new_issues:
+        logger.info("No custom-rule issues found for run %s, skipping aggregation", run.id)
+        return None
+
+    report_result = await db.execute(
+        select(SessionPatternReport).where(
+            SessionPatternReport.session_rule_id == rule_id,
+        )
+    )
+    report = report_result.scalar_one_or_none()
+
+    existing_patterns: dict[str, dict] = {}
+    existing_session_ids: set[str] = set()
+    if report:
+        for p in (report.patterns or {}).get("patterns", []):
+            existing_patterns[p["pattern_id"]] = p
+        existing_session_ids = set(report.session_ids or [])
+
+    for issue in new_issues:
+        issue_type = issue.get("type", "unknown")
+        pattern_id = f"ra_{issue_type}"
+        tech = issue.get("technical_details", {})
+        meta = issue.get("session_metadata", {})
+
+        example = {
+            "session_id": issue.get("session_id", ""),
+            "event_id": tech.get("grouping_key", str(uuid.uuid4())[:8]),
+            "description": issue.get("title", ""),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "session_start_time": meta.get("start_time"),
+            "replay_offset_ms": tech.get("replay_timestamp_ms"),
+            "current_url": tech.get("page_pattern"),
+            "element_tag": issue.get("affected_element"),
+            "element_text": None,
+            "element_ids": None,
+            "event_type": issue_type,
+            "distinct_id": meta.get("distinct_id"),
+            "person_display": meta.get("person_display"),
+            "replay_url": issue.get("replay_url"),
+        }
+
+        if pattern_id in existing_patterns:
+            pattern = existing_patterns[pattern_id]
+            existing_examples = pattern.get("examples", [])
+            dupe = any(
+                e.get("session_id") == example["session_id"]
+                and e.get("event_id") == example["event_id"]
+                for e in existing_examples
+            )
+            if not dupe:
+                existing_examples.append(example)
+                pattern["examples"] = existing_examples
+                pattern["total_example_count"] = len(existing_examples)
+                affected_sessions = {e.get("session_id") for e in existing_examples}
+                pattern["affected_session_count"] = len(affected_sessions)
+                sev = issue.get("severity", "warning")
+                if _SEVERITY_RANK.get(sev, 0) > _SEVERITY_RANK.get(pattern.get("severity", "info"), 0):
+                    pattern["severity"] = sev
+        else:
+            type_label = issue_type.replace("_", " ").title()
+            existing_patterns[pattern_id] = {
+                "pattern_id": pattern_id,
+                "name": f"{rule.name} — {type_label}",
+                "description": issue.get("description", ""),
+                "severity": issue.get("severity", "warning"),
+                "pattern_type": _map_issue_type_to_pattern_type(issue_type),
+                "affected_session_count": 1,
+                "total_example_count": 1,
+                "examples": [example],
+            }
+
+    all_session_ids = existing_session_ids | new_session_ids
+    patterns_blob = {
+        "patterns": list(existing_patterns.values()),
+        "sessions_analyzed": len(all_session_ids),
+        "sessions_succeeded": len(all_session_ids),
+        "unmatched_session_ids": [],
+    }
+
+    if report:
+        report.patterns = patterns_blob
+        report.session_ids = list(all_session_ids)
+        report.sessions_analyzed = len(all_session_ids)
+        report.sessions_succeeded = len(all_session_ids)
+        report.run_id = run.id
+    else:
+        report = SessionPatternReport(
+            project_id=project_id,
+            run_id=run.id,
+            session_rule_id=rule_id,
+            title=rule.name,
+            session_ids=list(all_session_ids),
+            patterns=patterns_blob,
+            sessions_analyzed=len(all_session_ids),
+            sessions_succeeded=len(all_session_ids),
+            model_used="custom_rule",
+            execution_mode="research_agent",
+        )
+        db.add(report)
+
+    logger.info(
+        "Research agent report for rule %s: %d patterns, %d sessions",
+        rule.name, len(existing_patterns), len(all_session_ids),
+    )
+    return str(report.id)
+
+
+def _map_issue_type_to_pattern_type(issue_type: str) -> str:
+    mapping = {
+        "broken_flow": "exception",
+        "ux_confusion": "confusion",
+        "performance_block": "exception",
+        "silent_failure": "exception",
+        "abandoned_journey": "abandonment",
+        "repeated_friction": "confusion",
+    }
+    return mapping.get(issue_type, "confusion")
 
 
 _CONTEXT_WINDOW_BEFORE_MS = 30_000  # 30s before bug moment
@@ -1028,7 +1299,7 @@ def _llm_issues_to_issue_dicts(
                 tech["context_filter_mode"] = "all_fallback"
 
         results.append({
-            "project_id": project_id,
+            "project_id": str(project_id),
             "session_id": session_id,
             "type": issue_type,
             "severity": issue_data.get("severity", "warning"),
