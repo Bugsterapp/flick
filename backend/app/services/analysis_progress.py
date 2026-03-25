@@ -110,6 +110,14 @@ async def try_complete_run(run_id: str) -> bool:
         run.issues_found = 0
         await db.commit()
 
+        if run.triggered_rule_id:
+            try:
+                from app.workers.replay_processor import aggregate_research_agent_report
+                await aggregate_research_agent_report(db, run, run.project_id)
+                await db.commit()
+            except Exception:
+                logger.exception("Failed to aggregate research agent report for run %s", run_id)
+
         complete_run_progress(run_id, issues_found=0)
         logger.info("Run %s completed: %d sessions", run_id, processed_count)
         return True
