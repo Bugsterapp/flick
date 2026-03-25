@@ -7,7 +7,7 @@ import { Button } from "./ui/button";
 import { Check } from "lucide-react";
 
 export function Pricing() {
-  const [sessions, setSessions] = useState(50000);
+  const [sessions, setSessions] = useState(5000);
   const costPerSession = 0.02;
   const MIN_SESSIONS = 5000;
   const MAX_SESSIONS = 100000;
