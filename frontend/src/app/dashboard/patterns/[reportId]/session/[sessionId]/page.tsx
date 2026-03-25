@@ -36,7 +36,7 @@ export default function PatternSessionDetailPage() {
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
 
   // Queries
-  const { data: report } = useQuery({
+  const { data: report, isFetched: reportFetched } = useQuery({
     queryKey: ["pattern-report", project?.id, reportId],
     queryFn: () => eventAnalysis.getPattern(project.id, reportId as string),
     enabled: !!project?.id && !!reportId && isAuthenticated,
@@ -106,12 +106,7 @@ export default function PatternSessionDetailPage() {
     embedFixAttempted.current = false;
   }, [sessionId]);
 
-  // Redirect to dashboard if project changed and report doesn't match
-  useEffect(() => {
-    if (project?.id && report && !matchingPattern) {
-      router.replace("/dashboard");
-    }
-  }, [project?.id, report, matchingPattern, router]);
+  const patternNotFound = reportFetched && report && !matchingPattern;
 
   // Callbacks (must be before early returns to maintain hooks order)
   const handleCopyBugReport = useCallback(() => {
@@ -215,10 +210,12 @@ export default function PatternSessionDetailPage() {
     );
   }
 
-  if (!summary) {
+  if (!summary || patternNotFound) {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-vanilla-100">
-        <p className="text-sm text-dark-600/60">Session summary not found</p>
+        <p className="text-sm text-dark-600/60">
+          {patternNotFound ? "Pattern not found in this report" : "Session summary not found"}
+        </p>
         <button
           onClick={() => router.back()}
           className="mt-4 text-sm text-sky-600 hover:text-sky-700"
