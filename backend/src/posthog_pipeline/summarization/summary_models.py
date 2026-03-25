@@ -120,6 +120,7 @@ class PatternReport(BaseModel):
     patterns: list[ExtractedPattern] = Field(default_factory=list)
     sessions_analyzed: int = 0
     sessions_succeeded: int = 0
+    unmatched_session_ids: list[str] = Field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------
