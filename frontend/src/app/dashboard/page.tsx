@@ -140,43 +140,105 @@ export default function DashboardPage() {
     enabled: !!project?.id && isAuthenticated,
   });
 
-  // Auto-select latest report
+  const researchAgentReportIds = useMemo(
+    () => reports.filter((r) => r.execution_mode === "research_agent").map((r) => r.id),
+    [reports],
+  );
+
+  const latestGenericReportId = useMemo(
+    () => reports.find((r) => r.execution_mode !== "research_agent")?.id ?? null,
+    [reports],
+  );
+
+  // Auto-select: pick the latest generic report so both worlds are visible
   useEffect(() => {
     if (reports.length > 0 && !selectedReportId) {
-      setSelectedReportId(reports[0].id);
+      setSelectedReportId(latestGenericReportId ?? reports[0].id);
     }
-  }, [reports, selectedReportId]);
+  }, [reports, selectedReportId, latestGenericReportId]);
 
-  // Fetch selected report detail
+  // Fetch selected report detail (generic or whichever is selected)
   const { data: selectedReport, isLoading: reportLoading } = useQuery({
     queryKey: ["pattern-report", project?.id, selectedReportId],
     queryFn: () => eventAnalysis.getPattern(project.id, selectedReportId!),
     enabled: !!project?.id && !!selectedReportId && isAuthenticated,
   });
 
-  // Derived data
-  const patterns: any[] = selectedReport?.patterns?.patterns || [];
-  const sessionsAnalyzed = selectedReport?.sessions_analyzed || 0;
+  // Also fetch research agent report(s) so their patterns are always visible
+  const raReportId = researchAgentReportIds[0] ?? null;
+  const { data: raReport } = useQuery({
+    queryKey: ["pattern-report", project?.id, raReportId],
+    queryFn: () => eventAnalysis.getPattern(project!.id, raReportId!),
+    enabled:
+      !!project?.id &&
+      !!raReportId &&
+      raReportId !== selectedReportId &&
+      isAuthenticated,
+  });
 
-  // Filtered patterns
-  const filteredPatterns = useMemo(() => {
-    return patterns.filter((p: any) => {
-      const matchSeverity = severityFilter === "all" || p.severity === severityFilter;
-      const matchType = typeFilter === "all" || p.pattern_type === typeFilter;
-      return matchSeverity && matchType;
-    });
-  }, [patterns, severityFilter, typeFilter]);
+  // Build tagged pattern lists for RA and generic reports separately.
+  const tag = useCallback(
+    (list: any[], reportId: string) =>
+      list.map((p: any) => ({ ...p, _reportId: reportId })),
+    [],
+  );
 
-  // Sorted patterns (always by impact for now)
-  const sortedPatterns = useMemo(() => {
-    const arr = [...filteredPatterns];
-    arr.sort(
-      (a, b) =>
-        (SEVERITY_RANK[b.severity] || 0) * b.affected_session_count -
-        (SEVERITY_RANK[a.severity] || 0) * a.affected_session_count,
-    );
-    return arr;
-  }, [filteredPatterns]);
+  const raPatterns: any[] = useMemo(() => {
+    if (raReportId && raReportId === selectedReportId && selectedReport)
+      return tag(selectedReport.patterns?.patterns || [], selectedReport.id);
+    if (raReportId && raReport)
+      return tag(raReport.patterns?.patterns || [], raReportId);
+    return [];
+  }, [raReportId, raReport, selectedReportId, selectedReport, tag]);
+
+  const genericPatterns: any[] = useMemo(() => {
+    if (!selectedReport || raReportId === selectedReportId) return [];
+    return tag(selectedReport.patterns?.patterns || [], selectedReport.id);
+  }, [selectedReport, raReportId, selectedReportId, tag]);
+
+  const sessionsAnalyzed =
+    (raReport?.sessions_analyzed || 0) +
+    (selectedReport && raReportId !== selectedReportId ? selectedReport.sessions_analyzed || 0 : 0);
+
+  const patterns = useMemo(
+    () => [...raPatterns, ...genericPatterns],
+    [raPatterns, genericPatterns],
+  );
+
+  const applyFilters = useCallback(
+    (list: any[]) =>
+      list.filter((p: any) => {
+        const matchSeverity = severityFilter === "all" || p.severity === severityFilter;
+        const matchType = typeFilter === "all" || p.pattern_type === typeFilter;
+        return matchSeverity && matchType;
+      }),
+    [severityFilter, typeFilter],
+  );
+
+  const sortByImpact = useCallback(
+    (list: any[]) =>
+      [...list].sort(
+        (a, b) =>
+          (SEVERITY_RANK[b.severity] || 0) * b.affected_session_count -
+          (SEVERITY_RANK[a.severity] || 0) * a.affected_session_count,
+      ),
+    [],
+  );
+
+  const sortedRaPatterns = useMemo(
+    () => sortByImpact(applyFilters(raPatterns)),
+    [raPatterns, applyFilters, sortByImpact],
+  );
+
+  const sortedGenericPatterns = useMemo(
+    () => sortByImpact(applyFilters(genericPatterns)),
+    [genericPatterns, applyFilters, sortByImpact],
+  );
+
+  const sortedPatterns = useMemo(
+    () => [...sortedRaPatterns, ...sortedGenericPatterns],
+    [sortedRaPatterns, sortedGenericPatterns],
+  );
 
   const handleTogglePattern = useCallback((patternId: string) => {
     setExpandedPattern((prev) => (prev === patternId ? null : patternId));
@@ -314,7 +376,7 @@ export default function DashboardPage() {
                 : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
             }`}
           >
-            Mode: {executionModeFilter === "all" ? "All" : (executionModeFilter === "event_summary" ? "Event Summary" : "Embeddings")}
+            Mode: {executionModeFilter === "all" ? "All" : executionModeFilter === "event_summary" ? "Event Summary" : executionModeFilter === "research_agent" ? "Research Agents" : "Embeddings"}
             <ChevronDown className="h-3 w-3 opacity-50" />
           </button>
           {showExecutionModeMenu && (
@@ -323,6 +385,7 @@ export default function DashboardPage() {
                 { key: "all", label: "All modes" },
                 { key: "event_summary", label: "Event Summary" },
                 { key: "embeddings", label: "Embeddings" },
+                { key: "research_agent", label: "Research Agents" },
               ].map((opt) => (
                 <button
                   key={opt.key}
@@ -444,44 +507,87 @@ export default function DashboardPage() {
             <Loader2 className="h-6 w-6 animate-spin text-dark-600/40" />
           </div>
         ) : (
-          <div className="max-w-[1400px] mx-auto w-full">
+          <div className="max-w-[1400px] mx-auto w-full space-y-8">
             {sortedPatterns.length === 0 ? (
               <div className="text-center py-12 text-sm text-dark-600/60">
                 No issues match the current filter.
               </div>
             ) : (
-              <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
-                <div className="grid grid-cols-[1fr_100px_120px_60px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
-                  <span className="text-xs font-medium text-dark-600/70 pl-2">
-                    Issue
-                  </span>
-                  <span className="text-xs font-medium text-dark-600/70 text-center">
-                    Severity
-                  </span>
-                  <span className="text-xs font-medium text-dark-600/70 text-center">
-                    Issue type
-                  </span>
-                  <span className="text-xs font-medium text-dark-600/70 text-center">
-                    Users
-                  </span>
-                  <div className="w-6" />
-                </div>
-                <div className="divide-y divide-dark-900/5">
-                  {sortedPatterns.map((pattern: any) => (
-                    <PatternCard
-                      key={pattern.pattern_id}
-                      pattern={pattern}
-                      sessionsAnalyzed={sessionsAnalyzed}
-                      reportId={selectedReportId!}
-                      isExpanded={expandedPattern === pattern.pattern_id}
-                      onToggle={handleTogglePattern}
-                    />
-                  ))}
-                </div>
-              </div>
+              <>
+                {sortedRaPatterns.length > 0 && (
+                  <IssueTable
+                    label="Research Agent Issues"
+                    patterns={sortedRaPatterns}
+                    sessionsAnalyzed={sessionsAnalyzed}
+                    selectedReportId={selectedReportId!}
+                    expandedPattern={expandedPattern}
+                    onToggle={handleTogglePattern}
+                  />
+                )}
+                {sortedGenericPatterns.length > 0 && (
+                  <IssueTable
+                    label="Cross-session Issues"
+                    patterns={sortedGenericPatterns}
+                    sessionsAnalyzed={sessionsAnalyzed}
+                    selectedReportId={selectedReportId!}
+                    expandedPattern={expandedPattern}
+                    onToggle={handleTogglePattern}
+                  />
+                )}
+              </>
             )}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// IssueTable
+// ---------------------------------------------------------------------------
+
+function IssueTable({
+  label,
+  patterns,
+  sessionsAnalyzed,
+  selectedReportId,
+  expandedPattern,
+  onToggle,
+}: {
+  label: string;
+  patterns: any[];
+  sessionsAnalyzed: number;
+  selectedReportId: string;
+  expandedPattern: string | null;
+  onToggle: (patternId: string) => void;
+}) {
+  return (
+    <div>
+      <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-dark-600/50 mb-2 pl-1">
+        {label}
+      </h2>
+      <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
+        <div className="grid grid-cols-[1fr_100px_120px_80px_60px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
+          <span className="text-xs font-medium text-dark-600/70 pl-2">Issue</span>
+          <span className="text-xs font-medium text-dark-600/70 text-center">Severity</span>
+          <span className="text-xs font-medium text-dark-600/70 text-center">Issue type</span>
+          <span className="text-xs font-medium text-dark-600/70 text-center">Last seen</span>
+          <span className="text-xs font-medium text-dark-600/70 text-center">Users</span>
+          <div className="w-6" />
+        </div>
+        <div className="divide-y divide-dark-900/5">
+          {patterns.map((pattern: any) => (
+            <PatternCard
+              key={pattern.pattern_id}
+              pattern={pattern}
+              sessionsAnalyzed={sessionsAnalyzed}
+              reportId={pattern._reportId || selectedReportId}
+              isExpanded={expandedPattern === pattern.pattern_id}
+              onToggle={onToggle}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -507,7 +613,6 @@ const PatternCard = memo(function PatternCard({
   const [examplesShown, setExamplesShown] = useState(EXAMPLES_PER_PAGE);
   const examples: any[] = pattern.examples || [];
 
-  // Calculate unique users (by distinct_id) across examples for this pattern
   const uniqueUsers = useMemo(() => {
     const users = new Set<string>();
     for (const ex of examples) {
@@ -517,10 +622,26 @@ const PatternCard = memo(function PatternCard({
     return users.size;
   }, [examples]);
 
+  const { lastSeenLabel, lastSeenTooltip } = useMemo(() => {
+    let newestSession: string | null = null;
+    let newestProcessed: string | null = null;
+    for (const ex of examples) {
+      const sessionTs = ex.session_start_time || ex.timestamp;
+      if (sessionTs && (!newestSession || sessionTs > newestSession)) newestSession = sessionTs;
+      if (ex.timestamp && (!newestProcessed || ex.timestamp > newestProcessed)) newestProcessed = ex.timestamp;
+    }
+    return {
+      lastSeenLabel: newestSession ? timeAgo(newestSession) : "-",
+      lastSeenTooltip: newestProcessed
+        ? `Processed ${timeAgo(newestProcessed)}`
+        : undefined,
+    };
+  }, [examples]);
+
   return (
     <div className="group border-b border-dark-900/5 last:border-0 hover:bg-vanilla-200/50 transition-colors">
       <div
-        className="grid grid-cols-[1fr_100px_120px_60px_24px] gap-4 items-center px-4 py-3 cursor-pointer"
+        className="grid grid-cols-[1fr_100px_120px_80px_60px_24px] gap-4 items-center px-4 py-3 cursor-pointer"
         onClick={() => onToggle(pattern.pattern_id)}
       >
         <div className="min-w-0 flex flex-col pl-2">
@@ -543,6 +664,13 @@ const PatternCard = memo(function PatternCard({
             <span className="text-xs text-dark-600/40">-</span>
           )}
         </div>
+
+        <span
+          className="text-[11px] font-mono text-dark-600/70 text-center"
+          title={lastSeenTooltip}
+        >
+          {lastSeenLabel}
+        </span>
 
         <span className="text-[11px] font-mono text-dark-900 text-center">
           {uniqueUsers}
@@ -598,72 +726,78 @@ function PatternExamples({
       <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600/50 mb-2">
         Examples from sessions ({examples.length})
       </div>
-      <div className="space-y-2">
-        {visible.map((ex: any, i: number) => (
-          <button
-            key={`${ex.session_id}-${ex.event_id}-${i}`}
-            onClick={() =>
-              router.push(
-                `/dashboard/patterns/${reportId}/session/${ex.session_id}`,
-              )
-            }
-            className="w-full text-left p-3 bg-white rounded-lg border border-dark-900/10 hover:bg-vanilla-100 transition-all group"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                {/* Description */}
-                <div className="flex items-center gap-2">
-                  <div className="w-2 h-2 rounded-full bg-dark-600/20 shrink-0" />
-                  <span className="text-sm text-dark-900 font-medium line-clamp-1">
-                    {ex.description || "No description"}
-                  </span>
-                </div>
-
-                {/* Element info */}
-                {(ex.element_tag || ex.element_text) && (
-                  <div className="mt-1 ml-4 text-[11px] text-dark-600/50 font-mono">
-                    {ex.element_tag && (
-                      <span className="text-dark-600/70">{ex.element_tag}</span>
-                    )}
-                    {ex.element_tag && ex.element_text && (
-                      <span className="text-dark-600/30"> &middot; </span>
-                    )}
-                    {ex.element_text && <span>{ex.element_text}</span>}
+      <div className="space-y-1.5">
+        {visible.map((ex: any, i: number) => {
+          const sessionTs = ex.session_start_time || ex.timestamp;
+          const processedTs = ex.timestamp;
+          return (
+            <button
+              key={`${ex.session_id}-${ex.event_id}-${i}`}
+              onClick={() =>
+                router.push(
+                  `/dashboard/patterns/${reportId}/session/${ex.session_id}`,
+                )
+              }
+              className="w-full text-left bg-white rounded-lg border border-dark-900/10 hover:bg-vanilla-100 transition-all group"
+            >
+              <div className="grid grid-cols-[1fr_100px_80px_80px_24px] gap-3 items-center px-3 py-2.5">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <div className="w-1.5 h-1.5 rounded-full bg-dark-600/20 shrink-0" />
+                    <span className="text-sm text-dark-900 font-medium line-clamp-1">
+                      {ex.description || "No description"}
+                    </span>
                   </div>
-                )}
+                  <div className="flex items-center gap-2 mt-0.5 ml-3.5 text-[11px] text-dark-600/40 font-mono">
+                    {ex.element_tag && (
+                      <span className="text-dark-600/60 truncate max-w-[160px]">{ex.element_tag}</span>
+                    )}
+                    {ex.element_tag && ex.current_url && (
+                      <span className="text-dark-600/20">&middot;</span>
+                    )}
+                    {ex.current_url && (
+                      <span className="truncate max-w-[200px]">{ex.current_url}</span>
+                    )}
+                  </div>
+                </div>
 
-                {/* URL + time */}
-                <div className="flex items-center gap-2 mt-1 ml-4 text-[11px] text-dark-600/40 font-mono">
-                  {ex.current_url && (
-                    <span className="truncate max-w-[250px]">{ex.current_url}</span>
-                  )}
-                  {ex.timestamp && (
-                    <>
-                      {ex.current_url && <span className="text-dark-600/20">&middot;</span>}
-                      <Clock className="h-3 w-3 inline shrink-0" />
-                      <span>{timeAgo(ex.timestamp)}</span>
-                    </>
+                <div className="flex justify-center">
+                  {ex.event_type ? (
+                    <TypeBadge type={ex.event_type} />
+                  ) : (
+                    <span className="text-[10px] text-dark-600/30">-</span>
                   )}
                 </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {ex.replay_url && (
-                  <a
-                    href={ex.replay_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 text-[10px] font-medium text-dark-600 hover:text-dark-900 transition-colors"
-                  >
-                    <ExternalLink className="h-3 w-3" />
-                    Replay
-                  </a>
-                )}
+
+                <span
+                  className="text-[11px] font-mono text-dark-600/70 text-center"
+                  title={processedTs ? `Processed ${timeAgo(processedTs)}` : undefined}
+                >
+                  {sessionTs ? timeAgo(sessionTs) : "-"}
+                </span>
+
+                <div className="flex justify-center">
+                  {ex.replay_url ? (
+                    <a
+                      href={ex.replay_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-1 text-[10px] font-medium text-dark-600 hover:text-dark-900 transition-colors"
+                    >
+                      <ExternalLink className="h-3 w-3" />
+                      Replay
+                    </a>
+                  ) : (
+                    <span className="text-[10px] text-dark-600/30">-</span>
+                  )}
+                </div>
+
                 <ChevronRight className="h-4 w-4 text-dark-600/30 group-hover:text-dark-900 transition-colors" />
               </div>
-            </div>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
 
       <div className="flex items-center justify-between mt-3">

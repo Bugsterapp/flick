@@ -44,6 +44,7 @@ export default function PatternSessionDetailPage() {
     retry: (failureCount, error: any) => error?.status !== 404 && failureCount < 1,
   });
 
+  const isResearchAgent = report?.execution_mode === "research_agent";
   const allPatterns = report?.patterns?.patterns || [];
   const matchingPattern = allPatterns.find((p: any) =>
     (p.examples || []).some((ex: any) => ex.session_id === sessionId),
@@ -105,6 +106,12 @@ export default function PatternSessionDetailPage() {
   useEffect(() => {
     embedFixAttempted.current = false;
   }, [sessionId]);
+
+  useEffect(() => {
+    if (isResearchAgent && rightTab === "timeline") {
+      setRightTab("detail");
+    }
+  }, [isResearchAgent, rightTab]);
 
   const patternNotFound = reportFetched && report && !matchingPattern;
 
@@ -181,6 +188,25 @@ export default function PatternSessionDetailPage() {
   const handleResolve = useCallback(() => {}, []);
 
   const handleDismiss = useCallback(() => {}, []);
+
+  const deleteExample = useMutation({
+    mutationFn: () =>
+      eventAnalysis.deleteExample(
+        project.id,
+        reportId as string,
+        matchingPattern?.pattern_id,
+        sessionId as string,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pattern-report"] });
+      queryClient.invalidateQueries({ queryKey: ["pattern-reports"] });
+      router.push("/dashboard");
+    },
+  });
+
+  const handleDelete = useCallback(() => {
+    deleteExample.mutate();
+  }, [deleteExample]);
 
   const jumpToMoment = useCallback(() => {
     if (selectedOcc?.replay_offset_ms != null) {
@@ -294,6 +320,8 @@ export default function PatternSessionDetailPage() {
         onCopyBugReport={handleCopyBugReport}
         onResolve={handleResolve}
         onDismiss={handleDismiss}
+        onDelete={handleDelete}
+        isDeleting={deleteExample.isPending}
       />
 
       {/* Two-column layout */}
@@ -323,7 +351,7 @@ export default function PatternSessionDetailPage() {
           <div className="flex items-center border-b border-dark-900/10 shrink-0">
             {([
               { id: "detail" as const, label: "Issue Detail" },
-              { id: "timeline" as const, label: "Timeline" },
+              ...(!isResearchAgent ? [{ id: "timeline" as const, label: "Timeline" }] : []),
               { id: "context" as const, label: "Technical" },
             ] as const).map((tab) => {
               const active = rightTab === tab.id;

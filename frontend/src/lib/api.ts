@@ -490,4 +490,10 @@ export const eventAnalysis = {
 
   getPattern: (projectId: string, reportId: string) =>
     requestBackend<any>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}`),
+
+  deleteExample: (projectId: string, reportId: string, patternId: string, sessionId: string) =>
+    requestBackend<void>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}/examples`, {
+      method: "DELETE",
+      body: JSON.stringify({ pattern_id: patternId, session_id: sessionId }),
+    }),
 };
