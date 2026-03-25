@@ -57,13 +57,11 @@ _CHARS_PER_TOKEN = 4
 # ---------------------------------------------------------------------------
 
 PATTERNS_EXTRACTION_SYSTEM = """\
-You are a senior QA analyst reviewing multiple user session summaries to find
-recurring patterns. Each summary describes a single user session's timeline,
-key actions, issues, and outcome.
+Review multiple user session summaries to find recurring patterns. Each summary \
+describes a single user session's timeline, key actions, issues, and outcome.
 
-Extract cross-session patterns: recurring problems, common failure points, or
-repeated user confusion. Focus on issues that appear in MULTIPLE sessions.
-"""
+Extract cross-session patterns: recurring problems, common failure points, or \
+repeated user confusion. Focus on issues that appear in MULTIPLE sessions."""
 
 PATTERNS_EXTRACTION_PROMPT = """\
 Below are session summaries. Each is a JSON object with segments, key_actions
@@ -80,8 +78,8 @@ Extract recurring patterns. Return JSON:
   "patterns": [
     {{
       "pattern_id": "p1",
-      "name": "Short descriptive name",
-      "description": "What the pattern is and its impact",
+      "name": "[Feature Area] — [General user impact]",
+      "description": "What users collectively experience, referencing actual pages and actions",
       "severity": "critical|warning|info",
       "pattern_type": "exception|confusion|abandonment|performance"
     }}
@@ -91,15 +89,20 @@ Extract recurring patterns. Return JSON:
 
 Rules:
 - Only include patterns that appear in 2+ sessions.
-- Be specific: "Checkout payment form timeout" not "Users had errors".
+- Name formula: [Feature Area] — [General user impact]. Max 8 words.
+  Feature Area = human-readable product area inferred from URLs and session actions.
+  General user impact = what users collectively experience (not specific UI elements).
+  Good: "Onboarding — Users unable to complete setup"
+  Good: "Test Creation — Users drop off before saving"
+  Bad: "Onboarding — Unresponsive Next button" (too specific for a pattern)
+  Bad: "UI Friction in Configuration Flows" (too vague, no feature area)
 - Severity: critical = blocks primary goal, warning = degraded experience, info = minor.
 - Max 15 patterns.
 """
 
 PATTERNS_MERGE_SYSTEM = """\
-You are merging pattern lists extracted from different chunks of session data.
-Combine duplicates, keep the best description, and unify severity ratings.
-"""
+Merge pattern lists extracted from different chunks of session data. \
+Combine duplicates, keep the best description, and unify severity ratings."""
 
 PATTERNS_MERGE_PROMPT = """\
 Below are pattern lists from separate analysis chunks. Merge them into a single
@@ -116,7 +119,7 @@ Return a single merged JSON:
   "patterns": [
     {{
       "pattern_id": "p1",
-      "name": "...",
+      "name": "[Feature Area] — [General user impact]",
       "description": "...",
       "severity": "...",
       "pattern_type": "..."
@@ -125,14 +128,18 @@ Return a single merged JSON:
 }}
 ```
 
-Max 15 patterns after merge.
+Rules:
+- Name formula: [Feature Area] — [General user impact]. Max 8 words.
+  Good: "Onboarding — Users unable to complete setup"
+  Bad: "UI Friction and Navigation Issues" (vague, no feature area)
+- When merging, keep the best feature area from the sources.
+- Max 15 patterns after merge.
 """
 
 PATTERNS_ASSIGNMENT_SYSTEM = """\
-You are mapping specific session events to known patterns. For each session
-summary, identify which events match which patterns. Only assign a match when
-there is clear evidence.
-"""
+Map specific session events to known patterns. For each session summary, \
+identify which events match which patterns. Only assign a match when there \
+is clear evidence."""
 
 PATTERNS_ASSIGNMENT_PROMPT = """\
 Known patterns:
@@ -155,7 +162,7 @@ For each pattern, list matching events. Return JSON:
         {{
           "session_id": "...",
           "event_id": "...",
-          "description": "Brief description of what happened"
+          "description": "Issue description: [Specific symptom] in [UI element]"
         }}
       ]
     }}
@@ -166,6 +173,13 @@ For each pattern, list matching events. Return JSON:
 Rules:
 - Max 1 match per session per pattern (no duplicates from same session).
 - Only include clear matches with explicit evidence.
+- Description must name the specific issue for this session. Max 8 words.
+  Good: "Unresponsive Create Test button"
+  Good: "Users get stuck in Role Selection"
+  Good: "No feedback after clicking Save"
+  Bad: "Rageclick on Create Test button" (detection jargon)
+  Bad: "UI friction in settings" (vague, no specific element)
+- Never use: "rageclick", "dead click", "friction", "detected".
 """
 
 # ---------------------------------------------------------------------------
@@ -195,21 +209,23 @@ Name and describe the shared pattern. Return JSON:
 ```json
 {{
   "pattern_id": "p{cluster_id}",
-  "name": "Short specific name (max 8 words)",
-  "description": "What specifically happens, on which page/feature, and the user impact",
+  "name": "[Feature Area] — [General user impact]",
+  "description": "What users collectively experience, referencing actual pages and actions",
   "severity": "critical|warning|info",
   "pattern_type": "exception|confusion|abandonment|performance|success|exploration"
 }}
 ```
 
 Rules:
-- Name must read like a bug ticket title — specific page/feature + specific symptom.
-  Good: "Rageclicks on environment settings page"
-  Good: "Slack integration install fails silently"
-  Good: "Users abandon test creation after template selection"
-  Bad: "UI Friction and Unresponsiveness in Configuration Flows"
-  Bad: "Frequent Abandonment of Creation Flows"
-  Bad: "Onboarding UI Friction and Navigation Loops"
+- Name formula: [Feature Area] — [General user impact]. Max 8 words.
+  Feature Area = human-readable product area inferred from URLs and session actions.
+  General user impact = what users collectively experience (not specific UI elements).
+  Good: "Onboarding — Users unable to complete setup"
+  Good: "Test Creation — Users drop off before saving"
+  Good: "Credentials Settings — Users abandon configuration"
+  Bad: "Onboarding — Unresponsive Next button" (too specific for a pattern)
+  Bad: "UI Friction in Configuration Flows" (too vague, no feature area)
+  Bad: "Onboarding UI Friction and Navigation Loops" (buzzword soup)
 - Description must reference the actual pages, buttons, or actions from the session data.
 - Severity: critical = blocks activation/onboarding/payment OR hits >{critical_pct}% of \
 sessions, warning = causes task failure OR hits >{warning_pct}% of sessions, \
@@ -225,10 +241,9 @@ sessions ({pct:.0f}%).
 """
 
 COSINE_DISAMBIGUATION_SYSTEM = """\
-You are mapping user sessions to known UX patterns. For each session, pick the
-best matching pattern from the candidates or respond "none" if no pattern fits.
-Also identify the specific event that provides evidence for the match.
-"""
+Map user sessions to known UX patterns. For each session, pick the best \
+matching pattern from the candidates or respond "none" if no pattern fits. \
+Identify the specific event that provides evidence for the match."""
 
 COSINE_DISAMBIGUATION_PROMPT = """\
 Candidate patterns (with one example each):
@@ -249,7 +264,7 @@ For each session, pick the best matching pattern or "none". Return JSON:
       "session_id": "...",
       "pattern_id": "p1",
       "event_id": "the event_id from the session that provides evidence",
-      "description": "Brief description of why this session matches the pattern"
+      "description": "Issue description: [Specific symptom] in [UI element]"
     }}
   ]
 }}
@@ -259,6 +274,13 @@ Rules:
 - Use "none" as pattern_id if no pattern genuinely matches.
 - The event_id MUST be a real event_id from the session summary.
 - Max 1 assignment per session.
+- Description must name the specific issue for this session. Max 8 words.
+  Good: "Unresponsive Create Test button"
+  Good: "Users get stuck in Role Selection"
+  Good: "No feedback after clicking Save"
+  Bad: "Rageclick on Create Test button" (detection jargon)
+  Bad: "UI friction in settings" (vague, no specific element)
+- Never use: "rageclick", "dead click", "friction", "detected".
 """
 
 PATTERN_REVIEW_SYSTEM = """\
@@ -289,12 +311,13 @@ stage: onboarding, configuration, execution/review, admin.
 share a severity level.
 
 Naming rules for merged patterns:
-- merged_name must read like a bug ticket title — specific page/feature + symptom.
-  Good: "Rageclicks on environment settings page"
-  Bad: "UI Friction and Navigation Issues"
-- When merging, pick the most specific name from the sources or write a better one. \
+- Use formula: [Feature Area] — [General user impact]. Max 8 words.
+  Good: "Onboarding — Users unable to complete setup"
+  Good: "Test Creation — Users drop off before saving"
+  Bad: "UI Friction and Navigation Issues" (vague, no feature area)
+  Bad: "Onboarding — Unresponsive Next button" (too specific for a pattern)
+- When merging, keep the best feature area from the sources. \
 Never generalize into vague terms like "Configuration Friction" or "Navigation Loops".
-- Max 8 words.
 
 Return JSON:
 ```json
@@ -302,7 +325,7 @@ Return JSON:
   "merge_actions": [
     {{
       "source_pattern_ids": ["p5", "p9"],
-      "merged_name": "Specific merged pattern name",
+      "merged_name": "[Feature Area] — [General user impact]",
       "merged_description": "Combined description referencing actual pages and actions",
       "merged_severity": "warning",
       "merged_pattern_type": "abandonment"
@@ -710,6 +733,7 @@ async def _assign_evidence_embedding(
         llm_assignments = await _disambiguate_with_llm(
             gemini_client, ambiguous_sessions, cluster_patterns,
             summary_strings, session_summaries,
+            cid_to_sids=cluster_result.clusters,
         )
         for pid, matches in llm_assignments.items():
             existing_sids = {m["session_id"] for m in assignments.get(pid, [])}
@@ -727,6 +751,7 @@ async def _disambiguate_with_llm(
     cluster_patterns: dict[int, dict],
     summary_strings: dict[str, str],
     session_summaries: dict[str, SingleSessionSummary],
+    cid_to_sids: Optional[dict[int, list[str]]] = None,
 ) -> dict[str, list[dict]]:
     """LLM disambiguation for sessions with cosine 0.60-0.85."""
     sem = asyncio.Semaphore(ASSIGNMENT_LLM_CONCURRENCY)
@@ -746,11 +771,8 @@ async def _disambiguate_with_llm(
                 if cid not in cluster_patterns:
                     continue
                 p = dict(cluster_patterns[cid])
-                # Add one example summary from the cluster
-                example_sids = [
-                    sid for sid in session_summaries
-                    if sid in summary_strings
-                ][:1]
+                cluster_sids = cid_to_sids.get(cid, []) if cid_to_sids else []
+                example_sids = [s for s in cluster_sids if s in summary_strings][:1]
                 if example_sids:
                     p["example_summary"] = summary_strings[example_sids[0]][:500]
                 patterns_for_prompt.append(p)
@@ -1299,6 +1321,9 @@ def _type_rank(t: str) -> int:
 # LLM helpers
 # ---------------------------------------------------------------------------
 
+_LLM_MAX_RETRIES = 3
+
+
 async def _call_llm(
     client: GenAIClient,
     prompt: str,
@@ -1309,17 +1334,29 @@ async def _call_llm(
     from app.services.llm_client import start_span
 
     with start_span(name=span_name):
-        response = await asyncio.to_thread(
-            client.models.generate_content,
-            model=model,
-            contents=[prompt],
-            config=types.GenerateContentConfig(
-                temperature=SUMMARY_TEMPERATURE,
-                system_instruction=system,
-                response_mime_type="application/json",
-            ),
-        )
-        return response.text or ""
+        for attempt in range(_LLM_MAX_RETRIES):
+            try:
+                response = await asyncio.to_thread(
+                    client.models.generate_content,
+                    model=model,
+                    contents=[prompt],
+                    config=types.GenerateContentConfig(
+                        temperature=SUMMARY_TEMPERATURE,
+                        system_instruction=system,
+                        response_mime_type="application/json",
+                    ),
+                )
+                return response.text or ""
+            except Exception:
+                if attempt == _LLM_MAX_RETRIES - 1:
+                    raise
+                delay = 2 ** attempt
+                logger.warning(
+                    "%s: attempt %d/%d failed, retrying in %ds",
+                    span_name, attempt + 1, _LLM_MAX_RETRIES, delay,
+                )
+                await asyncio.sleep(delay)
+        raise RuntimeError("unreachable")
 
 
 def _parse_json(raw: str) -> dict:
