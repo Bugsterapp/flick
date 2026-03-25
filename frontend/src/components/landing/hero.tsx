@@ -384,7 +384,7 @@ export function Hero() {
         <div className="absolute top-[85%] md:top-[90%] left-0 right-0 h-[1px] bg-dark-900/10 w-full" />
         <img
           src="/Character_2_shadow (1).svg"
-          alt=""
+          alt="" role="presentation"
           className="absolute bottom-[30%] sm:bottom-[15%] md:bottom-[10%] left-[-10px] sm:left-[-80px] md:left-[-150px] w-[400px] sm:w-[800px] md:w-[1000px] h-auto object-contain mix-blend-multiply opacity-60 sm:opacity-80 md:opacity-100"
           aria-hidden="true"
         />
@@ -418,19 +418,19 @@ export function Hero() {
               <div className="flex items-center gap-4">
                 <img
                   src="/posthog_logo.svg"
-                  alt="PostHog"
+                  alt="PostHog logo"
                   className="h-5 opacity-80 mix-blend-multiply"
                   style={{ filter: "brightness(0)" }}
                 />
                 <img
                   src="/slack_logo.png"
-                  alt="Slack"
+                  alt="Slack logo"
                   className="h-5 opacity-80 mix-blend-multiply"
                   style={{ filter: "brightness(0)" }}
                 />
                 <img
                   src="/linearlogo.svg"
-                  alt="Linear"
+                  alt="Linear logo"
                   className="h-5 opacity-80 mix-blend-multiply"
                   style={{ filter: "brightness(0)" }}
                 />

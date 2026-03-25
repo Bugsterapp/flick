@@ -1,5 +1,3 @@
-"use client";
-
 import { SectionWrapper } from "./ui/section-wrapper";
 
 const steps = [
