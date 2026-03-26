@@ -13,6 +13,12 @@ export interface Article {
   isNew: boolean;
 }
 
+export const authorImages: Record<string, string> = {
+  'Facundo Lopez Scala': '/images/Blogs/writers/facundo.jpeg',
+  'Juan Beck': '/images/Blogs/writers/beck.jpeg',
+  'Naquiao': '/images/Blogs/writers/ignacio.jpeg',
+};
+
 const existingArticles: Article[] = [
   {
     title: 'Best AI QA Tools for 2026: Complete Comparison',

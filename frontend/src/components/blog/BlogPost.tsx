@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import type { Article } from "@/data/articles";
+import { type Article, authorImages } from "@/data/articles";
 
 interface BlogPostProps {
   post: Article & { content?: string };
@@ -95,10 +95,29 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
             <div className="border-t border-dark-900/10 pt-6 mb-6">
               <div className="flex items-center justify-between flex-wrap gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 bg-sky-500/10 rounded-full flex items-center justify-center">
-                    <span className="text-sm font-mono font-bold text-sky-500">
-                      {post.authors[0].charAt(0)}
-                    </span>
+                  <div className="flex -space-x-2">
+                    {post.authors.map((author) => {
+                      const img = authorImages[author];
+                      return img ? (
+                        <Image
+                          key={author}
+                          src={img}
+                          alt={author}
+                          width={36}
+                          height={36}
+                          className="w-9 h-9 rounded-full object-cover border-2 border-vanilla-100"
+                        />
+                      ) : (
+                        <div
+                          key={author}
+                          className="w-9 h-9 bg-sky-500/10 rounded-full flex items-center justify-center border-2 border-vanilla-100"
+                        >
+                          <span className="text-sm font-mono font-bold text-sky-500">
+                            {author.charAt(0)}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                   <div>
                     <div className="text-sm font-semibold text-dark-900">
@@ -214,10 +233,25 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
                       <span className="absolute -top-3 left-5 px-3 py-0.5 rounded-full text-xs font-mono font-semibold bg-sky-500 text-white">
                         {rp.category}
                       </span>
-                      <div className="flex items-center text-xs text-dark-600 mb-2 mt-2 gap-1 font-medium">
-                        <span>{formatDate(rp.date)}</span>
-                        <span>&middot;</span>
+                      <div className="flex items-center text-xs text-dark-600 mb-2 mt-2 gap-2 font-medium">
+                        {authorImages[rp.authors[0]] ? (
+                          <Image
+                            src={authorImages[rp.authors[0]]}
+                            alt={rp.authors[0]}
+                            width={18}
+                            height={18}
+                            className="w-[18px] h-[18px] rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-[18px] h-[18px] bg-sky-500/10 rounded-full flex items-center justify-center">
+                            <span className="text-[8px] font-mono font-bold text-sky-500">
+                              {rp.authors[0].charAt(0)}
+                            </span>
+                          </div>
+                        )}
                         <span>{rp.authors[0]}</span>
+                        <span>&middot;</span>
+                        <span>{formatDate(rp.date)}</span>
                       </div>
                       <h4 className="font-mono text-base font-semibold text-dark-900 line-clamp-2 tracking-tight">
                         {rp.title}
