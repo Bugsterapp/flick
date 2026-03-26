@@ -141,3 +141,58 @@ class PostHogClient:
                     "tags": [],
                 })
         return results
+
+    async def get_session_count(self, date_from: str = "-7d") -> int:
+        """Get total session recording count from PostHog for a time range.
+
+        Uses list_recordings with limit=1 to fetch only the count field
+        without transferring actual recording data.
+        """
+        page = await self.pipeline_client.list_recordings(
+            limit=1, offset=0, date_from=date_from,
+        )
+        return page.count
+
+    async def get_filtered_session_ids(
+        self,
+        date_from: str = "-7d",
+        event_name: str | None = None,
+        visited_url: str | None = None,
+        person_distinct_id: str | None = None,
+        has_console_errors: bool | None = None,
+        min_duration_seconds: int | None = None,
+        person_property_filters: list[dict] | None = None,
+        limit: int = 500,
+    ) -> list[str]:
+        """Get session IDs matching PostHog filters via HogQL.
+
+        Delegates to the pipeline client's query_filtered_session_ids which
+        builds a HogQL query against session_replay_events.
+        """
+        from src.posthog_pipeline.client.types import (
+            PersonPropertyFilter,
+            SessionDiscoveryFilters,
+        )
+
+        pp_filters = None
+        if person_property_filters:
+            pp_filters = [
+                PersonPropertyFilter(key=f["key"], value=f["value"])
+                for f in person_property_filters
+                if f.get("key") and f.get("value")
+            ]
+
+        filters = SessionDiscoveryFilters(
+            person_distinct_id=person_distinct_id,
+            visited_url=visited_url,
+            min_duration_seconds=min_duration_seconds,
+            has_console_errors=has_console_errors,
+            custom_event=event_name,
+            person_property_filters=pp_filters or None,
+        )
+
+        return await self.pipeline_client.query_filtered_session_ids(
+            filters=filters if not filters.is_empty() else None,
+            date_from=date_from,
+            limit=limit,
+        )
