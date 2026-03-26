@@ -2,11 +2,17 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
+export interface PersonPropertyFilter {
+  key: string;
+  value: string;
+}
+
 export interface AnalysisFilters {
   person_distinct_id?: string;
   visited_url?: string;
   min_duration_seconds?: number;
   has_console_errors?: boolean;
+  person_property_filters?: PersonPropertyFilter[];
 }
 
 const STORAGE_PREFIX = "flick-analysis-filters-";

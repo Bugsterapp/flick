@@ -93,7 +93,7 @@ export const projects = {
     posthog_project_id: string;
   }) => requestBackend<any>("/api/projects/", { method: "POST", body: JSON.stringify(data) }),
 
-  update: (id: string, data: { analysis_filters?: { person_distinct_id?: string; visited_url?: string; min_duration_seconds?: number; has_console_errors?: boolean } | null }) =>
+  update: (id: string, data: { analysis_filters?: { person_distinct_id?: string; visited_url?: string; min_duration_seconds?: number; has_console_errors?: boolean; person_property_filters?: { key: string; value: string }[] } | null }) =>
     requestBackend<any>(`/api/projects/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
@@ -446,6 +446,7 @@ export const eventAnalysis = {
       visited_url?: string;
       min_duration_seconds?: number;
       has_console_errors?: boolean;
+      person_property_filters?: { key: string; value: string }[];
     },
     executionMode?: string,
     reextractOnly?: boolean,
@@ -463,6 +464,9 @@ export const eventAnalysis = {
           : {}),
       }),
     }),
+
+  batchReviews: (projectId: string) =>
+    requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/batch-reviews`),
 
   runs: (projectId: string) =>
     requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/runs`),
@@ -483,13 +487,56 @@ export const eventAnalysis = {
       method: "POST",
     }),
 
-  patterns: (projectId: string, executionMode?: string) => {
-    const qs = executionMode && executionMode !== "all" ? `?execution_mode=${executionMode}` : "";
-    return requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/patterns${qs}`);
+  patterns: (projectId: string, executionMode?: string, period?: string) => {
+    const params = new URLSearchParams();
+    if (executionMode && executionMode !== "all") params.set("execution_mode", executionMode);
+    if (period && period !== "all") params.set("period", period);
+    const qs = params.toString();
+    return requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/patterns${qs ? `?${qs}` : ""}`);
   },
 
   getPattern: (projectId: string, reportId: string) =>
     requestBackend<any>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}`),
+
+  getFilteredPattern: (
+    projectId: string,
+    reportId: string,
+    filters: {
+      posthogEvent?: string;
+      visitedUrl?: string;
+      personDistinctId?: string;
+      hasConsoleErrors?: boolean;
+      minDurationSeconds?: number;
+      personPropertyFilters?: { key: string; value: string }[];
+      period?: string;
+    },
+  ) => {
+    const params = new URLSearchParams();
+    if (filters.posthogEvent) params.set("posthog_event", filters.posthogEvent);
+    if (filters.visitedUrl) params.set("visited_url", filters.visitedUrl);
+    if (filters.personDistinctId) params.set("person_distinct_id", filters.personDistinctId);
+    if (filters.hasConsoleErrors) params.set("has_console_errors", "true");
+    if (filters.minDurationSeconds) params.set("min_duration_seconds", String(filters.minDurationSeconds));
+    if (filters.personPropertyFilters && filters.personPropertyFilters.length > 0)
+      params.set("person_property_filters", JSON.stringify(filters.personPropertyFilters));
+    if (filters.period) params.set("period", filters.period);
+    const qs = params.toString();
+    return requestBackend<any>(`/api/projects/${projectId}/event-analysis/filtered-patterns/${reportId}${qs ? `?${qs}` : ""}`);
+  },
+
+  stats: (projectId: string, period?: string) => {
+    const qs = period ? `?period=${period}` : "";
+    return requestBackend<{
+      sessions_analyzed: number;
+      sessions_with_friction: number;
+      friction_rate_pct: number;
+      delta_vs_previous_pct: number | null;
+      total_distinct_users: number;
+      users_with_friction: number;
+      posthog_total_sessions: number | null;
+      posthog_count_fetched_at: string | null;
+    }>(`/api/projects/${projectId}/event-analysis/stats${qs}`);
+  },
 
   deleteExample: (projectId: string, reportId: string, patternId: string, sessionId: string) =>
     requestBackend<void>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}/examples`, {

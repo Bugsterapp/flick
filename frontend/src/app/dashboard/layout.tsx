@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   BarChart3,
   Blocks,
+  ClipboardList,
   FileText,
   LayoutDashboard,
   Loader2,
@@ -186,11 +187,12 @@ export default function DashboardLayout({
     { href: "/dashboard/integrations", label: "Integrations", icon: Blocks, badge: 0 },
     ...(isAdmin
       ? [
+          { href: "/dashboard/batch-review", label: "Batch Review", icon: ClipboardList, badge: 0 },
           { href: "/dashboard/metrics", label: "Metrics", icon: BarChart3, badge: 0 },
         ]
       : []),
   ];
-  const adminPaths = ["/dashboard/metrics"];
+  const adminPaths = ["/dashboard/batch-review", "/dashboard/metrics"];
   const isAdminRoute = adminPaths.some(p => pathname.startsWith(p));
 
   const canRenderWithoutProject =
@@ -277,6 +279,7 @@ export default function DashboardLayout({
             const active =
               pathname === item.href ||
               (item.href === "/dashboard" && pathname.startsWith("/dashboard/patterns")) ||
+              (item.href === "/dashboard/batch-review" && pathname.startsWith("/dashboard/batch-review")) ||
               (item.href === "/dashboard/metrics" && pathname.startsWith("/dashboard/metrics")) ||
               (item.href === "/dashboard/context" && pathname.startsWith("/dashboard/context")) ||
               (item.href === "/dashboard/research-agents" && pathname.startsWith("/dashboard/research-agents")) ||
