@@ -433,6 +433,18 @@ class PipelinePostHogClient:
                     f"AND properties.$session_id IS NOT NULL"
                     f")"
                 )
+            if filters.person_property_filters:
+                for ppf in filters.person_property_filters:
+                    escaped_key = _escape_hogql(ppf.key)
+                    escaped_val = _escape_hogql(ppf.value)
+                    conditions.append(
+                        f"distinct_id IN ("
+                        f"SELECT distinct_id FROM raw_person_distinct_ids "
+                        f"WHERE person_id IN ("
+                        f"SELECT id FROM raw_persons "
+                        f"WHERE properties.{escaped_key} = '{escaped_val}'"
+                        f"))"
+                    )
 
         if exclude_session_ids:
             _MAX_INLINE_EXCLUDES = 500
