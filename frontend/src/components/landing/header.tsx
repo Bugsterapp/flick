@@ -27,7 +27,7 @@ export function Header() {
           <a href="#how-it-works" className="hover:text-dark-900 transition-colors">How it works</a>
           <a href="#features" className="hover:text-dark-900 transition-colors">Features</a>
           <a href="#pricing" className="hover:text-dark-900 transition-colors">Pricing</a>
-          <a href="#faq" className="hover:text-dark-900 transition-colors">FAQ</a>
+          <a href="/blog" className="hover:text-dark-900 transition-colors">Blog</a>
         </nav>
 
         {/* Right CTA */}

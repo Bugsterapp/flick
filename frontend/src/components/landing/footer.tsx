@@ -24,7 +24,7 @@ export function Footer() {
                 <a href="#how-it-works" className="hover:font-medium transition-all">How it works</a>
                 <a href="#features" className="hover:font-medium transition-all">Features</a>
                 <a href="#pricing" className="hover:font-medium transition-all">Pricing</a>
-                <span className="invisible pointer-events-none select-none" aria-hidden="true">Docs</span>
+                <a href="/blog" className="hover:font-medium transition-all">Blog</a>
               </div>
             </div>
 
