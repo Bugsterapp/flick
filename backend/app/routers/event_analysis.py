@@ -20,7 +20,10 @@ from app.models.analysis_run import AnalysisRun
 from app.models.event_session_summary import EventSessionSummary
 from app.models.posthog_cache import PostHogCache
 from app.models.session_pattern_report import SessionPatternReport
+from app.models.integration_credential import IntegrationCredential
 from app.services.analysis_progress import get_run_progress, initialize_run_progress, mark_run_failed
+from app.services.daily_report import DailyReportResult, compute_daily_report
+from app.services.slack_client import SlackClient
 
 logger = logging.getLogger(__name__)
 
@@ -321,6 +324,56 @@ async def get_dashboard_stats(
         posthog_total_sessions=posthog_total,
         posthog_count_fetched_at=posthog_fetched_at,
     )
+
+
+@router.get("/daily-report", response_model=DailyReportResult)
+async def get_daily_report(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Compute a concise daily delta report for Slack delivery."""
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    return await compute_daily_report(
+        db=db,
+        project_id=uuid.UUID(project_id),
+        project_name=project.name,
+    )
+
+
+@router.post("/daily-report/send")
+async def send_daily_report_to_slack(
+    project_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Compute the daily report and send it to Slack (if configured)."""
+    project = await get_project_for_user_or_admin(db, project_id, user)
+    pid = uuid.UUID(project_id)
+
+    report = await compute_daily_report(db=db, project_id=pid, project_name=project.name)
+
+    if not report.should_send:
+        return {"sent": False, "reason": "No significant changes to report"}
+
+    creds_result = await db.execute(
+        select(IntegrationCredential)
+        .where(IntegrationCredential.project_id == pid)
+        .where(IntegrationCredential.type == "slack")
+    )
+    credentials = creds_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(status_code=404, detail="Slack integration not configured")
+
+    config = credentials.config or {}
+    bot_token = config.get("bot_token", "")
+    channel_id = config.get("channel_id", "")
+    if not bot_token or not channel_id:
+        raise HTTPException(status_code=400, detail="Slack bot token or channel not set")
+
+    client = SlackClient(bot_token, channel_id)
+    await client.send_daily_report(report.slack_blocks, fallback_text=report.formatted_message)
+    return {"sent": True, "message": report.formatted_message}
 
 
 @router.get("/batch-reviews", response_model=list[BatchReviewResponse])
