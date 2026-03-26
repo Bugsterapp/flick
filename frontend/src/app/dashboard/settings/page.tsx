@@ -15,10 +15,12 @@ import {
   Globe,
   Clock,
   AlertCircle,
+  Plus,
+  Tag,
 } from "lucide-react";
 import Link from "next/link";
 import { Blocks } from "lucide-react";
-import type { AnalysisFilters } from "@/lib/use-analysis-filters";
+import type { AnalysisFilters, PersonPropertyFilter } from "@/lib/use-analysis-filters";
 
 type DeleteStep = "idle" | "name-confirm" | "final-warning" | "deleting";
 
@@ -408,6 +410,8 @@ function cleanFilters(f: AnalysisFilters): AnalysisFilters | null {
   if (f.visited_url) clean.visited_url = f.visited_url;
   if (f.min_duration_seconds && f.min_duration_seconds > 0) clean.min_duration_seconds = f.min_duration_seconds;
   if (f.has_console_errors) clean.has_console_errors = true;
+  const validPpf = f.person_property_filters?.filter((p) => p.key.trim() && p.value.trim());
+  if (validPpf && validPpf.length > 0) clean.person_property_filters = validPpf;
   return Object.keys(clean).length > 0 ? (clean as AnalysisFilters) : null;
 }
 
@@ -563,6 +567,77 @@ function AnalysisFiltersSection({ projectId }: { projectId: string }) {
               </span>
             </label>
           </div>
+        </div>
+
+        <div className="border-t border-dark-900/10 pt-5">
+          <div className="flex items-center justify-between mb-3">
+            <label className="flex items-center gap-1.5 text-xs font-mono font-medium text-dark-600">
+              <Tag className="w-3.5 h-3.5" />
+              Person Property Filters
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  person_property_filters: [
+                    ...(draft.person_property_filters ?? []),
+                    { key: "", value: "" },
+                  ],
+                })
+              }
+              className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 hover:text-sky-700 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add filter
+            </button>
+          </div>
+          <p className="text-[11px] text-dark-500 mb-3">
+            Filter sessions by person properties in PostHog (e.g. <code className="text-[11px] bg-vanilla-100 px-1 py-0.5 rounded">product_score = P1</code>).
+          </p>
+          {(draft.person_property_filters ?? []).length === 0 ? (
+            <p className="text-xs text-dark-400 italic">No person property filters configured.</p>
+          ) : (
+            <div className="space-y-2">
+              {(draft.person_property_filters ?? []).map((ppf, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={ppf.key}
+                    onChange={(e) => {
+                      const updated = [...(draft.person_property_filters ?? [])];
+                      updated[idx] = { ...updated[idx], key: e.target.value };
+                      setDraft({ ...draft, person_property_filters: updated });
+                    }}
+                    placeholder="property key"
+                    className="flex-1 px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                  />
+                  <span className="text-xs text-dark-400 font-mono">=</span>
+                  <input
+                    type="text"
+                    value={ppf.value}
+                    onChange={(e) => {
+                      const updated = [...(draft.person_property_filters ?? [])];
+                      updated[idx] = { ...updated[idx], value: e.target.value };
+                      setDraft({ ...draft, person_property_filters: updated });
+                    }}
+                    placeholder="value"
+                    className="flex-1 px-3 py-2 border border-dark-900/10 rounded-xl text-sm text-dark-900 placeholder:text-dark-400 bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500/50 transition-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = (draft.person_property_filters ?? []).filter((_, i) => i !== idx);
+                      setDraft({ ...draft, person_property_filters: updated.length > 0 ? updated : undefined });
+                    }}
+                    className="shrink-0 p-1.5 text-dark-400 hover:text-red-500 transition-colors rounded-lg hover:bg-red-50"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

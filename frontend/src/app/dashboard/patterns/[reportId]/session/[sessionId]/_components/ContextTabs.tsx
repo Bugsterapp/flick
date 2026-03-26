@@ -1,7 +1,9 @@
 "use client";
 
-import { memo, useState } from "react";
-import { ChevronDown, ChevronRight, Globe, Terminal, Wifi } from "lucide-react";
+import { memo, useState, useEffect, useRef, useCallback } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown, ChevronRight, Globe, Loader2, Terminal, Wifi } from "lucide-react";
+import { eventAnalysis } from "@/lib/api";
 
 function formatDuration(seconds: number | null | undefined): string {
   if (seconds == null) return "--:--:--";
@@ -150,16 +152,64 @@ function NetworkRequestsList({ requests }: { requests: NetworkRequest[] }) {
   );
 }
 
+function FetchingPlaceholder() {
+  return (
+    <div className="flex flex-col items-center justify-center py-8 text-dark-600/40">
+      <Loader2 className="h-5 w-5 mb-2 animate-spin" />
+      <p className="text-xs font-mono">Fetching from PostHog recording...</p>
+    </div>
+  );
+}
+
 interface ContextTabsProps {
   summary: any;
   meta: any;
+  projectId?: string;
+  sessionId?: string;
 }
 
-export const ContextTabs = memo(function ContextTabs({ summary, meta }: ContextTabsProps) {
+export const ContextTabs = memo(function ContextTabs({ summary, meta, projectId, sessionId }: ContextTabsProps) {
   const [contextTab, setContextTab] = useState<"session" | "console" | "network">("session");
+  const queryClient = useQueryClient();
+  const fetchAttempted = useRef(false);
 
-  const consoleLogs: ConsoleEntry[] = meta.console_logs || [];
-  const networkRequests: NetworkRequest[] = meta.network_requests || [];
+  const [localConsole, setLocalConsole] = useState<ConsoleEntry[]>(meta.console_logs || []);
+  const [localNetwork, setLocalNetwork] = useState<NetworkRequest[]>(meta.network_requests || []);
+
+  useEffect(() => {
+    setLocalConsole(meta.console_logs || []);
+    setLocalNetwork(meta.network_requests || []);
+    fetchAttempted.current = false;
+  }, [sessionId]);
+
+  const isEmpty = localConsole.length === 0 && localNetwork.length === 0;
+  const canFetch = !!projectId && !!sessionId && isEmpty && !fetchAttempted.current;
+
+  const fetchContext = useMutation({
+    mutationFn: () => eventAnalysis.fetchSessionContext(projectId!, sessionId!),
+    onSuccess: (data: any) => {
+      const newMeta = data?.session_metadata || {};
+      setLocalConsole(newMeta.console_logs || []);
+      setLocalNetwork(newMeta.network_requests || []);
+      queryClient.invalidateQueries({ queryKey: ["session-summary", projectId, sessionId] });
+    },
+  });
+
+  const triggerFetch = useCallback(() => {
+    if (canFetch && !fetchContext.isPending) {
+      fetchAttempted.current = true;
+      fetchContext.mutate();
+    }
+  }, [canFetch, fetchContext]);
+
+  useEffect(() => {
+    if (canFetch) {
+      triggerFetch();
+    }
+  }, [canFetch, triggerFetch]);
+
+  const consoleLogs = localConsole;
+  const networkRequests = localNetwork;
 
   const tabs = [
     { id: "session" as const, label: "Session", icon: Globe, count: 0 },
@@ -234,9 +284,13 @@ export const ContextTabs = memo(function ContextTabs({ summary, meta }: ContextT
           </div>
         )}
 
-        {contextTab === "console" && <ConsoleLogsList entries={consoleLogs} />}
+        {contextTab === "console" && (
+          fetchContext.isPending ? <FetchingPlaceholder /> : <ConsoleLogsList entries={consoleLogs} />
+        )}
 
-        {contextTab === "network" && <NetworkRequestsList requests={networkRequests} />}
+        {contextTab === "network" && (
+          fetchContext.isPending ? <FetchingPlaceholder /> : <NetworkRequestsList requests={networkRequests} />
+        )}
       </div>
     </div>
   );

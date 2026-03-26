@@ -359,6 +359,14 @@ async def run_event_summary_pipeline(
             len(report.patterns) if pattern_report_id else "no",
         )
 
+        batch_with_issues = sum(
+            1 for s in successful_summaries.values() if _count_issues(s) > 0
+        )
+        batch_without_issues = sum(
+            1 for s in successful_summaries.values() if _count_issues(s) == 0
+        )
+        batch_groups_created = len(report.patterns) if pattern_report_id else 0
+
         async with async_session() as db:
             run_obj = await db.get(AnalysisRun, run_uuid)
             if run_obj:
@@ -369,6 +377,9 @@ async def run_event_summary_pipeline(
                 run_obj.issues_found = 0 if reextract_only else sum(
                     _count_issues(r.summary) for r in succeeded if r.summary
                 )
+                run_obj.sessions_with_issues = batch_with_issues
+                run_obj.sessions_without_issues = batch_without_issues
+                run_obj.groups_created = batch_groups_created
                 await db.commit()
         complete_run_progress(run_id, issues_found=0)
 
@@ -494,30 +505,23 @@ async def _process_single_session_inner(
         product_context=product_context,
     )
 
-    # Phase 3: Filter console/network to errors + API requests around issue time
-    issue_ts = _resolve_issue_timestamp_ms(summary, preprocessed.event_id_to_timestamp_ms)
-    console_logs, network_requests = _filter_console_and_network(
-        console_logs, network_requests, issue_ts,
-    )
-    logger.info(
-        "Session %s: after filtering — %d console errors, %d API requests (issue_ts=%s)",
-        session_id, len(console_logs), len(network_requests), issue_ts,
-    )
-
-    # Phase 4: Video validation for blocking exceptions (opt-in)
+    # Phase 3: Video validation + blob-based console/network fallback
     video_validated = False
+    blob_events = None
+
     if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED and _has_blocking_exceptions(summary):
         try:
             with start_span(name="ingest_session_blobs"):
                 blob_result = await ingest_session_blobs(
                     client=retrieval_client, session_id=session_id,
                 )
-            if blob_result.events:
+            blob_events = blob_result.events
+            if blob_events:
                 output_dir = Path(f"/tmp/flick_validation/{session_id}")
                 summary = await validate_blocking_exceptions(
                     gemini_client=gemini_client,
                     summary=summary,
-                    blob_events=blob_result.events,
+                    blob_events=blob_events,
                     session_id=session_id,
                     event_id_to_timestamp_ms=preprocessed.event_id_to_timestamp_ms,
                     output_dir=output_dir,
@@ -530,6 +534,19 @@ async def _process_single_session_inner(
                 "Event pipeline: video validation failed for %s — %s",
                 session_id, exc,
             )
+
+    # NOTE: blob_v2 fallback for console/network removed — the UI fetches
+    # these on demand in issue details, so the extra API call is unnecessary
+    # and contributes to PostHog rate-limiting (429s).
+
+    # Phase 4: Light filtering (drop static assets, cap size)
+    console_logs, network_requests = _filter_console_and_network(
+        console_logs, network_requests,
+    )
+    logger.info(
+        "Session %s: after filtering — %d console entries, %d network requests",
+        session_id, len(console_logs), len(network_requests),
+    )
 
     return SessionSummaryResult(
         session_id=session_id,
@@ -561,8 +578,8 @@ def _has_blocking_exceptions(summary: SingleSessionSummary) -> bool:
 # Console / Network filtering
 # ---------------------------------------------------------------------------
 
-_WINDOW_BEFORE_MS = 10_000    # 10 seconds before issue
-_WINDOW_AFTER_MS = 180_000    # 3 minutes after issue
+_MAX_CONSOLE_ENTRIES = 100
+_MAX_NETWORK_ENTRIES = 100
 
 _STATIC_ASSET_SUFFIXES = (
     ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg",
@@ -570,49 +587,16 @@ _STATIC_ASSET_SUFFIXES = (
 )
 
 
-def _resolve_issue_timestamp_ms(
-    summary: SingleSessionSummary,
-    event_id_to_timestamp_ms: dict[str, int],
-) -> int | None:
-    """Find the timestamp of the first key_action with an exception, or fall back to segment start."""
-    for segment in summary.segments:
-        for action in segment.key_actions:
-            if action.exception is not None:
-                ts = event_id_to_timestamp_ms.get(action.event_id)
-                if ts is not None:
-                    return ts
-    # Fallback: start of first segment
-    if summary.segments:
-        return event_id_to_timestamp_ms.get(summary.segments[0].start_event_id)
-    return None
-
-
 def _filter_console_and_network(
     console_logs: list,
     network_requests: list,
-    issue_ts: int | None,
 ) -> tuple[list, list]:
-    """Filter console to errors-only and network to API requests, within a time window around the issue."""
-    if issue_ts is not None:
-        window_start = issue_ts - _WINDOW_BEFORE_MS
-        window_end = issue_ts + _WINDOW_AFTER_MS
-        filtered_console = [
-            e for e in console_logs
-            if e.level == "error" and window_start <= e.timestamp <= window_end
-        ]
-        filtered_network = [
-            r for r in network_requests
-            if not any(r.url.rstrip("/").lower().endswith(s) for s in _STATIC_ASSET_SUFFIXES)
-            and window_start <= r.timestamp <= window_end
-        ]
-    else:
-        # No issue timestamp — still filter by type, no time window
-        filtered_console = [e for e in console_logs if e.level == "error"]
-        filtered_network = [
-            r for r in network_requests
-            if not any(r.url.rstrip("/").lower().endswith(s) for s in _STATIC_ASSET_SUFFIXES)
-        ]
-    return filtered_console, filtered_network
+    """Light filtering: drop static-asset network requests and cap both lists."""
+    filtered_network = [
+        r for r in network_requests
+        if not any(r.url.rstrip("/").lower().endswith(s) for s in _STATIC_ASSET_SUFFIXES)
+    ]
+    return console_logs[:_MAX_CONSOLE_ENTRIES], filtered_network[:_MAX_NETWORK_ENTRIES]
 
 
 def _cleanup_dir(path: Path) -> None:
@@ -785,17 +769,6 @@ async def _persist_pattern_report(
         ))
 
     await db_retry(_do)
-
-    # Temporary: dump report JSON for local debugging
-    import json as _json
-    from pathlib import Path as _Path
-    _debug_path = _Path(__file__).resolve().parents[2] / "pattern_report_embedding.json"
-    _debug_path.write_text(_json.dumps(
-        report.model_dump(mode="json", exclude_none=True),
-        indent=2,
-        ensure_ascii=False,
-    ))
-    logger.info("Debug: wrote pattern report to %s", _debug_path)
 
     return report_id
 

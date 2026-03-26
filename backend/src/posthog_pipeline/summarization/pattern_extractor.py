@@ -30,6 +30,7 @@ from .constants import (
     COSINE_LLM_ASSIGN_THRESHOLD,
     FAILED_PATTERNS_ASSIGNMENT_MIN_RATIO,
     FAILED_PATTERNS_EXTRACTION_MIN_RATIO,
+    LLM_ONLY_FRICTION_FILTER_ENABLED,
     MAX_CLUSTER_SIZE_PCT,
     MAX_EXAMPLES_PER_PATTERN,
     PATTERN_MODEL,
@@ -1279,6 +1280,24 @@ async def _extract_patterns_llm_only(
     session_ids = list(session_summaries.keys())
     total = len(session_ids)
 
+    # Optional friction filter (same logic as the embedding pipeline)
+    if LLM_ONLY_FRICTION_FILTER_ENABLED:
+        from .embedding_clusterer import filter_friction_sessions
+        friction_summaries, success_ids = filter_friction_sessions(session_summaries)
+        logger.info(
+            "LLM-only pipeline: %d total → %d friction (kept) / %d success (filtered out)",
+            total, len(friction_summaries), len(success_ids),
+        )
+        if not friction_summaries:
+            return PatternReport(
+                sessions_analyzed=total, sessions_succeeded=total,
+                unmatched_session_ids=success_ids,
+            )
+        session_summaries = friction_summaries
+        session_ids = list(session_summaries.keys())
+    else:
+        success_ids = []
+
     # Phase B: extract patterns from chunks
     summary_strings = _summaries_to_strings(session_summaries)
     chunks = _split_into_token_chunks(summary_strings, session_ids)
@@ -1330,6 +1349,7 @@ async def _extract_patterns_llm_only(
         patterns=patterns,
         sessions_analyzed=total,
         sessions_succeeded=total,
+        unmatched_session_ids=success_ids,
     )
 
 

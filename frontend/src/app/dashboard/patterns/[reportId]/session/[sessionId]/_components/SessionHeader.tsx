@@ -10,7 +10,6 @@ import {
   Check,
   ChevronDown,
   Copy,
-  ExternalLink,
   Loader2,
   Send,
   Trash2,
@@ -22,7 +21,6 @@ interface SessionHeaderProps {
   reportCopied: boolean;
   onCopyBugReport: () => void;
   onResolve: () => void;
-  onDismiss: () => void;
   onDelete?: () => void;
   isDeleting?: boolean;
 }
@@ -33,7 +31,6 @@ export const SessionHeader = memo(function SessionHeader({
   reportCopied,
   onCopyBugReport,
   onResolve,
-  onDismiss,
   onDelete,
   isDeleting,
 }: SessionHeaderProps) {
@@ -132,16 +129,6 @@ export const SessionHeader = memo(function SessionHeader({
                 <Check className="h-3.5 w-3.5" />
                 Resolve
               </button>
-              <button
-                onClick={() => {
-                  onDismiss();
-                  setShowActionsMenu(false);
-                }}
-                className="w-full text-left px-3 py-2 text-sm text-dark-600 hover:bg-vanilla-100 flex items-center gap-2"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Dismiss
-              </button>
               {onDelete && (
                 <>
                   <div className="border-t border-dark-900/5 my-1" />
@@ -151,7 +138,7 @@ export const SessionHeader = memo(function SessionHeader({
                       className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
-                      Delete this example
+                      Delete
                     </button>
                   ) : (
                     <div className="px-3 py-2 space-y-2">

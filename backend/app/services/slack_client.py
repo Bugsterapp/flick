@@ -153,6 +153,14 @@ class SlackClient:
             "blocks": blocks,
         })
 
+    async def send_daily_report(self, blocks: list[dict], fallback_text: str) -> None:
+        """Post a pre-built daily report to the configured channel."""
+        await self._post("chat.postMessage", {
+            "channel": self.channel,
+            "blocks": blocks,
+            "text": fallback_text,
+        })
+
     async def send_critical_alert(self, issue) -> None:
         emoji = SEVERITY_EMOJI.get(issue.severity, ":white_circle:")
         color = SEVERITY_COLORS.get(issue.severity, "#6B7280")
