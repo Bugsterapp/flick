@@ -397,11 +397,8 @@ async def run_custom_rule_pipeline(
 
     clip_summaries = [clip_result.summary] if clip_result.summary else []
 
-    # Cleanup
-    try:
-        shutil.rmtree(output_dir, ignore_errors=True)
-    except Exception:
-        pass
+    # Keep videos locally for debugging (session_videos/ is gitignored)
+    logger.info("Custom rule pipeline [%s]: video kept at %s", session_id, output_dir)
 
     logger.info(
         "Custom rule pipeline [%s]: found %d issues, rule=%s",

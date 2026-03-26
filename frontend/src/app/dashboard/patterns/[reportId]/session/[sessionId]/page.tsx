@@ -36,7 +36,7 @@ export default function PatternSessionDetailPage() {
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
 
   // Queries
-  const { data: report } = useQuery({
+  const { data: report, isFetched: reportFetched } = useQuery({
     queryKey: ["pattern-report", project?.id, reportId],
     queryFn: () => eventAnalysis.getPattern(project.id, reportId as string),
     enabled: !!project?.id && !!reportId && isAuthenticated,
@@ -44,6 +44,7 @@ export default function PatternSessionDetailPage() {
     retry: (failureCount, error: any) => error?.status !== 404 && failureCount < 1,
   });
 
+  const isResearchAgent = report?.execution_mode === "research_agent";
   const allPatterns = report?.patterns?.patterns || [];
   const matchingPattern = allPatterns.find((p: any) =>
     (p.examples || []).some((ex: any) => ex.session_id === sessionId),
@@ -106,12 +107,13 @@ export default function PatternSessionDetailPage() {
     embedFixAttempted.current = false;
   }, [sessionId]);
 
-  // Redirect to dashboard if project changed and report doesn't match
   useEffect(() => {
-    if (project?.id && report && !matchingPattern) {
-      router.replace("/dashboard");
+    if (isResearchAgent && rightTab === "timeline") {
+      setRightTab("detail");
     }
-  }, [project?.id, report, matchingPattern, router]);
+  }, [isResearchAgent, rightTab]);
+
+  const patternNotFound = reportFetched && report && !matchingPattern;
 
   // Callbacks (must be before early returns to maintain hooks order)
   const handleCopyBugReport = useCallback(() => {
@@ -187,6 +189,25 @@ export default function PatternSessionDetailPage() {
 
   const handleDismiss = useCallback(() => {}, []);
 
+  const deleteExample = useMutation({
+    mutationFn: () =>
+      eventAnalysis.deleteExample(
+        project.id,
+        reportId as string,
+        matchingPattern?.pattern_id,
+        sessionId as string,
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["pattern-report"] });
+      queryClient.invalidateQueries({ queryKey: ["pattern-reports"] });
+      router.push("/dashboard");
+    },
+  });
+
+  const handleDelete = useCallback(() => {
+    deleteExample.mutate();
+  }, [deleteExample]);
+
   const jumpToMoment = useCallback(() => {
     if (selectedOcc?.replay_offset_ms != null) {
       setIframeKey((k: number) => k + 1);
@@ -215,10 +236,12 @@ export default function PatternSessionDetailPage() {
     );
   }
 
-  if (!summary) {
+  if (!summary || patternNotFound) {
     return (
       <div className="h-screen flex flex-col items-center justify-center bg-vanilla-100">
-        <p className="text-sm text-dark-600/60">Session summary not found</p>
+        <p className="text-sm text-dark-600/60">
+          {patternNotFound ? "Pattern not found in this report" : "Session summary not found"}
+        </p>
         <button
           onClick={() => router.back()}
           className="mt-4 text-sm text-sky-600 hover:text-sky-700"
@@ -291,6 +314,8 @@ export default function PatternSessionDetailPage() {
         onCopyBugReport={handleCopyBugReport}
         onResolve={handleResolve}
         onDismiss={handleDismiss}
+        onDelete={handleDelete}
+        isDeleting={deleteExample.isPending}
       />
 
       {/* Two-column layout */}
@@ -320,7 +345,7 @@ export default function PatternSessionDetailPage() {
           <div className="flex items-center border-b border-dark-900/10 shrink-0">
             {([
               { id: "detail" as const, label: "Issue Detail" },
-              { id: "timeline" as const, label: "Timeline" },
+              ...(!isResearchAgent ? [{ id: "timeline" as const, label: "Timeline" }] : []),
               { id: "context" as const, label: "Technical" },
             ] as const).map((tab) => {
               const active = rightTab === tab.id;

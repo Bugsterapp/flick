@@ -93,6 +93,7 @@ class PatternExample(BaseModel):
     event_id: str
     description: str
     timestamp: Optional[str] = None
+    session_start_time: Optional[str] = None
     replay_offset_ms: Optional[int] = None
     current_url: Optional[str] = None
     element_tag: Optional[str] = None
@@ -111,6 +112,7 @@ class ExtractedPattern(BaseModel):
     severity: str = "warning"
     pattern_type: str = "exception"
     affected_session_count: int = 0
+    affected_segment_count: int = 0
     total_example_count: int = 0
     examples: list[PatternExample] = Field(default_factory=list)
 
@@ -120,6 +122,9 @@ class PatternReport(BaseModel):
     patterns: list[ExtractedPattern] = Field(default_factory=list)
     sessions_analyzed: int = 0
     sessions_succeeded: int = 0
+    unmatched_session_ids: list[str] = Field(default_factory=list)
+    clustering_metrics: Optional[dict] = None
+    session_pattern_map: Optional[dict[str, list]] = None
 
 
 # ---------------------------------------------------------------------------

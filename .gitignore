@@ -105,4 +105,5 @@ override.tf.json
 backend/frames/*
 backend/debug_frames/
 backend/session_videos/*
+session_videos/
 frontend/tsconfig.tsbuildinfo

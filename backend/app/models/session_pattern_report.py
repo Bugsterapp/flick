@@ -27,9 +27,14 @@ class SessionPatternReport(Base):
     sessions_analyzed: Mapped[int] = mapped_column(Integer, default=0)
     sessions_succeeded: Mapped[int] = mapped_column(Integer, default=0)
     model_used: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    execution_mode: Mapped[str] = mapped_column(String(50), nullable=False, default="event_summary")
+    session_rule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("session_rules.id", ondelete="SET NULL"), nullable=True,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc),
     )
 
     project = relationship("Project")
+    session_rule = relationship("SessionRule")

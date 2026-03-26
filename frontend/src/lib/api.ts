@@ -447,12 +447,16 @@ export const eventAnalysis = {
       min_duration_seconds?: number;
       has_console_errors?: boolean;
     },
+    executionMode?: string,
+    reextractOnly?: boolean,
   ) =>
     requestBackend<any>(`/api/projects/${projectId}/event-analysis/start`, {
       method: "POST",
       body: JSON.stringify({
         session_count: sessionCount ?? 25,
         force_reprocess: forceReprocess || false,
+        execution_mode: executionMode ?? "event_summary",
+        reextract_only: reextractOnly || false,
         ...(sessionIds && sessionIds.length > 0 ? { session_ids: sessionIds } : {}),
         ...(filters && Object.values(filters).some((v) => v != null && v !== "" && v !== false)
           ? { filters }
@@ -479,9 +483,17 @@ export const eventAnalysis = {
       method: "POST",
     }),
 
-  patterns: (projectId: string) =>
-    requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/patterns`),
+  patterns: (projectId: string, executionMode?: string) => {
+    const qs = executionMode && executionMode !== "all" ? `?execution_mode=${executionMode}` : "";
+    return requestBackend<any[]>(`/api/projects/${projectId}/event-analysis/patterns${qs}`);
+  },
 
   getPattern: (projectId: string, reportId: string) =>
     requestBackend<any>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}`),
+
+  deleteExample: (projectId: string, reportId: string, patternId: string, sessionId: string) =>
+    requestBackend<void>(`/api/projects/${projectId}/event-analysis/patterns/${reportId}/examples`, {
+      method: "DELETE",
+      body: JSON.stringify({ pattern_id: patternId, session_id: sessionId }),
+    }),
 };

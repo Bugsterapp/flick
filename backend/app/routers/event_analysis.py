@@ -5,11 +5,11 @@ Completely separate from the video-centric analysis endpoints in analysis.py.
 
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import case, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import AuthUser, get_current_user, get_project_for_user_or_admin, is_admin
@@ -42,6 +42,8 @@ class StartEventAnalysisRequest(BaseModel):
     force_reprocess: bool = False
     session_ids: Optional[list[str]] = None
     filters: Optional[EventAnalysisFilters] = None
+    execution_mode: Literal["event_summary", "embeddings"] = "event_summary"
+    reextract_only: bool = False
 
 
 class EventAnalysisRunResponse(BaseModel):
@@ -75,6 +77,8 @@ class PatternReportListItem(BaseModel):
     sessions_analyzed: int
     sessions_succeeded: int
     model_used: Optional[str] = None
+    execution_mode: str
+    session_rule_id: Optional[str] = None
     created_at: str
 
 
@@ -86,6 +90,8 @@ class PatternReportResponse(BaseModel):
     sessions_analyzed: int
     sessions_succeeded: int
     model_used: Optional[str] = None
+    execution_mode: str
+    session_rule_id: Optional[str] = None
     created_at: str
 
 
@@ -120,7 +126,10 @@ async def start_event_analysis(
     await db.refresh(run)
     initialize_run_progress(str(run.id), requested_count)
 
-    filters_dict = req.filters.model_dump(exclude_none=True) if req.filters else None
+    base_filters = dict(project.analysis_filters) if project.analysis_filters else {}
+    request_filters = req.filters.model_dump(exclude_none=True) if req.filters else {}
+    merged = {**base_filters, **request_filters}
+    filters_dict = merged or None
 
     from app.workers.event_summary_pipeline import run_event_summary_pipeline
 
@@ -132,6 +141,8 @@ async def start_event_analysis(
         force_reprocess=req.force_reprocess,
         session_ids=req.session_ids,
         filters=filters_dict,
+        execution_mode=req.execution_mode,
+        reextract_only=req.reextract_only,
     )
 
     return _run_response(run)
@@ -309,23 +320,33 @@ async def enable_replay_embed(
 @router.get("/patterns", response_model=list[PatternReportListItem])
 async def list_pattern_reports(
     project_id: str,
+    execution_mode: Optional[str] = None,
     user: AuthUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """List cross-session pattern reports for a project (lightweight, no patterns JSONB)."""
     await get_project_for_user_or_admin(db, project_id, user)
+    
+    query = select(
+        SessionPatternReport.id,
+        SessionPatternReport.title,
+        SessionPatternReport.sessions_analyzed,
+        SessionPatternReport.sessions_succeeded,
+        SessionPatternReport.model_used,
+        SessionPatternReport.execution_mode,
+        SessionPatternReport.session_rule_id,
+        SessionPatternReport.created_at,
+    ).where(SessionPatternReport.project_id == uuid.UUID(project_id))
+
+    if execution_mode:
+        query = query.where(SessionPatternReport.execution_mode == execution_mode)
+
+    priority = case(
+        (SessionPatternReport.execution_mode == "research_agent", 0),
+        else_=1,
+    )
     result = await db.execute(
-        select(
-            SessionPatternReport.id,
-            SessionPatternReport.title,
-            SessionPatternReport.sessions_analyzed,
-            SessionPatternReport.sessions_succeeded,
-            SessionPatternReport.model_used,
-            SessionPatternReport.created_at,
-        )
-        .where(SessionPatternReport.project_id == uuid.UUID(project_id))
-        .order_by(desc(SessionPatternReport.created_at))
-        .limit(20)
+        query.order_by(priority, desc(SessionPatternReport.created_at)).limit(20)
     )
     return [
         PatternReportListItem(
@@ -334,6 +355,8 @@ async def list_pattern_reports(
             sessions_analyzed=r.sessions_analyzed,
             sessions_succeeded=r.sessions_succeeded,
             model_used=r.model_used,
+            execution_mode=r.execution_mode,
+            session_rule_id=str(r.session_rule_id) if r.session_rule_id else None,
             created_at=r.created_at.isoformat(),
         )
         for r in result.all()
@@ -365,8 +388,75 @@ async def get_pattern_report(
         sessions_analyzed=report.sessions_analyzed,
         sessions_succeeded=report.sessions_succeeded,
         model_used=report.model_used,
+        execution_mode=report.execution_mode,
+        session_rule_id=str(report.session_rule_id) if report.session_rule_id else None,
         created_at=report.created_at.isoformat(),
     )
+
+
+class DeleteExampleRequest(BaseModel):
+    pattern_id: str
+    session_id: str
+
+
+@router.delete("/patterns/{report_id}/examples", status_code=204)
+async def delete_pattern_example(
+    project_id: str,
+    report_id: str,
+    req: DeleteExampleRequest,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Remove a single example from a pattern inside a SessionPatternReport."""
+    await get_project_for_user_or_admin(db, project_id, user)
+    result = await db.execute(
+        select(SessionPatternReport).where(
+            SessionPatternReport.id == uuid.UUID(report_id),
+            SessionPatternReport.project_id == uuid.UUID(project_id),
+        )
+    )
+    report = result.scalar_one_or_none()
+    if not report:
+        raise HTTPException(status_code=404, detail="Pattern report not found")
+
+    blob = dict(report.patterns)
+    patterns_list: list[dict] = blob.get("patterns", [])
+
+    target = next((p for p in patterns_list if p.get("pattern_id") == req.pattern_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Pattern not found in report")
+
+    original_len = len(target.get("examples", []))
+    target["examples"] = [
+        ex for ex in target.get("examples", [])
+        if ex.get("session_id") != req.session_id
+    ]
+
+    if len(target["examples"]) == original_len:
+        raise HTTPException(status_code=404, detail="Example not found in pattern")
+
+    if not target["examples"]:
+        patterns_list = [p for p in patterns_list if p.get("pattern_id") != req.pattern_id]
+    else:
+        target["total_example_count"] = len(target["examples"])
+        target["affected_session_count"] = len(
+            {ex.get("session_id") for ex in target["examples"]}
+        )
+
+    all_session_ids = {
+        ex.get("session_id")
+        for p in patterns_list
+        for ex in p.get("examples", [])
+    }
+    blob["patterns"] = patterns_list
+    blob["sessions_analyzed"] = len(all_session_ids)
+    blob["sessions_succeeded"] = len(all_session_ids)
+
+    report.patterns = blob
+    report.session_ids = list(all_session_ids)
+    report.sessions_analyzed = len(all_session_ids)
+    report.sessions_succeeded = len(all_session_ids)
+    await db.commit()
 
 
 # ---------------------------------------------------------------------------

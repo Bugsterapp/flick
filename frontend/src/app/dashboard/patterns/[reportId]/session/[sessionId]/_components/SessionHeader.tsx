@@ -11,7 +11,9 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  Loader2,
   Send,
+  Trash2,
 } from "lucide-react";
 
 interface SessionHeaderProps {
@@ -21,6 +23,8 @@ interface SessionHeaderProps {
   onCopyBugReport: () => void;
   onResolve: () => void;
   onDismiss: () => void;
+  onDelete?: () => void;
+  isDeleting?: boolean;
 }
 
 export const SessionHeader = memo(function SessionHeader({
@@ -30,15 +34,19 @@ export const SessionHeader = memo(function SessionHeader({
   onCopyBugReport,
   onResolve,
   onDismiss,
+  onDelete,
+  isDeleting,
 }: SessionHeaderProps) {
   const router = useRouter();
   const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
       if (actionsRef.current && !actionsRef.current.contains(event.target as Node)) {
         setShowActionsMenu(false);
+        setConfirmDelete(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -134,6 +142,43 @@ export const SessionHeader = memo(function SessionHeader({
                 <ExternalLink className="h-3.5 w-3.5" />
                 Dismiss
               </button>
+              {onDelete && (
+                <>
+                  <div className="border-t border-dark-900/5 my-1" />
+                  {!confirmDelete ? (
+                    <button
+                      onClick={() => setConfirmDelete(true)}
+                      className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete this example
+                    </button>
+                  ) : (
+                    <div className="px-3 py-2 space-y-2">
+                      <p className="text-xs text-dark-600">Remove this session from the pattern?</p>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => {
+                            onDelete();
+                            setShowActionsMenu(false);
+                          }}
+                          disabled={isDeleting}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-red-500 text-white rounded-lg hover:bg-red-600 disabled:opacity-50 transition-colors"
+                        >
+                          {isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                          Confirm
+                        </button>
+                        <button
+                          onClick={() => setConfirmDelete(false)}
+                          className="text-xs text-dark-600/60 hover:text-dark-900 transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>

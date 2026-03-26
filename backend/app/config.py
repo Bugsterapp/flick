@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     LLM_PROVIDER: str = "gemini"
     LLM_TIMEOUT_SECONDS: float = 120.0
     BRAINTRUST_API_KEY: str = ""
-    MAX_SESSIONS_PER_ANALYSIS: int = 50
+    MAX_SESSIONS_PER_ANALYSIS: int = 500
     LINEAR_OAUTH_CLIENT_ID: str = ""
     LINEAR_OAUTH_CLIENT_SECRET: str = ""
     LINEAR_OAUTH_REDIRECT_URI: str = "http://localhost:3000/auth/linear/callback"
