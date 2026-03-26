@@ -17,8 +17,7 @@ const AffectedUsersSection = memo(function AffectedUsersSection({ users }: { use
     <section>
       <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3 flex items-center gap-2">
         <User className="h-4 w-4 text-dark-600/50" />
-        Affected Users
-        <span className="text-dark-600/40 font-normal text-xs ml-1">({users.length})</span>
+        User
       </h2>
       <ul className="space-y-1">
         {visible.map((user) => (
@@ -76,7 +75,7 @@ export const IssueDetailTab = memo(function IssueDetailTab({
       </section>
 
       {/* Session outcome */}
-      {sessionOutcome.description && (
+      {/* {sessionOutcome.description && (
         <section>
           <h2 className="text-sm font-mono font-bold text-dark-900 uppercase tracking-wider mb-3">
             Session Outcome
@@ -92,7 +91,7 @@ export const IssueDetailTab = memo(function IssueDetailTab({
             {sessionOutcome.description}
           </div>
         </section>
-      )}
+      )} */}
 
       {/* Affected users */}
       {affectedUsersList.length > 0 && (
