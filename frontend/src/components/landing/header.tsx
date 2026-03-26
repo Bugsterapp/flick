@@ -19,7 +19,7 @@ export function Header() {
       <div className="mx-auto flex max-w-[1400px] items-center justify-between px-6 lg:px-10">
         {/* Logo */}
         <a href="/" className="flex items-center gap-2 group w-24 md:w-auto">
-          <img src="/Bugster-Logo.svg" alt="Bugster" className="h-7 md:h-10 w-auto transition-transform group-hover:scale-105" />
+          <img src="/Bugster-Logo.svg" alt="Bugster logo" className="h-7 md:h-10 w-auto transition-transform group-hover:scale-105" />
         </a>
 
         {/* Center Nav */}
@@ -27,7 +27,7 @@ export function Header() {
           <a href="#how-it-works" className="hover:text-dark-900 transition-colors">How it works</a>
           <a href="#features" className="hover:text-dark-900 transition-colors">Features</a>
           <a href="#pricing" className="hover:text-dark-900 transition-colors">Pricing</a>
-          <a href="#faq" className="hover:text-dark-900 transition-colors">FAQ</a>
+          <a href="/blog" className="hover:text-dark-900 transition-colors">Blog</a>
         </nav>
 
         {/* Right CTA */}

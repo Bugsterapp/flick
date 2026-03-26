@@ -57,6 +57,7 @@ from src.posthog_pipeline.summarization.constants import (
     PATTERN_MODEL,
     SUMMARY_MODEL,
 )
+from src.posthog_pipeline.extraction.pipeline import _console_from_query_events, _network_from_query_events
 from src.posthog_pipeline.summarization.event_preprocessor import preprocess_session_events
 from src.posthog_pipeline.summarization.pattern_extractor import extract_patterns
 from src.posthog_pipeline.summarization.session_summarizer import summarize_single_session
@@ -443,6 +444,24 @@ async def _process_single_session_inner(
             session_id=session_id, status="skipped", error="No events found",
         )
 
+    # Log event type breakdown to diagnose console/network extraction
+    event_type_counts: dict[str, int] = {}
+    for ev in events:
+        t = ev.get("event", "?")
+        event_type_counts[t] = event_type_counts.get(t, 0) + 1
+    logger.info(
+        "Session %s: %d events, types: %s",
+        session_id, len(events), event_type_counts,
+    )
+
+    # Extract console/network from query events
+    console_logs = _console_from_query_events(events)
+    network_requests = _network_from_query_events(events)
+    logger.info(
+        "Session %s: extracted %d console logs, %d network requests from query events",
+        session_id, len(console_logs), len(network_requests),
+    )
+
     # Build metadata
     session_meta = {
         "duration": recording.recording_duration,
@@ -475,7 +494,17 @@ async def _process_single_session_inner(
         product_context=product_context,
     )
 
-    # Phase 3: Video validation for blocking exceptions (opt-in)
+    # Phase 3: Filter console/network to errors + API requests around issue time
+    issue_ts = _resolve_issue_timestamp_ms(summary, preprocessed.event_id_to_timestamp_ms)
+    console_logs, network_requests = _filter_console_and_network(
+        console_logs, network_requests, issue_ts,
+    )
+    logger.info(
+        "Session %s: after filtering — %d console errors, %d API requests (issue_ts=%s)",
+        session_id, len(console_logs), len(network_requests), issue_ts,
+    )
+
+    # Phase 4: Video validation for blocking exceptions (opt-in)
     video_validated = False
     if EVENT_PIPELINE_VIDEO_VALIDATION_ENABLED and _has_blocking_exceptions(summary):
         try:
@@ -513,6 +542,8 @@ async def _process_single_session_inner(
         event_id_to_timestamp_ms=preprocessed.event_id_to_timestamp_ms,
         url_mapping=preprocessed.url_mapping,
         event_id_to_context=preprocessed.event_id_to_context,
+        console_logs=console_logs,
+        network_requests=network_requests,
     )
 
 
@@ -524,6 +555,64 @@ def _has_blocking_exceptions(summary: SingleSessionSummary) -> bool:
             if action.exception == ExceptionSeverity.BLOCKING:
                 return True
     return False
+
+
+# ---------------------------------------------------------------------------
+# Console / Network filtering
+# ---------------------------------------------------------------------------
+
+_WINDOW_BEFORE_MS = 10_000    # 10 seconds before issue
+_WINDOW_AFTER_MS = 180_000    # 3 minutes after issue
+
+_STATIC_ASSET_SUFFIXES = (
+    ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg",
+    ".woff", ".woff2", ".ttf", ".ico", ".map",
+)
+
+
+def _resolve_issue_timestamp_ms(
+    summary: SingleSessionSummary,
+    event_id_to_timestamp_ms: dict[str, int],
+) -> int | None:
+    """Find the timestamp of the first key_action with an exception, or fall back to segment start."""
+    for segment in summary.segments:
+        for action in segment.key_actions:
+            if action.exception is not None:
+                ts = event_id_to_timestamp_ms.get(action.event_id)
+                if ts is not None:
+                    return ts
+    # Fallback: start of first segment
+    if summary.segments:
+        return event_id_to_timestamp_ms.get(summary.segments[0].start_event_id)
+    return None
+
+
+def _filter_console_and_network(
+    console_logs: list,
+    network_requests: list,
+    issue_ts: int | None,
+) -> tuple[list, list]:
+    """Filter console to errors-only and network to API requests, within a time window around the issue."""
+    if issue_ts is not None:
+        window_start = issue_ts - _WINDOW_BEFORE_MS
+        window_end = issue_ts + _WINDOW_AFTER_MS
+        filtered_console = [
+            e for e in console_logs
+            if e.level == "error" and window_start <= e.timestamp <= window_end
+        ]
+        filtered_network = [
+            r for r in network_requests
+            if not any(r.url.rstrip("/").lower().endswith(s) for s in _STATIC_ASSET_SUFFIXES)
+            and window_start <= r.timestamp <= window_end
+        ]
+    else:
+        # No issue timestamp — still filter by type, no time window
+        filtered_console = [e for e in console_logs if e.level == "error"]
+        filtered_network = [
+            r for r in network_requests
+            if not any(r.url.rstrip("/").lower().endswith(s) for s in _STATIC_ASSET_SUFFIXES)
+        ]
+    return filtered_console, filtered_network
 
 
 def _cleanup_dir(path: Path) -> None:
@@ -643,6 +732,8 @@ async def _persist_summaries(
                         **row.session_metadata,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
+                        "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
+                        "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     }
             else:
                 db.add(EventSessionSummary(
@@ -662,6 +753,8 @@ async def _persist_summaries(
                         "distinct_id": rec.distinct_id if rec else None,
                         "person_display": _person_display(rec) if rec else None,
                         "start_time": rec.start_time if rec else None,
+                        "console_logs": [e.model_dump() for e in res.console_logs] if res.console_logs else [],
+                        "network_requests": [r.model_dump() for r in res.network_requests] if res.network_requests else [],
                     },
                 ))
 

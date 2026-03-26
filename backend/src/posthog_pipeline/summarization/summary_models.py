@@ -143,6 +143,8 @@ class SessionSummaryResult(BaseModel):
     event_id_to_timestamp_ms: dict[str, int] = Field(default_factory=dict)
     url_mapping: dict[str, str] = Field(default_factory=dict)
     event_id_to_context: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    console_logs: list = Field(default_factory=list)
+    network_requests: list = Field(default_factory=list)
 
 
 class EventPipelineResult(BaseModel):

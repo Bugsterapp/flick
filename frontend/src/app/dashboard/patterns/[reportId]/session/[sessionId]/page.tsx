@@ -261,12 +261,6 @@ export default function PatternSessionDetailPage() {
   const replayUrl = summary.replay_url;
   const replayEmbedToken = summary.replay_embed_token;
 
-  const matchingExample = matchingPattern
-    ? (matchingPattern.examples || []).find(
-        (ex: any) => ex.session_id === sessionId,
-      )
-    : undefined;
-
   const replayTimestampMs = selectedOcc?.replay_offset_ms;
 
   const replaySeekUrl =
