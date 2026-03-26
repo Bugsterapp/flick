@@ -284,9 +284,8 @@ export default function PatternSessionDetailPage() {
     seekToSeconds: replayTimestampMs != null ? replayTimestampMs / 1000 : undefined,
   });
 
-  const affectedUsersList = Array.from(
-    new Set(displayOccurrences.map((o: any) => o.person_display || o.distinct_id || o.session_metadata?.person || o.session_id))
-  ).filter(Boolean) as string[];
+  const sessionUser = meta.person_display || meta.distinct_id;
+  const affectedUsersList = sessionUser ? [sessionUser] : [];
 
   const isResolved =
     displayGroup?.status === "resolved" ||
