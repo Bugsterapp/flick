@@ -520,6 +520,8 @@ export const eventAnalysis = {
     if (filters.posthogEvent) params.set("posthog_event", filters.posthogEvent);
     if (filters.visitedUrl) params.set("visited_url", filters.visitedUrl);
     if (filters.personDistinctId) params.set("person_distinct_id", filters.personDistinctId);
+    // Backend only supports has_console_errors=true (filter for sessions WITH errors);
+    // omitting the param returns all sessions regardless of console errors.
     if (filters.hasConsoleErrors) params.set("has_console_errors", "true");
     if (filters.minDurationSeconds) params.set("min_duration_seconds", String(filters.minDurationSeconds));
     if (filters.personPropertyFilters && filters.personPropertyFilters.length > 0)

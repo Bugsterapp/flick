@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+import re
 from typing import Any, Optional
 
 import httpx
@@ -59,17 +60,20 @@ def _is_retryable(exc: Exception) -> bool:
     return False
 
 
+_MAX_RETRY_DELAY = 30.0  # never sleep longer than 30s per retry
+
+
 def _retry_delay(exc: Exception, attempt: int) -> float:
-    """Compute backoff with jitter; honour Retry-After on 429s."""
+    """Compute backoff with jitter; honour Retry-After on 429s (capped)."""
     if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
         retry_after = exc.response.headers.get("Retry-After")
         if retry_after:
             try:
-                return float(retry_after) + random.uniform(0.1, 1.0)
+                return min(float(retry_after), _MAX_RETRY_DELAY) + random.uniform(0.1, 1.0)
             except ValueError:
                 pass
     base = _RETRY_BASE_DELAY * (2 ** attempt)
-    return base + random.uniform(0, base * 0.5)
+    return min(base + random.uniform(0, base * 0.5), _MAX_RETRY_DELAY)
 
 
 class PipelinePostHogClient:
@@ -435,7 +439,7 @@ class PipelinePostHogClient:
                 )
             if filters.person_property_filters:
                 for ppf in filters.person_property_filters:
-                    escaped_key = _escape_hogql(ppf.key)
+                    escaped_key = _validate_hogql_identifier(ppf.key)
                     escaped_val = _escape_hogql(ppf.value)
                     conditions.append(
                         f"distinct_id IN ("
@@ -531,6 +535,16 @@ class PipelinePostHogClient:
         return resp.json()
 
 
+_SAFE_IDENTIFIER_RE = re.compile(r"^[a-zA-Z_$][a-zA-Z0-9_.$]*$")
+
+
+def _validate_hogql_identifier(name: str) -> str:
+    """Validate that *name* is safe to interpolate as a HogQL property identifier."""
+    if not _SAFE_IDENTIFIER_RE.match(name):
+        raise ValueError(f"Unsafe HogQL identifier: {name!r}")
+    return name
+
+
 def _escape_hogql(value: str) -> str:
     """Escape a value for safe interpolation inside a single-quoted HogQL string literal."""
     return value.replace("\\", "\\\\").replace("'", "\\'")
@@ -543,9 +557,7 @@ def _escape_hogql_like(value: str) -> str:
 
 def _date_from_to_hogql(date_from: str) -> str | None:
     """Convert a relative date string like '-7d' to a HogQL expression."""
-    import re as _re
-
-    m = _re.match(r"^-(\d+)([dhm])$", date_from.strip())
+    m = re.match(r"^-(\d+)([dhm])$", date_from.strip())
     if not m:
         return None
     amount, unit = int(m.group(1)), m.group(2)

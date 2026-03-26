@@ -57,8 +57,6 @@ from src.posthog_pipeline.summarization.constants import (
     PATTERN_MODEL,
     SUMMARY_MODEL,
 )
-from src.posthog_pipeline.extraction.console import extract_console
-from src.posthog_pipeline.extraction.network import extract_network
 from src.posthog_pipeline.extraction.pipeline import _console_from_query_events, _network_from_query_events
 from src.posthog_pipeline.summarization.event_preprocessor import preprocess_session_events
 from src.posthog_pipeline.summarization.pattern_extractor import extract_patterns
@@ -537,29 +535,9 @@ async def _process_single_session_inner(
                 session_id, exc,
             )
 
-    # Phase 3b: If HogQL yielded no console/network, try blob extraction
-    if not console_logs and not network_requests:
-        if blob_events is None:
-            try:
-                with start_span(name="ingest_blobs_for_context"):
-                    blob_result = await ingest_session_blobs(
-                        client=retrieval_client, session_id=session_id,
-                    )
-                blob_events = blob_result.events
-            except Exception as exc:
-                sentry_sdk.capture_exception(exc)
-                logger.warning(
-                    "Event pipeline: blob fetch for console/network failed for %s — %s",
-                    session_id, exc,
-                )
-
-        if blob_events:
-            console_logs = extract_console(blob_events)
-            network_requests = extract_network(blob_events)
-            logger.info(
-                "Session %s: blob fallback — %d console entries, %d network requests",
-                session_id, len(console_logs), len(network_requests),
-            )
+    # NOTE: blob_v2 fallback for console/network removed — the UI fetches
+    # these on demand in issue details, so the extra API call is unnecessary
+    # and contributes to PostHog rate-limiting (429s).
 
     # Phase 4: Light filtering (drop static assets, cap size)
     console_logs, network_requests = _filter_console_and_network(

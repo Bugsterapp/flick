@@ -338,12 +338,6 @@ export default function DashboardPage() {
     setExpandedPattern((prev) => (prev === patternId ? null : patternId));
   }, []);
 
-  const closeAllMenus = useCallback(() => {
-    setShowSeverityMenu(false);
-    setShowTypeMenu(false);
-    setShowTimeRangeMenu(false);
-  }, []);
-
   // Loading state
   if (reportsLoading) {
     return (

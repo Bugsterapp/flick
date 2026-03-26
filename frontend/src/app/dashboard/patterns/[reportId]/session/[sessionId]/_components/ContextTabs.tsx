@@ -180,7 +180,7 @@ export const ContextTabs = memo(function ContextTabs({ summary, meta, projectId,
     setLocalConsole(meta.console_logs || []);
     setLocalNetwork(meta.network_requests || []);
     fetchAttempted.current = false;
-  }, [meta]);
+  }, [sessionId]);
 
   const isEmpty = localConsole.length === 0 && localNetwork.length === 0;
   const canFetch = !!projectId && !!sessionId && isEmpty && !fetchAttempted.current;

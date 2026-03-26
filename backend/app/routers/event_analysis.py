@@ -200,39 +200,31 @@ async def get_dashboard_stats(
     total_distinct_users = (await db.execute(q_users)).scalar() or 0
 
     # --- Sessions with friction (filter by PostHog session time) ---
-    q_all_reports = select(SessionPatternReport.session_ids).where(
-        SessionPatternReport.project_id == pid,
+    all_friction_subq = (
+        select(func.unnest(SessionPatternReport.session_ids).label("sid"))
+        .where(SessionPatternReport.project_id == pid)
+        .distinct()
+        .subquery()
     )
-    all_report_rows = (await db.execute(q_all_reports)).scalars().all()
-    all_friction_ids: set[str] = set()
-    for sids in all_report_rows:
-        if isinstance(sids, list):
-            all_friction_ids.update(sids)
+    friction_sid_select = select(all_friction_subq.c.sid)
 
-    # Filter friction sessions by PostHog start_time
-    if cutoff_iso and all_friction_ids:
-        q_friction = select(EventSessionSummary.session_id).where(
-            EventSessionSummary.project_id == pid,
-            EventSessionSummary.session_id.in_(all_friction_ids),
-            ph_start >= cutoff_iso,
-        )
-        friction_session_ids = set((await db.execute(q_friction)).scalars().all())
-    else:
-        friction_session_ids = all_friction_ids
+    q_friction_count = select(func.count(func.distinct(EventSessionSummary.session_id))).where(
+        EventSessionSummary.project_id == pid,
+        EventSessionSummary.session_id.in_(friction_sid_select),
+    )
+    if cutoff_iso:
+        q_friction_count = q_friction_count.where(ph_start >= cutoff_iso)
+    sessions_with_friction = (await db.execute(q_friction_count)).scalar() or 0
 
-    sessions_with_friction = len(friction_session_ids)
-
-    # Count distinct users with friction
-    if friction_session_ids:
-        q_friction_users = select(func.count(func.distinct(
-            EventSessionSummary.session_metadata["distinct_id"].as_string()
-        ))).where(
-            EventSessionSummary.project_id == pid,
-            EventSessionSummary.session_id.in_(friction_session_ids),
-        )
-        users_with_friction = (await db.execute(q_friction_users)).scalar() or 0
-    else:
-        users_with_friction = 0
+    q_friction_users = select(func.count(func.distinct(
+        EventSessionSummary.session_metadata["distinct_id"].as_string()
+    ))).where(
+        EventSessionSummary.project_id == pid,
+        EventSessionSummary.session_id.in_(friction_sid_select),
+    )
+    if cutoff_iso:
+        q_friction_users = q_friction_users.where(ph_start >= cutoff_iso)
+    users_with_friction = (await db.execute(q_friction_users)).scalar() or 0
 
     friction_rate = (
         round(sessions_with_friction / sessions_analyzed * 100, 1)
@@ -251,20 +243,16 @@ async def get_dashboard_stats(
         )
         prev_analyzed = (await db.execute(q_prev_analyzed)).scalar() or 0
 
-        # Filter same all_friction_ids by previous period PostHog time
-        if all_friction_ids:
-            q_prev_friction = select(EventSessionSummary.session_id).where(
-                EventSessionSummary.project_id == pid,
-                EventSessionSummary.session_id.in_(all_friction_ids),
-                ph_start >= prev_cutoff_iso,
-                ph_start < prev_end_iso,
-            )
-            prev_friction_ids = set((await db.execute(q_prev_friction)).scalars().all())
-        else:
-            prev_friction_ids = set()
+        q_prev_friction = select(func.count(func.distinct(EventSessionSummary.session_id))).where(
+            EventSessionSummary.project_id == pid,
+            EventSessionSummary.session_id.in_(friction_sid_select),
+            ph_start >= prev_cutoff_iso,
+            ph_start < prev_end_iso,
+        )
+        prev_friction_count = (await db.execute(q_prev_friction)).scalar() or 0
 
         prev_rate = (
-            round(len(prev_friction_ids) / prev_analyzed * 100, 1)
+            round(prev_friction_count / prev_analyzed * 100, 1)
             if prev_analyzed > 0 else 0.0
         )
         delta = round(friction_rate - prev_rate, 1)
