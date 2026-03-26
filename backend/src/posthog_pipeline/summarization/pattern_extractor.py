@@ -284,11 +284,10 @@ Rules:
 """
 
 PATTERN_REVIEW_SYSTEM = """\
-Merge and deduplicate a list of UX patterns extracted from user session \
-clusters. Each pattern has a name, description, severity, type, affected \
-session count, and example_sessions (truncated session summaries showing \
-what actually happened). Combine duplicates while keeping the most specific, \
-actionable name."""
+Review a list of UX patterns for quality. Merge only clear duplicates — \
+patterns that describe the same issue in the same product area. Preserve \
+granularity: an engineer should be able to act on each pattern without \
+needing to investigate further which page or component is involved."""
 
 PATTERN_REVIEW_PROMPT = """\
 Review these {pattern_count} patterns extracted from {total_sessions} user sessions. \
@@ -300,15 +299,24 @@ that show the concrete user actions behind the pattern.
 </patterns>
 
 Merge rules:
-1. MERGE patterns that describe the same friction in the same functional area \
-(e.g., two patterns about rageclicks during onboarding with similar signals).
-2. MERGE patterns with the same behavior type at the same severity with only \
-cosmetic description differences (e.g., "Rageclicks on settings page" and \
-"Settings buttons unresponsive" should become one pattern).
-3. CONSOLIDATE success/exploration patterns into max 3-4 groups by lifecycle \
+1. MERGE only when BOTH conditions are true:
+   a) Patterns share the same Feature Area (e.g., both are about Onboarding, \
+both are about Test Creation — verify by checking example_sessions URLs)
+   b) Patterns describe the same user behavior (e.g., both are about \
+unresponsive buttons, both are about navigation loops)
+2. DO NOT merge patterns from different Feature Areas, even if they share \
+the same behavior type or severity. "Onboarding — Users get stuck" and \
+"Test Creation — Users drop off" are DIFFERENT patterns.
+3. DO NOT merge if the resulting pattern would exceed {max_merge_pct}% of \
+total friction sessions (check affected_session_pct on each pattern). \
+Large patterns lose specificity and become unactionable.
+4. CONSOLIDATE success/exploration patterns into max 4 groups by lifecycle \
 stage: onboarding, configuration, execution/review, admin.
-4. DO NOT merge patterns that describe genuinely different issues, even if they \
-share a severity level.
+5. Before merging, READ the example_sessions from both patterns. If they \
+reference different pages, different buttons, or different user flows, \
+they are NOT duplicates regardless of how similar the names sound.
+6. When in doubt, DO NOT merge. Granular patterns are more useful than \
+broad ones.
 
 Naming rules for merged patterns:
 - Use formula: [Feature Area] — [General user impact]. Max 8 words.
@@ -409,6 +417,7 @@ async def _extract_patterns_embedding(
         cluster_sessions,
         filter_friction_sessions,
         generate_embeddings,
+        parse_segment_key,
         select_representatives,
         split_large_clusters,
     )
@@ -416,9 +425,11 @@ async def _extract_patterns_embedding(
     total = len(session_summaries)
 
     friction_summaries, success_ids = filter_friction_sessions(session_summaries)
+    friction_count = len(friction_summaries)
+    success_count = len(success_ids)
     logger.info(
-        "Embedding pipeline: %d friction / %d success sessions (success excluded)",
-        len(friction_summaries), len(success_ids),
+        "Embedding pipeline: %d total → %d friction (embedded) / %d success (excluded)",
+        total, friction_count, success_count,
     )
 
     if not friction_summaries:
@@ -429,44 +440,46 @@ async def _extract_patterns_embedding(
 
     summary_strings = _summaries_to_strings(friction_summaries)
 
-    # --- Phase 2: Embed + Cluster ---
-    friction_count = len(friction_summaries)
-    logger.info("Embedding pipeline: generating embeddings for %d sessions", friction_count)
+    # --- Phase 2: Embed + Cluster (segment-level) ---
     texts = build_embedding_texts(friction_summaries, event_contexts=event_contexts)
+    segment_count = len(texts)
+    logger.info(
+        "Embedding pipeline: %d friction sessions → %d friction segments to embed",
+        friction_count, segment_count,
+    )
     embeddings = await generate_embeddings(gemini_client, texts)
 
-    logger.info("Embedding pipeline: clustering %d sessions", friction_count)
+    logger.info("Embedding pipeline: clustering %d segments", segment_count)
     cluster_result = cluster_sessions(embeddings)
 
-    # Issue 2: split oversized clusters
     cluster_result = split_large_clusters(cluster_result, MAX_CLUSTER_SIZE_PCT)
 
     # --- Phase 3: LLM-describe each cluster ---
     logger.info(
-        "Embedding pipeline: describing %d clusters (%d outliers unmatched)",
+        "Embedding pipeline: describing %d clusters (%d outlier segments)",
         len(cluster_result.clusters),
         len(cluster_result.outliers),
     )
 
-    # Map cluster_id → pattern dict (from LLM)
     cluster_patterns: dict[int, dict] = {}
     sem = asyncio.Semaphore(CLUSTER_LLM_CONCURRENCY)
 
-    async def _describe_cluster(cid: int, sids: list[str]) -> tuple[int, Optional[dict]]:
+    async def _describe_cluster(cid: int, seg_keys: list[str]) -> tuple[int, Optional[dict]]:
         async with sem:
             try:
                 reps = select_representatives(
-                    sids, cluster_result.embeddings,
+                    seg_keys, cluster_result.embeddings,
                     cluster_result.centroids[cid],
-                    count=min(CLUSTER_REPRESENTATIVE_COUNT, len(sids)),
+                    count=min(CLUSTER_REPRESENTATIVE_COUNT, len(seg_keys)),
                 )
-                rep_summaries = {sid: summary_strings[sid] for sid in reps if sid in summary_strings}
-                pct = (len(sids) / friction_count) * 100
+                rep_texts = {sk: texts[sk] for sk in reps if sk in texts}
+                unique_sessions = {parse_segment_key(sk)[0] for sk in seg_keys}
+                pct = (len(unique_sessions) / friction_count) * 100
 
                 prompt = CLUSTER_DESCRIPTION_PROMPT.format(
-                    cluster_size=len(sids),
+                    cluster_size=len(unique_sessions),
                     rep_count=len(reps),
-                    summaries_json=json.dumps(list(rep_summaries.values()), indent=2),
+                    summaries_json=json.dumps(list(rep_texts.values()), indent=2),
                     cluster_id=cid,
                     total_sessions=friction_count,
                     pct=pct,
@@ -494,22 +507,30 @@ async def _extract_patterns_embedding(
         if pattern:
             cluster_patterns[cid] = pattern
 
+    # Extract unique session_ids from outlier composite keys
+    outlier_session_ids = list({
+        parse_segment_key(sk)[0] for sk in cluster_result.outliers
+    })
+
     if not cluster_patterns:
         return PatternReport(
             sessions_analyzed=total, sessions_succeeded=total,
-            unmatched_session_ids=cluster_result.outliers + success_ids,
+            unmatched_session_ids=outlier_session_ids + success_ids,
         )
+
+    patterns_before_review = len(cluster_patterns)
 
     # LLM reviewer consolidates duplicate/similar patterns
     cluster_patterns, cluster_result = await _review_patterns(
         gemini_client, cluster_patterns, cluster_result,
         texts, friction_count,
     )
+    patterns_after_review = len(cluster_patterns)
 
-    # Issue 4: merge duplicate patterns by centroid similarity
     cluster_patterns, cluster_result = _merge_similar_patterns(
         cluster_patterns, cluster_result, CENTROID_MERGE_THRESHOLD,
     )
+    patterns_after_centroid_merge = len(cluster_patterns)
 
     # Build pattern_id → cluster_id mapping
     pattern_to_cluster: dict[str, int] = {}
@@ -519,9 +540,9 @@ async def _extract_patterns_embedding(
         pattern_to_cluster[pid] = cid
         all_patterns.append(pattern)
 
-    # --- Phase 4: Assign evidence ---
+    # --- Phase 4: Assign evidence (segment-level) ---
     logger.info("Embedding pipeline: assigning evidence to %d patterns", len(all_patterns))
-    assignments = await _assign_evidence_embedding(
+    assignments, assign_counts = await _assign_evidence_embedding(
         gemini_client=gemini_client,
         cluster_result=cluster_result,
         cluster_patterns=cluster_patterns,
@@ -530,24 +551,67 @@ async def _extract_patterns_embedding(
         pattern_to_cluster=pattern_to_cluster,
     )
 
-    # Issue 5: enforce 1 session = 1 pattern
+    # Dedup: 1 composite_key = 1 pattern (different segments of same session CAN be in different patterns)
+    pre_dedup_keys = {
+        m.get("_composite_key", "") for matches in assignments.values() for m in matches
+    }
     assignments = _deduplicate_assignments(
         assignments, cluster_result.centroids, cluster_result.embeddings,
         pattern_to_cluster,
     )
+    post_dedup_keys = {
+        m.get("_composite_key", "") for matches in assignments.values() for m in matches
+    }
+    cross_pattern_dupes_removed = len(pre_dedup_keys) - len(post_dedup_keys)
 
-    # Build final report using the shared builder
+    # --- Compute clustering metrics ---
+    outlier_session_ids = list({
+        parse_segment_key(sk)[0] for sk in cluster_result.outliers
+    })
+    metrics = _compute_clustering_metrics(
+        total_sessions_input=total,
+        friction_count=friction_count,
+        segment_count=segment_count,
+        success_count=success_count,
+        cluster_result=cluster_result,
+        cluster_patterns=cluster_patterns,
+        session_summaries=friction_summaries,
+        patterns_before_review=patterns_before_review,
+        patterns_after_review=patterns_after_review,
+        patterns_after_centroid_merge=patterns_after_centroid_merge,
+        patterns_final=len(all_patterns),
+        assign_counts=assign_counts,
+        cross_pattern_dupes_removed=cross_pattern_dupes_removed,
+        unmatched_final=len(cluster_result.outliers) + success_count,
+    )
+
+    logger.info(
+        "Clustering metrics: %d sessions (%d segments) / %d success, %d clusters, "
+        "noise_ratio=%.2f, silhouette=%.3f, dbcv=%.3f, min_intra_sim=%.3f",
+        friction_count, segment_count, success_count,
+        metrics["session_distribution"]["n_clusters"],
+        metrics["session_distribution"]["noise_ratio"],
+        metrics["cluster_quality"]["silhouette_score"],
+        metrics["cluster_quality"]["dbcv_score"],
+        metrics["cluster_quality"]["min_intra_similarity"],
+    )
+
+    # Build final report
+    session_pattern_map: dict[str, list[dict]] = {}
     patterns = _build_final_patterns(
         all_patterns, assignments, session_metadata,
         event_timestamps=event_timestamps,
         event_urls=event_urls,
         event_contexts=event_contexts,
+        session_pattern_map=session_pattern_map,
     )
     return PatternReport(
         patterns=patterns,
         sessions_analyzed=total,
         sessions_succeeded=total,
-        unmatched_session_ids=cluster_result.outliers + success_ids,
+        unmatched_session_ids=outlier_session_ids + success_ids,
+        clustering_metrics=metrics,
+        session_pattern_map=session_pattern_map or None,
     )
 
 
@@ -560,33 +624,34 @@ async def _review_patterns(
 ) -> tuple[dict[int, dict], "ClusterResult"]:
     """LLM reviewer consolidates duplicate/similar patterns in a single call."""
     import numpy as np
-    from .embedding_clusterer import ClusterResult, select_representatives
+    from .embedding_clusterer import ClusterResult, parse_segment_key, select_representatives
 
     if len(cluster_patterns) <= 1:
         return cluster_patterns, cluster_result
 
-    # Build pattern summaries for the reviewer
     pid_to_cid: dict[str, int] = {}
     review_input: list[dict] = []
     for cid, pattern in cluster_patterns.items():
         pid = pattern.get("pattern_id", f"p{cid}")
         pid_to_cid[pid] = cid
-        sids = cluster_result.clusters.get(cid, [])
+        seg_keys = cluster_result.clusters.get(cid, [])
 
         reps = select_representatives(
-            sids, cluster_result.embeddings,
+            seg_keys, cluster_result.embeddings,
             cluster_result.centroids[cid],
-            count=min(4, len(sids)),
-        ) if cid in cluster_result.centroids else sids[:4]
+            count=min(4, len(seg_keys)),
+        ) if cid in cluster_result.centroids else seg_keys[:4]
         examples = [embedding_texts[s] for s in reps if s in embedding_texts]
 
+        unique_sessions = {parse_segment_key(sk)[0] for sk in seg_keys}
         review_input.append({
             "pattern_id": pid,
             "name": pattern.get("name", ""),
             "description": pattern.get("description", ""),
             "pattern_type": pattern.get("pattern_type", ""),
             "severity": pattern.get("severity", ""),
-            "affected_session_count": len(sids),
+            "affected_session_count": len(unique_sessions),
+            "affected_session_pct": round(len(unique_sessions) / total_sessions * 100, 1) if total_sessions else 0,
             "example_sessions": examples,
         })
 
@@ -595,6 +660,7 @@ async def _review_patterns(
             pattern_count=len(review_input),
             total_sessions=total_sessions,
             patterns_json=json.dumps(review_input, indent=2),
+            max_merge_pct=15,
         )
         raw = await _call_llm(
             client, prompt, PATTERN_REVIEW_SYSTEM,
@@ -666,6 +732,150 @@ async def _review_patterns(
     )
 
 
+def _compute_clustering_metrics(
+    *,
+    total_sessions_input: int,
+    friction_count: int,
+    segment_count: int,
+    success_count: int,
+    cluster_result: "ClusterResult",
+    cluster_patterns: dict[int, dict],
+    session_summaries: dict[str, "SingleSessionSummary"],
+    patterns_before_review: int,
+    patterns_after_review: int,
+    patterns_after_centroid_merge: int,
+    patterns_final: int,
+    assign_counts: dict[str, int],
+    cross_pattern_dupes_removed: int,
+    unmatched_final: int,
+) -> dict:
+    """Compute clustering quality metrics (segment-level units)."""
+    import numpy as np
+    from .embedding_clusterer import parse_segment_key
+
+    outlier_count = len(cluster_result.outliers)
+    n_clusters = len(cluster_result.clusters)
+    segments_clustered = sum(len(keys) for keys in cluster_result.clusters.values())
+    cluster_sizes = {str(cid): len(keys) for cid, keys in cluster_result.clusters.items()}
+    largest = max(cluster_sizes.values()) if cluster_sizes else 0
+    smallest = min(cluster_sizes.values()) if cluster_sizes else 0
+
+    # --- Cluster quality scores ---
+    silhouette = -1.0
+    dbcv = -1.0
+    intra_sims: dict[str, float] = {}
+    inter_centroid_max = 0.0
+
+    try:
+        from sklearn.metrics import silhouette_score as sk_silhouette
+
+        clustered_keys: list[str] = []
+        labels: list[int] = []
+        for cid, keys in cluster_result.clusters.items():
+            for sk in keys:
+                if sk in cluster_result.embeddings:
+                    clustered_keys.append(sk)
+                    labels.append(cid)
+
+        if len(set(labels)) >= 2:
+            X = np.array([cluster_result.embeddings[s] for s in clustered_keys])
+            silhouette = float(sk_silhouette(X, labels, metric="cosine"))
+
+        for cid, keys in cluster_result.clusters.items():
+            vecs = [cluster_result.embeddings[s] for s in keys if s in cluster_result.embeddings]
+            if len(vecs) >= 2:
+                mat = np.array(vecs)
+                norms = np.linalg.norm(mat, axis=1, keepdims=True)
+                norms = np.maximum(norms, 1e-10)
+                normed = mat / norms
+                sim_matrix = normed @ normed.T
+                n = len(vecs)
+                total_sim = (sim_matrix.sum() - n) / (n * (n - 1))
+                intra_sims[str(cid)] = round(float(total_sim), 4)
+            elif len(vecs) == 1:
+                intra_sims[str(cid)] = 1.0
+
+        cids = list(cluster_result.centroids.keys())
+        for i in range(len(cids)):
+            for j in range(i + 1, len(cids)):
+                c1 = cluster_result.centroids[cids[i]]
+                c2 = cluster_result.centroids[cids[j]]
+                cos = float(np.dot(c1, c2) / (np.linalg.norm(c1) * np.linalg.norm(c2) + 1e-10))
+                if cos > inter_centroid_max:
+                    inter_centroid_max = cos
+
+    except Exception as exc:
+        logger.warning("Failed to compute some clustering quality metrics: %s", exc)
+
+    min_intra = min(intra_sims.values()) if intra_sims else 0.0
+
+    # Patterns with segments from 2+ distinct sessions
+    multi_session_patterns = 0
+    for cid, keys in cluster_result.clusters.items():
+        unique_sids = {parse_segment_key(sk)[0] for sk in keys}
+        if len(unique_sids) >= 2:
+            multi_session_patterns += 1
+    multi_session_pct = (
+        round(multi_session_patterns / n_clusters, 4) if n_clusters else 0
+    )
+
+    # Cluster detail: per-cluster segment/session breakdown
+    def _cluster_breakdown(seg_keys: list[str]) -> dict:
+        unique_sids = list({parse_segment_key(sk)[0] for sk in seg_keys})
+        return {
+            "segment_keys": seg_keys,
+            "segment_count": len(seg_keys),
+            "unique_session_count": len(unique_sids),
+            "unique_session_ids": unique_sids,
+        }
+
+    cluster_detail_clusters: dict[str, dict] = {}
+    for cid, pattern in cluster_patterns.items():
+        pid = pattern.get("pattern_id", f"p{cid}")
+        keys = cluster_result.clusters.get(cid, [])
+        cluster_detail_clusters[pid] = _cluster_breakdown(keys)
+
+    cluster_detail = {
+        "clusters": cluster_detail_clusters,
+        "outliers": _cluster_breakdown(cluster_result.outliers),
+    }
+
+    return {
+        "session_distribution": {
+            "total_sessions_input": total_sessions_input,
+            "friction_sessions": friction_count,
+            "total_friction_segments": segment_count,
+            "success_sessions": success_count,
+            "segments_clustered": segments_clustered,
+            "segments_outliers": outlier_count,
+            "noise_ratio": round(outlier_count / segment_count, 4) if segment_count else 0,
+            "segments_per_cluster": cluster_sizes,
+            "largest_cluster_pct": round(largest / segment_count, 4) if segment_count else 0,
+            "smallest_cluster_size": smallest,
+            "n_clusters": n_clusters,
+        },
+        "cluster_quality": {
+            "silhouette_score": round(silhouette, 4),
+            "dbcv_score": round(dbcv, 4),
+            "intra_cluster_similarity": intra_sims,
+            "min_intra_similarity": round(min_intra, 4),
+            "inter_cluster_centroid_similarity": round(inter_centroid_max, 4),
+            "patterns_multi_session_pct": multi_session_pct,
+        },
+        "post_processing": {
+            "patterns_before_review": patterns_before_review,
+            "patterns_after_review": patterns_after_review,
+            "patterns_after_centroid_merge": patterns_after_centroid_merge,
+            "patterns_final": patterns_final,
+            "segments_auto_assigned": assign_counts.get("auto_assigned", 0),
+            "segments_llm_disambiguated": assign_counts.get("llm_disambiguated", 0),
+            "segments_unmatched_final": unmatched_final,
+            "cross_pattern_duplicates_removed": cross_pattern_dupes_removed,
+        },
+        "cluster_detail": cluster_detail,
+    }
+
+
 async def _assign_evidence_embedding(
     gemini_client: GenAIClient,
     cluster_result: "ClusterResult",
@@ -673,29 +883,37 @@ async def _assign_evidence_embedding(
     session_summaries: dict[str, SingleSessionSummary],
     summary_strings: dict[str, str],
     pattern_to_cluster: dict[str, int],
-) -> dict[str, list[dict]]:
-    """Assign every session to a pattern with event-level evidence.
+) -> tuple[dict[str, list[dict]], dict[str, int]]:
+    """Assign every friction *segment* to a pattern with event-level evidence.
 
-    Two passes:
-    1. Cosine auto-assign (> 0.85 similarity to centroid)
-    2. LLM disambiguation (0.60 - 0.85 similarity)
-    Outliers are left unmatched (no fake pattern invention).
+    Iterates over composite keys (segment-level embeddings). Two passes:
+    1. Cosine auto-assign (> threshold similarity to centroid)
+    2. LLM disambiguation (ambiguous range)
+
+    Each match dict includes ``_composite_key`` for downstream dedup and
+    ``segment_index`` for output.
     """
-    from .embedding_clusterer import cosine_similarity_to_centroids
+    from .embedding_clusterer import cosine_similarity_to_centroids, parse_segment_key
 
     assignments: dict[str, list[dict]] = {}
-    ambiguous_sessions: list[tuple[str, list[tuple[int, float]]]] = []
+    ambiguous_segments: list[tuple[str, list[tuple[int, float]]]] = []
     outlier_set = set(cluster_result.outliers)
 
+    seg_by_idx_cache: dict[str, dict[int, Any]] = {}
+
+    def _get_segment(sid: str, seg_idx: int):
+        if sid not in seg_by_idx_cache:
+            summary = session_summaries.get(sid)
+            seg_by_idx_cache[sid] = {s.index: s for s in summary.segments} if summary else {}
+        return seg_by_idx_cache[sid].get(seg_idx)
+
     # --- Pass 1: Cosine auto-assign ---
-    for sid in session_summaries:
-        if sid not in cluster_result.embeddings or sid in outlier_set:
+    for composite_key, embedding in cluster_result.embeddings.items():
+        if composite_key in outlier_set:
             continue
 
-        ranked = cosine_similarity_to_centroids(
-            cluster_result.embeddings[sid],
-            cluster_result.centroids,
-        )
+        sid, seg_idx = parse_segment_key(composite_key)
+        ranked = cosine_similarity_to_centroids(embedding, cluster_result.centroids)
         if not ranked:
             continue
 
@@ -704,65 +922,84 @@ async def _assign_evidence_embedding(
         if best_score >= COSINE_AUTO_ASSIGN_THRESHOLD and best_cid in cluster_patterns:
             pattern = cluster_patterns[best_cid]
             pid = pattern.get("pattern_id", f"p{best_cid}")
-            ptype = pattern.get("pattern_type", "exception")
-            summary = session_summaries[sid]
 
-            evidence = _select_evidence_action(summary, ptype)
-            if evidence:
-                _seg_idx, action = evidence
-                assignments.setdefault(pid, []).append({
-                    "session_id": sid,
-                    "event_id": action.event_id,
-                    "description": action.description,
-                })
+            seg = _get_segment(sid, seg_idx)
+            if seg:
+                action = _select_segment_evidence_action(seg)
+                if action:
+                    assignments.setdefault(pid, []).append({
+                        "session_id": sid,
+                        "event_id": action.event_id,
+                        "description": action.description,
+                        "segment_index": seg_idx,
+                        "_composite_key": composite_key,
+                    })
         elif best_score >= COSINE_LLM_ASSIGN_THRESHOLD:
             top_3 = [(cid, score) for cid, score in ranked[:3] if cid in cluster_patterns]
             if top_3:
-                ambiguous_sessions.append((sid, top_3))
+                ambiguous_segments.append((composite_key, top_3))
 
     auto_count = sum(len(v) for v in assignments.values())
     logger.info(
-        "Embedding pipeline: auto-assigned %d sessions, %d ambiguous, %d outliers (unmatched)",
+        "Embedding pipeline: auto-assigned %d segments, %d ambiguous, %d outlier segments",
         auto_count,
-        len(ambiguous_sessions),
+        len(ambiguous_segments),
         len(cluster_result.outliers),
     )
 
-    # --- Pass 2: LLM disambiguation for ambiguous sessions ---
-    if ambiguous_sessions:
+    # --- Pass 2: LLM disambiguation for ambiguous segments ---
+    llm_assigned = 0
+    if ambiguous_segments:
         llm_assignments = await _disambiguate_with_llm(
-            gemini_client, ambiguous_sessions, cluster_patterns,
+            gemini_client, ambiguous_segments, cluster_patterns,
             summary_strings, session_summaries,
             cid_to_sids=cluster_result.clusters,
         )
         for pid, matches in llm_assignments.items():
-            existing_sids = {m["session_id"] for m in assignments.get(pid, [])}
+            existing_keys = {m.get("_composite_key", "") for m in assignments.get(pid, [])}
             for m in matches:
-                if m["session_id"] not in existing_sids:
+                ck = m.get("_composite_key", "")
+                if ck and ck not in existing_keys:
                     assignments.setdefault(pid, []).append(m)
-                    existing_sids.add(m["session_id"])
+                    existing_keys.add(ck)
+                    llm_assigned += 1
 
-    return assignments
+    counts = {"auto_assigned": auto_count, "llm_disambiguated": llm_assigned}
+    return assignments, counts
+
+
+def _select_segment_evidence_action(segment) -> Optional[KeyAction]:
+    """Pick the best flagged key_action from a single segment as evidence."""
+    for action in segment.key_actions:
+        if action.exception or action.confusion or action.abandonment:
+            return action
+    if segment.key_actions:
+        return segment.key_actions[0]
+    return None
 
 
 async def _disambiguate_with_llm(
     client: GenAIClient,
-    ambiguous_sessions: list[tuple[str, list[tuple[int, float]]]],
+    ambiguous_items: list[tuple[str, list[tuple[int, float]]]],
     cluster_patterns: dict[int, dict],
     summary_strings: dict[str, str],
     session_summaries: dict[str, SingleSessionSummary],
     cid_to_sids: Optional[dict[int, list[str]]] = None,
 ) -> dict[str, list[dict]]:
-    """LLM disambiguation for sessions with cosine 0.60-0.85."""
+    """LLM disambiguation for segments with cosine 0.60-0.85.
+
+    ``ambiguous_items`` contains ``(composite_key, [(cid, score), ...])`` tuples.
+    """
+    from .embedding_clusterer import parse_segment_key
+
     sem = asyncio.Semaphore(ASSIGNMENT_LLM_CONCURRENCY)
     all_assignments: dict[str, list[dict]] = {}
-    chunk_size = 20  # sessions per LLM call
+    chunk_size = 20
 
     async def _disambiguate_chunk(chunk: list[tuple[str, list[tuple[int, float]]]]) -> dict[str, list[dict]]:
         async with sem:
-            # Build candidate patterns with one example summary each
             candidate_cids: set[int] = set()
-            for _sid, candidates in chunk:
+            for _key, candidates in chunk:
                 for cid, _score in candidates:
                     candidate_cids.add(cid)
 
@@ -771,14 +1008,17 @@ async def _disambiguate_with_llm(
                 if cid not in cluster_patterns:
                     continue
                 p = dict(cluster_patterns[cid])
-                cluster_sids = cid_to_sids.get(cid, []) if cid_to_sids else []
-                example_sids = [s for s in cluster_sids if s in summary_strings][:1]
-                if example_sids:
-                    p["example_summary"] = summary_strings[example_sids[0]][:500]
+                cluster_keys = cid_to_sids.get(cid, []) if cid_to_sids else []
+                for sk in cluster_keys:
+                    sid_ex = parse_segment_key(sk)[0]
+                    if sid_ex in summary_strings:
+                        p["example_summary"] = summary_strings[sid_ex][:500]
+                        break
                 patterns_for_prompt.append(p)
 
             sessions_for_prompt = []
-            for sid, _candidates in chunk:
+            for composite_key, _candidates in chunk:
+                sid = parse_segment_key(composite_key)[0]
                 if sid in summary_strings:
                     sessions_for_prompt.append(summary_strings[sid])
 
@@ -807,19 +1047,34 @@ async def _disambiguate_with_llm(
                 return {}
 
     # Split into chunks and run in parallel
+    # Build composite_key → (session_id, segment_index) lookup for enriching LLM results
+    key_lookup: dict[str, tuple[str, int]] = {}
+    sid_to_keys: dict[str, list[str]] = {}
+    for composite_key, _candidates in ambiguous_items:
+        sid, seg_idx = parse_segment_key(composite_key)
+        key_lookup[sid] = (sid, seg_idx)
+        sid_to_keys.setdefault(sid, []).append(composite_key)
+
     chunks = [
-        ambiguous_sessions[i:i + chunk_size]
-        for i in range(0, len(ambiguous_sessions), chunk_size)
+        ambiguous_items[i:i + chunk_size]
+        for i in range(0, len(ambiguous_items), chunk_size)
     ]
     results = await asyncio.gather(*[_disambiguate_chunk(c) for c in chunks])
 
     for chunk_result in results:
         for pid, matches in chunk_result.items():
-            seen = {m["session_id"] for m in all_assignments.get(pid, [])}
+            seen = {m.get("_composite_key", "") for m in all_assignments.get(pid, [])}
             for m in matches:
-                if m["session_id"] not in seen:
-                    all_assignments.setdefault(pid, []).append(m)
-                    seen.add(m["session_id"])
+                sid = m.get("session_id", "")
+                ck_list = sid_to_keys.get(sid, [])
+                for ck in ck_list:
+                    if ck not in seen:
+                        _, seg_idx = parse_segment_key(ck)
+                        m_enriched = dict(m)
+                        m_enriched["_composite_key"] = ck
+                        m_enriched["segment_index"] = seg_idx
+                        all_assignments.setdefault(pid, []).append(m_enriched)
+                        seen.add(ck)
 
     return all_assignments
 
@@ -916,28 +1171,30 @@ def _deduplicate_assignments(
     embeddings: dict[str, "NDArray"],
     pattern_to_cluster: dict[str, int],
 ) -> dict[str, list[dict]]:
-    """Enforce 1 session = 1 pattern. Highest cosine similarity wins."""
+    """Enforce 1 composite_key = 1 pattern.
+
+    Different segments from the same session CAN appear in different
+    patterns -- that is correct.  Only the same composite_key in multiple
+    patterns is deduplicated (best cosine wins).
+    """
     from .embedding_clusterer import cosine_similarity_to_centroids
 
-    # Build session → [(pid, match_dict)] index
-    session_patterns: dict[str, list[tuple[str, dict]]] = {}
+    key_patterns: dict[str, list[tuple[str, dict]]] = {}
     for pid, matches in assignments.items():
         for m in matches:
-            sid = m.get("session_id", "")
-            if sid:
-                session_patterns.setdefault(sid, []).append((pid, m))
+            ck = m.get("_composite_key", "")
+            if ck:
+                key_patterns.setdefault(ck, []).append((pid, m))
 
-    # Find sessions in multiple patterns
-    multi = {sid: pms for sid, pms in session_patterns.items() if len(pms) > 1}
+    multi = {ck: pms for ck, pms in key_patterns.items() if len(pms) > 1}
     if not multi:
         return assignments
 
-    # For each multi-assigned session, keep best cosine match
-    to_remove: dict[str, set[str]] = {}  # pid → {session_ids to remove}
-    for sid, pms in multi.items():
-        if sid not in embeddings:
+    to_remove: dict[str, set[str]] = {}  # pid → {composite_keys to remove}
+    for ck, pms in multi.items():
+        if ck not in embeddings:
             continue
-        ranked = cosine_similarity_to_centroids(embeddings[sid], centroids)
+        ranked = cosine_similarity_to_centroids(embeddings[ck], centroids)
         cid_scores = {cid: score for cid, score in ranked}
 
         best_pid = None
@@ -951,7 +1208,7 @@ def _deduplicate_assignments(
 
         for pid, _ in pms:
             if pid != best_pid:
-                to_remove.setdefault(pid, set()).add(sid)
+                to_remove.setdefault(pid, set()).add(ck)
 
     if not to_remove:
         return assignments
@@ -959,13 +1216,13 @@ def _deduplicate_assignments(
     deduped: dict[str, list[dict]] = {}
     removed = 0
     for pid, matches in assignments.items():
-        remove_sids = to_remove.get(pid, set())
-        filtered = [m for m in matches if m.get("session_id", "") not in remove_sids]
+        remove_keys = to_remove.get(pid, set())
+        filtered = [m for m in matches if m.get("_composite_key", "") not in remove_keys]
         removed += len(matches) - len(filtered)
         if filtered:
             deduped[pid] = filtered
 
-    logger.info("Deduplicated assignments: removed %d cross-pattern duplicates", removed)
+    logger.info("Deduplicated assignments: removed %d cross-pattern segment duplicates", removed)
     return deduped
 
 
@@ -1224,6 +1481,7 @@ def _build_final_patterns(
     event_timestamps: Optional[dict[str, dict[str, int]]] = None,
     event_urls: Optional[dict[str, dict[str, str]]] = None,
     event_contexts: Optional[dict[str, dict[str, dict]]] = None,
+    session_pattern_map: Optional[dict[str, list[dict]]] = None,
 ) -> list[ExtractedPattern]:
     from datetime import datetime, timezone
 
@@ -1237,17 +1495,16 @@ def _build_final_patterns(
         for m in matches:
             sid = m.get("session_id", "")
             eid = m.get("event_id", "")
+            seg_idx = m.get("segment_index")
             meta = session_metadata.get(sid, {})
             ctx = (event_contexts or {}).get(sid, {}).get(eid, {})
 
-            # Resolve timestamp from preprocessed data
             ts_ms = (event_timestamps or {}).get(sid, {}).get(eid)
             timestamp_str = (
                 datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).isoformat()
                 if ts_ms else None
             )
 
-            # Compute replay_offset_ms
             session_start = meta.get("start_time")
             replay_offset_ms = None
             if ts_ms and session_start:
@@ -1264,9 +1521,7 @@ def _build_final_patterns(
                 except Exception:
                     pass
 
-            # Per-event URL (fall back to session start_url)
             current_url = ctx.get("current_url") or meta.get("start_url")
-
             session_start_str = session_start if isinstance(session_start, str) else None
 
             examples.append(PatternExample(
@@ -1286,21 +1541,27 @@ def _build_final_patterns(
                 replay_url=meta.get("replay_url"),
             ))
 
-        # Cap examples per pattern
+            if session_pattern_map is not None and sid and seg_idx is not None:
+                session_pattern_map.setdefault(sid, []).append({
+                    "pattern_id": pid,
+                    "segment_index": seg_idx,
+                })
+
         examples = examples[:MAX_EXAMPLES_PER_PATTERN]
 
+        resolved_pid = pid or hashlib.sha256(rp.get("name", "").encode()).hexdigest()[:8]
         result.append(ExtractedPattern(
-            pattern_id=pid or hashlib.sha256(rp.get("name", "").encode()).hexdigest()[:8],
+            pattern_id=resolved_pid,
             name=rp.get("name", "Unknown pattern"),
             description=rp.get("description", ""),
             severity=rp.get("severity", "warning"),
             pattern_type=rp.get("pattern_type", "exception"),
             affected_session_count=len(affected_sessions),
+            affected_segment_count=len(matches),
             total_example_count=len(examples),
             examples=examples,
         ))
 
-    # Sort: issues first (by severity desc), then success/exploration
     result.sort(key=lambda p: (_type_rank(p.pattern_type), _severity_rank(p.severity)), reverse=True)
     return result
 

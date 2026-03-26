@@ -30,6 +30,7 @@ from .constants import (
     MAX_CLUSTER_SIZE_PCT,
     MAX_CLUSTERS,
     MIN_CLUSTERS,
+    MIN_FRICTION_KEY_ACTION_FLAGS,
     UMAP_TARGET_DIMS,
 )
 from .summary_models import SingleSessionSummary
@@ -39,12 +40,33 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class ClusterResult:
-    """Output of the clustering step."""
+    """Output of the clustering step.
 
-    clusters: dict[int, list[str]]  # cluster_id → [session_ids]
-    outliers: list[str]  # session_ids not assigned to any cluster
+    Keys are composite segment keys (``"{session_id}__seg{index}"``),
+    not plain session IDs.  Use :func:`parse_segment_key` to extract
+    the original session ID and segment index from any key.
+    """
+
+    clusters: dict[int, list[str]]  # cluster_id → [composite_keys]
+    outliers: list[str]  # composite_keys not assigned to any cluster
     centroids: dict[int, NDArray]  # cluster_id → mean embedding (original dims)
-    embeddings: dict[str, NDArray]  # session_id → embedding vector
+    embeddings: dict[str, NDArray]  # composite_key → embedding vector
+
+
+# ---------------------------------------------------------------------------
+# Composite segment key helpers
+# ---------------------------------------------------------------------------
+
+_SEG_KEY_SEP = "__seg"
+
+
+def make_segment_key(session_id: str, segment_index: int) -> str:
+    return f"{session_id}{_SEG_KEY_SEP}{segment_index}"
+
+
+def parse_segment_key(key: str) -> tuple[str, int]:
+    sid, seg_part = key.rsplit(_SEG_KEY_SEP, 1)
+    return sid, int(seg_part)
 
 
 # ---------------------------------------------------------------------------
@@ -53,14 +75,28 @@ class ClusterResult:
 
 
 def _has_friction(summary: SingleSessionSummary) -> bool:
-    """Return True if the session has any friction signal."""
-    for seg in summary.segments:
-        for action in seg.key_actions:
-            if action.confusion or action.abandonment or action.exception:
-                return True
+    """Return True if the session has meaningful friction signal.
+
+    Criteria (at least one must hold):
+      1. Any segment_outcome with success=False
+      2. >= MIN_FRICTION_KEY_ACTION_FLAGS key_actions flagged
+         with confusion or abandonment (across all segments)
+      3. Any key_action with a blocking exception
+    """
     for so in summary.segment_outcomes:
         if not so.success:
             return True
+
+    flag_count = 0
+    for seg in summary.segments:
+        for action in seg.key_actions:
+            if action.exception and action.exception.value == "blocking":
+                return True
+            if action.confusion or action.abandonment:
+                flag_count += 1
+                if flag_count >= MIN_FRICTION_KEY_ACTION_FLAGS:
+                    return True
+
     return False
 
 
@@ -78,6 +114,10 @@ def filter_friction_sessions(
             friction[sid] = summary
         else:
             success_ids.append(sid)
+    logger.info(
+        "Friction filter: %d/%d sessions passed (%d excluded as success)",
+        len(friction), len(session_summaries), len(success_ids),
+    )
     return friction, success_ids
 
 
@@ -90,62 +130,51 @@ def build_embedding_texts(
     session_summaries: dict[str, SingleSessionSummary],
     event_contexts: Optional[dict[str, dict[str, dict]]] = None,
 ) -> dict[str, str]:
-    """Build the text-to-embed for each friction session.
+    """Build one embedding text per friction *segment*.
 
-    Only friction sessions (with flagged key_actions or failed segment outcomes)
-    should reach this function. Success sessions must be filtered out upstream
-    via ``filter_friction_sessions``.
+    Returns ``dict[composite_key, str]`` where the key is
+    ``make_segment_key(session_id, segment_index)``.  Each qualifying
+    segment produces its own entry so it can cluster independently.
+
+    A segment qualifies as friction if:
+      * Any of its key_actions has ``confusion=True`` or
+        ``abandonment=True`` or a non-null ``exception``, OR
+      * Its corresponding segment_outcome has ``success=False``.
     """
+    outcome_by_idx: dict[int, Any] = {}
     result: dict[str, str] = {}
-    for sid, summary in session_summaries.items():
-        flagged: list[tuple[int, Any]] = []
-        flagged_seg_indices: set[int] = set()
-        for seg in summary.segments:
-            for action in seg.key_actions:
-                if action.confusion or action.abandonment or action.exception:
-                    flagged.append((seg.index, action))
-                    flagged_seg_indices.add(seg.index)
 
+    for sid, summary in session_summaries.items():
+        outcome_by_idx = {
+            so.segment_index: so for so in summary.segment_outcomes
+        }
         failed_seg_indices = {
             so.segment_index for so in summary.segment_outcomes if not so.success
         }
-        friction_seg_indices = flagged_seg_indices | failed_seg_indices
 
-        if not flagged and not failed_seg_indices:
-            logger.warning("build_embedding_texts: session %s has no friction signals, skipping", sid)
-            continue
+        for seg in summary.segments:
+            flagged_actions = [
+                a for a in seg.key_actions
+                if a.confusion or a.abandonment or a.exception
+            ]
+            seg_failed = seg.index in failed_seg_indices
+            if not flagged_actions and not seg_failed:
+                continue
 
-        parts: list[str] = []
-        for so in summary.segment_outcomes:
-            if so.segment_index in friction_seg_indices:
-                parts.append(so.summary)
-        seg_by_idx = {seg.index: seg for seg in summary.segments}
-        for idx in sorted(friction_seg_indices):
-            if idx in seg_by_idx:
-                parts.append(seg_by_idx[idx].name)
-        ctx = (event_contexts or {}).get(sid, {})
-        for _seg_idx, action in flagged:
-            url = _extract_url_path(ctx.get(action.event_id, {}).get("current_url", ""))
-            if url:
-                parts.append(f"{action.description} | URL: {url}")
-            else:
-                parts.append(action.description)
+            parts: list[str] = [f"Segment: {seg.name}"]
+            for action in flagged_actions:
+                parts.append(f"Signal: {action.description}")
+            outcome = outcome_by_idx.get(seg.index)
+            if outcome and not outcome.success:
+                parts.append(f"Outcome: {outcome.summary}")
 
-        result[sid] = " | ".join(parts)
+            key = make_segment_key(sid, seg.index)
+            result[key] = " | ".join(parts)
+
+    if not result:
+        logger.warning("build_embedding_texts: no friction segments found across %d sessions", len(session_summaries))
+
     return result
-
-
-def _extract_url_path(url: str) -> str:
-    """Extract meaningful path suffix from a full URL."""
-    if not url:
-        return ""
-    from urllib.parse import urlparse
-    path = urlparse(url).path
-    parts = [p for p in path.split("/") if p]
-    # Keep last 2-3 meaningful segments (strip org/project prefix)
-    if len(parts) > 3:
-        parts = parts[-3:]
-    return "/" + "/".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -289,11 +318,11 @@ def cluster_sessions(embeddings: dict[str, NDArray]) -> ClusterResult:
     )
 
 
-def _run_hdbscan(reduced: NDArray, min_cluster_size: int) -> NDArray:
+def _run_hdbscan(reduced: NDArray, min_cluster_size: int, metric: str = "euclidean") -> NDArray:
     """Run HDBSCAN and return label array."""
     clusterer = HDBSCAN(
         min_cluster_size=min_cluster_size,
-        metric="euclidean",
+        metric=metric,
     )
     return clusterer.fit_predict(reduced)
 
@@ -416,15 +445,59 @@ def split_large_clusters(
             continue
 
         matrix = np.stack([sub_embeddings[s] for s in sub_ids])
-        target_dims = min(UMAP_TARGET_DIMS, n - 1)
+
+        # For small clusters (< 12), skip UMAP — use cosine distance directly
+        if n < 12:
+            from sklearn.metrics.pairwise import cosine_distances
+            dist_matrix = cosine_distances(matrix)
+            sub_min_size = max(2, n // 5)
+            labels = _run_hdbscan(dist_matrix, sub_min_size, metric="precomputed")
+            sub_clusters, sub_outliers = _labels_to_clusters(labels, sub_ids)
+
+            if len(sub_clusters) < 2:
+                # Too small to meaningfully split — keep as-is
+                new_clusters[cid] = sids
+                continue
+
+            for sub_sids in sub_clusters.values():
+                new_clusters[next_cid] = sub_sids
+                next_cid += 1
+            new_outliers.extend(sub_outliers)
+            logger.info(
+                "Split cluster %d into %d sub-clusters + %d outliers (no UMAP, n=%d)",
+                cid, len(sub_clusters), len(sub_outliers), n,
+            )
+            continue
+
+        target_dims = min(UMAP_TARGET_DIMS, max(2, n - 2))
         n_neighbors = min(15, n - 1)
-        reduced = UMAP(
-            n_components=target_dims,
-            n_neighbors=n_neighbors,
-            min_dist=0.05,
-            metric="cosine",
-            random_state=42,
-        ).fit_transform(matrix)
+        try:
+            reduced = UMAP(
+                n_components=target_dims,
+                n_neighbors=n_neighbors,
+                min_dist=0.05,
+                metric="cosine",
+                random_state=42,
+            ).fit_transform(matrix)
+        except Exception as e:
+            logger.warning(
+                "UMAP failed for cluster %d (n=%d): %s, falling back to KMeans",
+                cid, n, e,
+            )
+            k = max(2, n // max_size + 1)
+            km = KMeans(n_clusters=k, random_state=42, n_init=10)
+            km_labels = km.fit_predict(matrix)
+            sub_clusters: dict[int, list[str]] = {}
+            for i, sid in enumerate(sub_ids):
+                sub_clusters.setdefault(int(km_labels[i]), []).append(sid)
+            for sub_sids in sub_clusters.values():
+                new_clusters[next_cid] = sub_sids
+                next_cid += 1
+            logger.info(
+                "Split cluster %d into %d sub-clusters via KMeans fallback",
+                cid, len(sub_clusters),
+            )
+            continue
 
         sub_min_size = max(2, n // 10)
         labels = _run_hdbscan(reduced, sub_min_size)

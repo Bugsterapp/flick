@@ -27,6 +27,7 @@ from app.models.analysis_run import AnalysisRun
 from app.models.event_session_summary import EventSessionSummary
 from app.models.project import Project
 from app.models.project_credential import ProjectCredential
+from app.models.project_context import ProjectContext
 from app.models.session_pattern_report import SessionPatternReport
 from app.routers.integrations import get_valid_posthog_token
 from app.services.analysis_progress import (
@@ -178,6 +179,12 @@ async def run_event_summary_pipeline(
                     logger.error("Analysis run %s not found", run_id)
                     return
 
+                ctx_result = await db.execute(
+                    select(ProjectContext).where(ProjectContext.project_id == project_uuid)
+                )
+                ctx = ctx_result.scalar_one_or_none()
+                product_context: Optional[str] = ctx.product_description.strip() if ctx and ctx.product_description else None
+
             # Phase 0: Discovery
             update_run_progress(
                 run_id=run_id,
@@ -245,6 +252,7 @@ async def run_event_summary_pipeline(
                         gemini_client=gemini_client,
                         recording=rec,
                         project_id=project_uuid,
+                        product_context=product_context,
                     )
                     for rec in batch
                 ]
@@ -386,6 +394,7 @@ async def _process_single_session(
     gemini_client: Any,
     recording: SessionRecordingMetadata,
     project_id: uuid.UUID,
+    product_context: Optional[str] = None,
 ) -> SessionSummaryResult:
     """Fetch events, preprocess, and summarise a single session."""
     session_id = recording.id
@@ -394,6 +403,7 @@ async def _process_single_session(
         current_span().log(metadata={"session_id": session_id})
         return await _process_single_session_inner(
             retrieval_client, posthog, gemini_client, recording, project_id,
+            product_context=product_context,
         )
 
 
@@ -403,6 +413,7 @@ async def _process_single_session_inner(
     gemini_client: Any,
     recording: SessionRecordingMetadata,
     project_id: uuid.UUID,
+    product_context: Optional[str] = None,
 ) -> SessionSummaryResult:
     session_id = recording.id
 
@@ -461,6 +472,7 @@ async def _process_single_session_inner(
         gemini_client=gemini_client,
         preprocessed=preprocessed,
         model=SUMMARY_MODEL,
+        product_context=product_context,
     )
 
     # Phase 3: Video validation for blocking exceptions (opt-in)
@@ -680,6 +692,18 @@ async def _persist_pattern_report(
         ))
 
     await db_retry(_do)
+
+    # Temporary: dump report JSON for local debugging
+    import json as _json
+    from pathlib import Path as _Path
+    _debug_path = _Path(__file__).resolve().parents[2] / "pattern_report_embedding.json"
+    _debug_path.write_text(_json.dumps(
+        report.model_dump(mode="json", exclude_none=True),
+        indent=2,
+        ensure_ascii=False,
+    ))
+    logger.info("Debug: wrote pattern report to %s", _debug_path)
+
     return report_id
 
 

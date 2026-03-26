@@ -4,6 +4,16 @@ Replaces the LLM-only chunked pattern extraction (Phase 4 in `PIPELINE.md`) with
 
 ## Changelog
 
+### v4 (2026-03-25) — Stricter friction session filter
+
+The friction gate was too permissive: a single rageclick (`confusion: true`) on an otherwise successful 20-minute session qualified it as "friction." ~47% of friction sessions were actually successful sessions with one isolated flag, dragging silhouette score to ~0.095.
+
+| Change | Before | After |
+|--------|--------|-------|
+| **Friction gate** | Any single `confusion`, `abandonment`, or `exception` flag | Failed segment OR 2+ flagged key_actions (`confusion`/`abandonment`) OR blocking exception |
+| **Non-blocking exception** | Immediate qualifier | No longer qualifies alone (usually caught by failed segment) |
+| **Threshold** | Hardcoded (1 flag) | Configurable via `MIN_FRICTION_KEY_ACTION_FLAGS` (default 2) |
+
 ### v3 (2026-03-24) — Friction-focused embedding text
 
 The embedding text was diluting friction signals in happy-path narrative. A session with one rageclick in `/settings/info` produced an embedding 90% identical to a success session because most of the text said "user successfully navigated...".
@@ -88,7 +98,7 @@ Session Summaries (from Phase 2)
 
 Two paths based on whether the session has friction signals:
 
-**Friction detection:** any key_action with `confusion=true` OR `abandonment=true` OR `exception!=null`, OR any `segment_outcome.success == false`.
+**Friction detection (v4):** a session qualifies as friction if at least one of: (1) any `segment_outcome.success == false`, (2) 2+ key_actions with `confusion=true` or `abandonment=true` across all segments, (3) any key_action with `exception="blocking"`. A single rageclick or non-blocking exception alone no longer qualifies. Threshold is configurable via `MIN_FRICTION_KEY_ACTION_FLAGS`.
 
 **Friction sessions** — embed only what failed and where:
 1. `segment_outcome.summary` for segments with friction (flagged actions OR `success: false`)
@@ -255,6 +265,7 @@ Tested on 215 sessions from project `c40ec4fd`:
 | `CLUSTER_LLM_CONCURRENCY` | 3 | Parallel cluster description calls |
 | `ASSIGNMENT_LLM_CONCURRENCY` | 5 | Parallel disambiguation calls |
 | `CENTROID_MERGE_THRESHOLD` | 0.995 | Effectively disabled — embedding space too dense |
+| `MIN_FRICTION_KEY_ACTION_FLAGS` | 2 | Minimum confusion/abandonment flags to qualify as friction (v4) |
 
 ## Files
 
