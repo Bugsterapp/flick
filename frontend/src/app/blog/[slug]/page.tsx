@@ -95,9 +95,12 @@ export default async function BlogSlugPage({
     }
   }
 
+  const wordCount = content.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length;
+
   const postWithContent: Article & { content: string } = {
     ...post,
     content,
+    readingTime: Math.max(1, Math.ceil(wordCount / 200)),
   };
 
   let relatedPosts: Article[];

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import fs from "fs";
+import path from "path";
 import { Header } from "@/components/landing/header";
 import { Footer } from "@/components/landing/footer";
 import { NoiseOverlay } from "@/components/landing/ui/noise-overlay";
@@ -38,10 +40,24 @@ export const metadata: Metadata = {
   },
 };
 
+function getWordCount(html: string) {
+  return html.replace(/<[^>]*>/g, " ").split(/\s+/).filter(Boolean).length;
+}
+
 export default function BlogPage() {
-  const sorted = [...articles].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
+  const sorted = [...articles]
+    .map((article) => {
+      let wordCount = 0;
+      try {
+        const filePath = path.join(process.cwd(), "public", "content", article.contentFile);
+        wordCount = getWordCount(fs.readFileSync(filePath, "utf-8"));
+      } catch { /* fallback below */ }
+      return {
+        ...article,
+        readingTime: Math.max(1, Math.ceil(wordCount / 200)),
+      };
+    })
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
   return (
     <>

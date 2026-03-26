@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { type Article, authorImages } from "@/data/articles";
@@ -8,10 +8,6 @@ import { type Article, authorImages } from "@/data/articles";
 interface BlogPostProps {
   post: Article & { content?: string };
   relatedPosts: Article[];
-}
-
-function getReadingTime(text: string) {
-  return Math.max(1, Math.ceil(text.split(" ").length / 200));
 }
 
 function formatDate(iso: string) {
@@ -23,26 +19,9 @@ function formatDate(iso: string) {
 }
 
 export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
-  const [htmlContent, setHtmlContent] = useState("");
-  const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    async function load() {
-      if (post.contentFile) {
-        try {
-          const res = await fetch(`/content/${post.contentFile}`);
-          setHtmlContent(await res.text());
-        } catch {
-          setHtmlContent(post.content || "");
-        }
-      } else {
-        setHtmlContent(post.content || "");
-      }
-      setLoading(false);
-    }
-    load();
-  }, [post.contentFile, post.content]);
+  const htmlContent = post.content || "";
 
   function share(platform: string) {
     const url = encodeURIComponent(window.location.href);
@@ -125,8 +104,7 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
                     </div>
                     <div className="text-xs font-medium text-dark-600">
                       {formatDate(post.date)} &middot;{" "}
-                      {getReadingTime(post.content || post.description)} min
-                      read
+                      {post.readingTime || 1} min read
                     </div>
                   </div>
                 </div>
@@ -177,38 +155,22 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
           </div>
 
           <div className="mt-10">
-            {loading ? (
-              <div className="space-y-6 animate-pulse">
-                <div className="space-y-4">
-                  <div className="h-4 bg-dark-900/10 rounded w-full" />
-                  <div className="h-4 bg-dark-900/10 rounded w-5/6" />
-                  <div className="h-4 bg-dark-900/10 rounded w-4/6" />
-                </div>
-                <div className="h-8 bg-dark-900/10 rounded w-3/4 my-8" />
-                <div className="space-y-4">
-                  <div className="h-4 bg-dark-900/10 rounded w-full" />
-                  <div className="h-4 bg-dark-900/10 rounded w-5/6" />
-                  <div className="h-4 bg-dark-900/10 rounded w-4/6" />
-                </div>
-              </div>
-            ) : (
-              <div
-                className="prose prose-lg max-w-none
-                  prose-headings:font-mono prose-headings:tracking-tight prose-headings:text-dark-900
-                  prose-p:text-dark-600 prose-p:font-medium prose-p:leading-relaxed
-                  prose-a:text-sky-500 prose-a:no-underline hover:prose-a:underline
-                  prose-strong:text-dark-900
-                  prose-code:text-sky-500 prose-code:bg-sky-500/5 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm
-                  prose-pre:bg-dark-900 prose-pre:text-vanilla-100 prose-pre:rounded-flick
-                  prose-table:border-collapse
-                  prose-th:bg-vanilla-200 prose-th:text-dark-900 prose-th:font-mono prose-th:text-sm
-                  prose-td:border-dark-900/10
-                  prose-hr:border-dark-900/10
-                  prose-li:text-dark-600 prose-li:font-medium
-                  prose-blockquote:border-sky-500 prose-blockquote:text-dark-600"
-                dangerouslySetInnerHTML={{ __html: htmlContent }}
-              />
-            )}
+            <div
+              className="prose prose-lg max-w-none
+                prose-headings:font-mono prose-headings:tracking-tight prose-headings:text-dark-900
+                prose-p:text-dark-600 prose-p:font-medium prose-p:leading-relaxed
+                prose-a:text-sky-500 prose-a:no-underline hover:prose-a:underline
+                prose-strong:text-dark-900
+                prose-code:text-sky-500 prose-code:bg-sky-500/5 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:text-sm
+                prose-pre:bg-dark-900 prose-pre:text-vanilla-100 prose-pre:rounded-flick
+                prose-table:border-collapse
+                prose-th:bg-vanilla-200 prose-th:text-dark-900 prose-th:font-mono prose-th:text-sm
+                prose-td:border-dark-900/10
+                prose-hr:border-dark-900/10
+                prose-li:text-dark-600 prose-li:font-medium
+                prose-blockquote:border-sky-500 prose-blockquote:text-dark-600"
+              dangerouslySetInnerHTML={{ __html: htmlContent }}
+            />
           </div>
         </div>
 

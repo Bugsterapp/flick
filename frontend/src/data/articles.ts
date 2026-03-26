@@ -11,6 +11,7 @@ export interface Article {
   tags?: string[];
   currentRoute: 'blog' | 'knowledge-base' | 'seo-landing';
   isNew: boolean;
+  readingTime?: number;
 }
 
 export const authorImages: Record<string, string> = {

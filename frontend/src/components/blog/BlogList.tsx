@@ -9,10 +9,6 @@ interface BlogListProps {
   posts: Article[];
 }
 
-function getReadingTime(text: string) {
-  return Math.max(1, Math.ceil(text.split(" ").length / 200));
-}
-
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-US", {
     month: "short",
@@ -136,7 +132,7 @@ export default function BlogList({ posts }: BlogListProps) {
                       <span>{post.authors[0]}</span>
                       <span className="mx-1">&middot;</span>
                       <span>
-                        {getReadingTime(post.description)} min read
+                        {post.readingTime || 1} min read
                       </span>
                     </div>
                     <h3 className="font-mono text-lg font-semibold text-dark-900 mb-2 line-clamp-2 tracking-tight">
