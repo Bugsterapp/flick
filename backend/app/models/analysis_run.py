@@ -18,6 +18,9 @@ class AnalysisRun(Base):
     sessions_total: Mapped[int] = mapped_column(Integer, default=0)
     sessions_processed: Mapped[int] = mapped_column(Integer, default=0)
     issues_found: Mapped[int] = mapped_column(Integer, default=0)
+    sessions_with_issues: Mapped[int] = mapped_column(Integer, default=0)
+    sessions_without_issues: Mapped[int] = mapped_column(Integer, default=0)
+    groups_created: Mapped[int] = mapped_column(Integer, default=0)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     triggered_rule_id: Mapped[Optional[uuid.UUID]] = mapped_column(
