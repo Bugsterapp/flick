@@ -25,6 +25,7 @@ function formatDate(iso: string) {
 export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
   const [htmlContent, setHtmlContent] = useState("");
   const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -46,16 +47,19 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
   function share(platform: string) {
     const url = encodeURIComponent(window.location.href);
     const title = encodeURIComponent(post.title);
+    const summary = encodeURIComponent(post.description);
     let href = "";
     switch (platform) {
       case "twitter":
         href = `https://twitter.com/intent/tweet?url=${url}&text=${title}`;
         break;
       case "linkedin":
-        href = `https://www.linkedin.com/sharing/share-offsite/?url=${url}`;
+        href = `https://www.linkedin.com/shareArticle?mini=true&url=${url}&title=${title}&summary=${summary}`;
         break;
       case "copy":
         navigator.clipboard.writeText(window.location.href);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
         return;
     }
     if (href) window.open(href, "_blank", "width=600,height=400");
@@ -111,12 +115,22 @@ export default function BlogPost({ post, relatedPosts }: BlogPostProps) {
                 <div className="flex items-center gap-1">
                   <button
                     onClick={() => share("copy")}
-                    className="p-2 text-dark-600 hover:text-sky-500 hover:bg-sky-500/5 rounded-full transition-colors cursor-pointer"
-                    title="Copy link"
+                    className={`p-2 rounded-full transition-colors cursor-pointer ${
+                      copied
+                        ? "text-green-600 bg-green-50"
+                        : "text-dark-600 hover:text-sky-500 hover:bg-sky-500/5"
+                    }`}
+                    title={copied ? "Copied!" : "Copy link"}
                   >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
-                    </svg>
+                    {copied ? (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                      </svg>
+                    ) : (
+                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
+                      </svg>
+                    )}
                   </button>
                   <button
                     onClick={() => share("linkedin")}
