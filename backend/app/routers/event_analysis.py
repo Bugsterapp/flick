@@ -201,7 +201,7 @@ async def get_dashboard_stats(
 
     # --- Sessions with friction (filter by PostHog session time) ---
     all_friction_subq = (
-        select(func.unnest(SessionPatternReport.session_ids).label("sid"))
+        select(func.jsonb_array_elements_text(SessionPatternReport.session_ids).label("sid"))
         .where(SessionPatternReport.project_id == pid)
         .distinct()
         .subquery()
