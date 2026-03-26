@@ -7,27 +7,7 @@ const nextConfig = {
     optimizePackageImports: ["lucide-react"],
   },
   async redirects() {
-    const knowledgeBaseRedirects = [
-      { source: '/ai-qa-tools', destination: '/blog/ai-qa-tools' },
-      { source: '/ai-testing-agents', destination: '/blog/ai-testing-agents' },
-      { source: '/self-healing-test-automation', destination: '/blog/self-healing-test-automation' },
-      { source: '/automated-software-tester-guide', destination: '/blog/automated-software-tester-guide' },
-      { source: '/generative-ai-testing', destination: '/blog/generative-ai-testing' },
-      { source: '/test-ai-guide', destination: '/blog/test-ai-guide' },
-      { source: '/qa-automation-guide', destination: '/blog/qa-automation-guide' },
-      { source: '/best-ai-testing-tools-2025', destination: '/blog/best-ai-testing-tools-2025' },
-      { source: '/qa-automation', destination: '/blog/qa-automation-guide' },
-      { source: '/playwright-testing-guide', destination: '/blog/ai-qa-tools' },
-      { source: '/managed-qa-services', destination: '/blog/qa-automation-guide' },
-      { source: '/playwright-mcp-guide', destination: '/blog/ai-testing-agents' },
-      { source: '/browserstack-free-alternative', destination: '/blog/best-ai-testing-tools-2025' },
-      { source: '/cursor-ide-testing', destination: '/blog/ai-testing-agents' },
-      { source: '/cursor-vs-copilot-testing', destination: '/blog/ai-testing-agents' },
-      { source: '/cross-browser-testing-guide', destination: '/blog/ai-qa-tools' },
-      { source: '/regression-testing-guide', destination: '/blog/qa-automation-guide' },
-      { source: '/end-to-end-testing-guide', destination: '/blog/qa-automation-guide' },
-      { source: '/playwright-e2e-testing-guide', destination: '/blog/ai-qa-tools' },
-      { source: '/selenium-alternative-guide', destination: '/blog/best-ai-testing-tools-2025' },
+    const smartRedirectsList = [
       { source: '/session-replay-analysis', destination: '/blog/session-replay-analysis' },
       { source: '/posthog-session-replay-automation', destination: '/blog/posthog-session-replay-automation' },
       { source: '/silent-bugs-saas', destination: '/blog/silent-bugs-saas' },
@@ -38,6 +18,38 @@ const nextConfig = {
     ];
 
     const deadPages = [
+      '/blog/ai-qa-tools',
+      '/blog/ai-testing-agents',
+      '/blog/self-healing-test-automation',
+      '/blog/automated-software-tester-guide',
+      '/blog/generative-ai-testing',
+      '/blog/test-ai-guide',
+      '/blog/qa-automation-guide',
+      '/blog/best-ai-testing-tools-2025',
+      '/blog/when-one-bug-takes-down-60000-users-the-real-cost-of-production-failures',
+      '/blog/you-dont-need-qa-team-you-need-system',
+      '/blog/why-qa-becomes-a-cost-center-and-how-teams-fix-it',
+      '/blog/when-agents-make-their-own-tests-green',
+      '/ai-qa-tools',
+      '/ai-testing-agents',
+      '/self-healing-test-automation',
+      '/automated-software-tester-guide',
+      '/generative-ai-testing',
+      '/test-ai-guide',
+      '/qa-automation-guide',
+      '/best-ai-testing-tools-2025',
+      '/qa-automation',
+      '/playwright-testing-guide',
+      '/managed-qa-services',
+      '/playwright-mcp-guide',
+      '/browserstack-free-alternative',
+      '/cursor-ide-testing',
+      '/cursor-vs-copilot-testing',
+      '/cross-browser-testing-guide',
+      '/regression-testing-guide',
+      '/end-to-end-testing-guide',
+      '/playwright-e2e-testing-guide',
+      '/selenium-alternative-guide',
       '/agent-testing',
       '/ai-agents-testing',
       '/ai-code-analysis-tools',
@@ -234,14 +246,14 @@ const nextConfig = {
       '/where-are-screenshots-stored-on-android',
     ];
 
-    const smartRedirects = knowledgeBaseRedirects.map((r) => ({
+    const smartRedirects = smartRedirectsList.map((r) => ({
       source: r.source,
       destination: r.destination,
       permanent: true,
     }));
 
     const catchAllRedirects = deadPages
-      .filter((source) => !knowledgeBaseRedirects.some((r) => r.source === source))
+      .filter((source) => !smartRedirectsList.some((r) => r.source === source))
       .map((source) => ({
         source,
         destination: '/',

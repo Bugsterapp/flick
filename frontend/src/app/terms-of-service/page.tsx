@@ -5,6 +5,7 @@ import { NoiseOverlay } from "@/components/landing/ui/noise-overlay";
 export const metadata = {
   title: "Terms of Service | Bugster",
   description: "Terms of Service for Bugster (Bugster)",
+  alternates: { canonical: "https://heyflick.dev/terms-of-service" },
 };
 
 export default function TermsOfServicePage() {

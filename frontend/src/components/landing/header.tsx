@@ -24,9 +24,9 @@ export function Header() {
 
         {/* Center Nav */}
         <nav className="hidden lg:flex justify-center items-center gap-8 text-lg text-dark-600 font-medium font-sans" role="navigation">
-          <a href="#how-it-works" className="hover:text-dark-900 transition-colors">How it works</a>
-          <a href="#features" className="hover:text-dark-900 transition-colors">Features</a>
-          <a href="#pricing" className="hover:text-dark-900 transition-colors">Pricing</a>
+          <a href="/#how-it-works" className="hover:text-dark-900 transition-colors">How it works</a>
+          <a href="/#features" className="hover:text-dark-900 transition-colors">Features</a>
+          <a href="/#pricing" className="hover:text-dark-900 transition-colors">Pricing</a>
           <a href="/blog" className="hover:text-dark-900 transition-colors">Blog</a>
         </nav>
 

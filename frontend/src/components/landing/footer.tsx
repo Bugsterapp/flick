@@ -21,9 +21,9 @@ export function Footer() {
             <div className="flex flex-col gap-4">
               <div className="font-bold font-sans text-dark-900 mb-2">Product</div>
               <div className="flex flex-col gap-4">
-                <a href="#how-it-works" className="hover:font-medium transition-all">How it works</a>
-                <a href="#features" className="hover:font-medium transition-all">Features</a>
-                <a href="#pricing" className="hover:font-medium transition-all">Pricing</a>
+                <a href="/#how-it-works" className="hover:font-medium transition-all">How it works</a>
+                <a href="/#features" className="hover:font-medium transition-all">Features</a>
+                <a href="/#pricing" className="hover:font-medium transition-all">Pricing</a>
                 <a href="/blog" className="hover:font-medium transition-all">Blog</a>
               </div>
             </div>
