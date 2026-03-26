@@ -1,0 +1,111 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Your team records thousands of user sessions every week.</strong> PostHog, FullStory, LogRocket — the replay data is there. But here is the uncomfortable truth: almost nobody watches them.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Studies consistently show that teams review less than 5% of their session replays. The other 95% sit in a database, burning through your analytics budget, silently holding evidence of bugs, broken flows, and UX friction that will eventually show up as churn.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">AI session replay analysis changes this equation entirely. Instead of hoping someone has time to scrub through recordings, an AI agent watches every single session, detects patterns humans would miss, and surfaces actionable bug reports — complete with reproduction steps, console data, and a link to the exact moment things went wrong.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">What Is AI Session Replay Analysis?</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Traditional session replay tools record user interactions — clicks, scrolls, page navigations, form inputs — and let you play them back like a video. The problem is not the recording. It is the watching.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">AI session replay analysis automates the review process. An AI agent connects to your session replay provider, processes every recorded session, and applies pattern recognition to detect:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Silent errors</strong> — JavaScript exceptions, failed API calls, and console errors that users never report</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Broken user flows</strong> — checkout sequences that dead-end, onboarding steps that loop, forms that fail silently</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">UX friction</strong> — rage clicks, repeated failed interactions, confusion patterns where users hesitate or backtrack</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Copy and content issues</strong> — missing text, wrong headlines, truncated content, placeholder text in production</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Visual regressions</strong> — layout shifts, overlapping elements, broken responsive behavior</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The output is not a dashboard you need to interpret. It is a structured bug report delivered to Slack or Linear with everything an engineer needs to act immediately.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Why Manual Replay Review Fails</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Manual session replay review is not a bad idea. It is an impossible one at scale.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Consider the math. A typical B2B SaaS product with 2,000 daily active users generates roughly 1,500–3,000 sessions per day. Each session lasts 3–8 minutes. Watching them all would take one person 75–400 hours per day. Even sampling 5% means 4–20 hours of daily watching.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">So teams compromise. They watch replays when a bug is reported. They check sessions after a deploy. They look at a few recordings when a metric drops. This reactive approach means you only find problems after they have already impacted users.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The failure modes of manual review:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Selection bias</strong> — you only watch sessions you suspect have issues, missing unexpected bugs</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Fatigue</strong> — watching replays is tedious work that erodes after 30 minutes of continuous viewing</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Context switching</strong> — engineers pulled away from building to watch recordings lose productive flow</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">No pattern detection</strong> — a human watching session 47 cannot recall the subtle similarity to session 12 from yesterday</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">AI does not get tired, does not sample, and remembers every pattern across every session.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">What AI Catches That Humans Miss</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The most dangerous bugs are the ones that do not throw errors. They are the flows that technically work but produce wrong results, the pages that load but display stale data, the forms that submit but lose input. Error monitoring tools like Sentry never see these because no exception fires.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Silent Flow Failures</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">A user completes a checkout flow, but the order does not process because a downstream API returned a 200 with an error body. The user sees a confirmation page. The order never arrives. No error is thrown. No alert fires. The user contacts support three days later.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">AI session replay analysis catches this by correlating user actions with network responses and detecting mismatches between expected and actual outcomes.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Behavioral Pattern Clustering</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">When 30 users in a week hit the same friction point — hovering over a button that does not respond, refreshing after a form submission, repeatedly clicking a non-interactive element — that is a pattern a human reviewer would never spot across separate sessions.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">AI clusters these behavioral signals and surfaces them as a single report: "47 users experienced unresponsive checkout button on mobile Safari this week."</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Regression Detection Across Deploys</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">After a deploy, AI compares behavioral patterns against a baseline. If session completion rates for a specific flow drop, if new error patterns emerge, or if user behavior changes significantly, it flags the regression and links it to the deploy window.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">This turns session replays from a passive archive into an active monitoring layer.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">How AI Session Replay Analysis Works</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The typical architecture follows four stages:</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">1. Ingestion</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">The AI agent connects to your session replay provider via API (PostHog, FullStory, etc.) and pulls session data — DOM events, network requests, console logs, and user interaction sequences. No SDK installation required if your replay tool already records this data.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">2. Analysis</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Each session is analyzed for anomalies: error states, broken flows, behavioral friction, and deviations from expected user journeys. The AI uses the full context of console errors, network failures, and DOM state to understand not just what happened, but why.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">3. Clustering</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Individual issues are grouped across sessions. A single broken button might appear in 200 sessions across a week. Rather than filing 200 reports, the AI clusters them into one issue with affected user counts, representative replay samples, and severity scoring.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">4. Reporting</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Structured bug reports are delivered to Slack or created as Linear/Jira tickets. Each report includes reproduction steps, console and network context, affected user counts, and a direct link to the exact moment in the session replay where the issue occurred.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Who Benefits Most from AI Session Replay Analysis</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">This approach delivers the highest ROI for teams that share a specific profile:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Already paying for session replay</strong> — you have the data, you are just not using it</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">No dedicated QA team</strong> — engineers ship fast but nobody is systematically checking for regressions</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Bugs surface reactively</strong> — you hear about issues from users, not from monitoring</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Ship frequently</strong> — multiple deploys per week increase regression risk</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Revenue-critical user flows</strong> — checkout, onboarding, and activation flows where bugs directly impact ARR</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">If your team matches three or more of these, you are likely losing revenue to bugs you do not know about.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Getting Started</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The barrier to entry is lower than most teams expect. If you already use PostHog or another session replay tool, you can connect an AI analysis layer without installing any new SDK or changing your instrumentation.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The typical setup takes under 10 minutes: connect your API key, select which pages or flows to prioritize, and configure where you want reports delivered (Slack channel, Linear project).</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Within hours, you will start receiving reports on issues your team did not know existed — from the sessions you were already recording but never had time to watch.</p>
+</div>

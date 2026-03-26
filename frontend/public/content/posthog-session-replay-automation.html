@@ -1,0 +1,120 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">PostHog session replay is one of the best features in the modern product analytics stack.</strong> It records real user sessions — clicks, scrolls, navigation, console errors, network requests — and lets you play them back. The problem is that "lets you" is doing a lot of heavy lifting.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Most teams that pay for PostHog session replay watch less than 5% of their recordings. Not because they do not care about quality. Because there is simply not enough time. The recordings pile up. The bugs hide inside them. And the team finds out about issues when users complain, not when the data was already there.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">AI-powered automation changes this. Instead of relying on humans to manually review recordings, an AI agent processes every PostHog session replay automatically — detecting bugs, UX friction, and broken flows, then reporting them to Slack and Linear with full reproduction context.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The PostHog Session Replay Problem</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">PostHog's session replay captures rich data. Every DOM interaction, every network request, every console log. For product engineers, this data is gold. But it is gold buried under a mountain.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Consider what happens in practice at a Seed-to-Series B SaaS company:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed">The product generates 1,000–5,000 sessions per day</li>
+    <li class="text-gray-700 leading-relaxed">Each session is 3–10 minutes long</li>
+    <li class="text-gray-700 leading-relaxed">The engineering team is 5–20 people, all shipping features</li>
+    <li class="text-gray-700 leading-relaxed">Nobody's job title includes "watch replays"</li>
+    <li class="text-gray-700 leading-relaxed">QA is either nonexistent or stretched thin</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The result: PostHog faithfully records every session. Nobody watches. Bugs live in the recordings for days or weeks until a user reports them through support, a Slack message, or a churned account.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">You are paying for data you are not using. More importantly, the evidence of your most damaging bugs already exists — you just cannot get to it fast enough.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">How AI Automation Works with PostHog</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">AI session replay automation connects to PostHog through its API. No new SDK. No instrumentation changes. No code deploys. The setup is typically:</p>
+
+  <ol class="list-decimal list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Connect your PostHog API key</strong> — grants read access to session replay data</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Configure scope</strong> — select which pages, flows, or user segments to prioritize</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Set delivery targets</strong> — choose a Slack channel for real-time alerts, a Linear project for ticket creation</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Start receiving reports</strong> — within minutes of a session completing, the AI analyzes it and reports findings</li>
+  </ol>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The AI agent processes each session by analyzing:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">DOM interactions</strong> — what the user clicked, typed, scrolled, and hovered over</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Console output</strong> — JavaScript errors, warnings, and failed assertions</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Network requests</strong> — API failures, slow responses, unexpected status codes</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">User behavior patterns</strong> — rage clicks, repeated actions, abandoned flows, backtracking</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">When it detects an issue, it generates a complete bug report: what happened, reproduction steps, affected user count, console and network evidence, and a direct link to the exact moment in the PostHog replay.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">What Automated Analysis Catches</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Here are real-world examples of what AI finds in PostHog session replays that teams would otherwise miss:</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Silent API Failures</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A credit allocation endpoint returns 200 OK but includes an error in the response body. The UI shows success. The user's credits are never applied. Sentry sees nothing because no exception was thrown. The AI catches the mismatch between the displayed state and the actual API response.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Onboarding Drop-off Patterns</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Across 200 sessions this week, 34% of new users abandon onboarding at step 3. The AI clusters these sessions, identifies that users are confused by a form field label, and reports: "34% onboarding drop-off at company size step — users attempt to type in a dropdown, suggesting the input type is unclear."</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Post-Deploy Regressions</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">After Tuesday's deploy, the checkout completion rate dropped 12%. The AI detected that a CSS change broke the submit button on mobile Safari. It reported the issue within 30 minutes of the first affected session, linking to three representative replays.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Rage Click Hotspots</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Users are repeatedly clicking a pricing card that looks interactive but is not. 89 rage click events this week on the same element. The AI surfaces this as a UX friction report with screenshots showing what users expected to happen.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The ROI for PostHog Teams</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The economics are straightforward:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">You already pay for session replay data</strong> — AI automation activates data you already own</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">100% coverage vs 5% sampling</strong> — every session is reviewed, not just the ones you have time for</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Minutes, not days</strong> — bugs are reported within minutes of occurring, not when a user complains</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Engineers stay in flow</strong> — no one is pulled away from building to watch recordings</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Complete bug reports</strong> — reproduction steps, console data, and replay links reduce triage time</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">For a team spending $200/month on PostHog session replay and watching 5% of sessions, adding AI automation means the other 95% finally gets reviewed. Every silent error, every broken flow, every UX friction point — caught and reported automatically.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">PostHog-Native vs Generic Solutions</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Not all AI session analysis tools work the same way. Some are generic "record and review" platforms that require their own SDK. Others are built specifically for PostHog's data model.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">PostHog-native solutions have significant advantages:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Zero additional instrumentation</strong> — your PostHog setup already captures everything needed</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Deep replay linking</strong> — bug reports link directly to the PostHog replay at the exact timestamp</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Existing data access</strong> — analysis can include historical sessions, not just new ones</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">No duplicate recording costs</strong> — you are not paying two tools to record the same sessions</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">If your team is already on PostHog, look for solutions that integrate via the PostHog API rather than asking you to install another recording SDK.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Getting Started with PostHog Session Replay Automation</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The setup for most AI session replay tools follows a simple pattern:</p>
+
+  <ol class="list-decimal list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed">Ensure PostHog session replay is enabled and recording sessions</li>
+    <li class="text-gray-700 leading-relaxed">Generate a PostHog API key with read access to session recordings</li>
+    <li class="text-gray-700 leading-relaxed">Connect the AI tool using that API key</li>
+    <li class="text-gray-700 leading-relaxed">Configure your Slack channel or Linear project for report delivery</li>
+    <li class="text-gray-700 leading-relaxed">Review your first automated bug reports (usually within minutes)</li>
+  </ol>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The total setup time is typically under 10 minutes. No code changes. No deploy required. No impact on your existing PostHog setup.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Within the first day, most teams discover issues they did not know existed — bugs that were sitting in their PostHog data the entire time, waiting to be found.</p>
+</div>

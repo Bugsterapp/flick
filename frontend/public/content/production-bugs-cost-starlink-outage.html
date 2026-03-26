@@ -1,0 +1,339 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">A single software failure left Starlink users worldwide without internet for 2.5 hours. But this isn't a SpaceX problem - it's an industry problem. Here's what production bugs actually cost, and why testing isn't optional.</strong></p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Incident: Starlink's Global Outage</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">On July 24, 2025, Starlink experienced one of its largest outages since deployment. Over 60,000 users across five continents lost internet access for more than two and a half hours. The cause? According to Michael Nicolls, VP of Engineering at Starlink: "a failure in key internal software services that support the system's operational core."</p>
+  <p class="text-gray-700 leading-relaxed mb-4">That's corporate speak for: <strong class="font-semibold text-dark-black-900">a bug made it to production.</strong></p>
+  <p class="text-gray-700 leading-relaxed mb-4">Ukrainian military operations went dark. Rural hospitals lost connectivity. Airlines had to apologize to passengers. Remote workers were suddenly offline. All because of a software failure in what SpaceX called "core operational services."</p>
+  <p class="text-gray-700 leading-relaxed mb-6">Here's what makes this interesting: Starlink isn't some startup moving fast and breaking things. This is SpaceX - one of the most sophisticated engineering organizations in the world, managing over 5,000 satellites in low Earth orbit with some of the best engineers on the planet. And yet, a bug still made it through.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">This Isn't a SpaceX Problem - It's Everyone's Problem</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">If you think production bugs are someone else's issue, here's a reality check from the last few years:</p>
+  
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-4 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed mb-2"><strong class="font-semibold text-dark-black-900">Knight Capital (2012):</strong> A deployment error activated old test code in their production trading system. Result? $440 million lost in 45 minutes. The company never recovered.</p>
+  </div>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-4 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed mb-2"><strong class="font-semibold text-dark-black-900">GitLab (2017):</strong> An engineer accidentally deleted the production database during what should have been routine maintenance. 300GB of data gone. Six hours of downtime. Thousands of customers affected.</p>
+  </div>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-4 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed mb-2"><strong class="font-semibold text-dark-black-900">AWS us-east-1 (2017):</strong> A typo in a command during debugging caused a massive S3 outage. Hours of downtime for thousands of services. The internet's backbone essentially broke because of a single incorrect parameter.</p>
+  </div>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-6 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed mb-2"><strong class="font-semibold text-dark-black-900">British Airways (2017):</strong> A power surge followed by an incorrect restart procedure took down their entire flight operations system. 75,000 passengers stranded. Estimated cost: $100+ million.</p>
+  </div>
+
+  <p class="text-gray-700 leading-relaxed mb-6">These aren't obscure startups or incompetent teams. These are companies with massive engineering budgets, sophisticated CI/CD pipelines, and experienced developers. The lesson? <strong class="font-semibold text-dark-black-900">Production bugs don't discriminate. They're not a skill issue - they're a reality of shipping software.</strong></p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Real Cost: A Framework</h2>
+  <p class="text-gray-700 leading-relaxed mb-6">When developers think about bugs, they think about fixing time. "Oh, that'll take 2 hours to patch." But that's just the beginning. Let's break down what a production bug actually costs:</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">1. Direct Financial Impact</h3>
+  
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Revenue Loss:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>E-commerce: Your checkout flow breaks. Every minute costs you sales. A 2-hour outage during Black Friday? That's not just lost revenue - that's customers going to competitors.</li>
+    <li>SaaS: Your API goes down. Enterprise customers can't access their data. They're counting hours until they invoke the SLA penalty clause in their contract.</li>
+    <li>Fintech: Your payment processing fails. Transactions don't complete. Users see "Payment Failed" and lose trust immediately.</li>
+  </ul>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-4 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Example:</strong> Stripe's 2019 API outage lasted less than an hour but affected thousands of businesses during peak transaction times. The direct cost to Stripe was minimal compared to the revenue their customers couldn't process.</p>
+  </div>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Refunds and Credits:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-6 space-y-2 ml-4">
+    <li>SLA breach penalties for enterprise customers</li>
+    <li>Service credits you're obligated to provide</li>
+    <li>Refund requests from frustrated users</li>
+    <li>Chargeback fees if payment bugs caused incorrect charges</li>
+  </ul>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">2. Engineering Cost</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">Here's what actually happens when a critical bug hits production:</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4"><strong class="font-semibold text-dark-black-900">Immediate Response:</strong> The on-call engineer gets paged. They pull in teammates to help diagnose. Engineering leadership gets notified. Multiple senior engineers drop everything - and nobody's even started fixing anything yet.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4"><strong class="font-semibold text-dark-black-900">Incident Resolution:</strong> Root cause investigation, emergency hotfix, testing (ironically, now you're testing), deployment, validation, monitoring.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4"><strong class="font-semibold text-dark-black-900">Post-Incident Work:</strong> Detailed postmortem, adding regression tests, improving monitoring, updating runbooks, communicating with customers, rebuilding internal trust.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The real cost isn't just the hours - it's your most senior engineers pulled away from strategic work to firefight an issue that could have been caught in testing. <strong class="font-semibold text-dark-black-900">And that's assuming you catch it quickly and the fix is straightforward.</strong> Complex bugs can take days or weeks to fully resolve.</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">3. Opportunity Cost</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">While your team is firefighting production issues, they're not:</p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Shipping the feature that was supposed to close that enterprise deal</li>
+    <li>Fixing the performance issues your biggest customer complained about</li>
+    <li>Building the competitive features you promised in the roadmap</li>
+    <li>Conducting interviews for that critical senior hire</li>
+  </ul>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-6 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Real scenario:</strong> Your team was supposed to ship a major feature on Friday for a Monday demo with a potential $500K ARR customer. But Wednesday, a critical bug hits production. Thursday is spent fixing and stabilizing. Friday is recovery. The demo gets postponed. The customer evaluates a competitor instead. That feature delay didn't just cost you engineering time - it potentially cost you a customer.</p>
+  </div>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">4. Reputational Damage</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">This is the cost that doesn't show up in spreadsheets but kills companies slowly:</p>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">User Trust Erosion:</strong> Every production bug is a small withdrawal from the trust bank. Users think:</p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>"Can I rely on this product for my business?"</li>
+    <li>"What if this happens during my important presentation?"</li>
+    <li>"Should I have a backup solution?"</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Developer Reputation:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Viral Twitter threads about your outage</li>
+    <li>Hacker News frontpage with comments about your "amateur engineering"</li>
+    <li>Competitors subtly mentioning "reliability" in their marketing</li>
+    <li>Your team's morale taking a hit as they deal with public criticism</li>
+  </ul>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-6 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Example:</strong> When Basecamp had a multi-hour outage in 2020, the technical fix took hours. The reputational recovery took months. DHH wrote multiple blog posts explaining what happened, how they'd prevent it, and rebuilding trust one customer at a time.</p>
+  </div>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">5. Cascading Failures</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">The most expensive bugs aren't the ones that break your system - they're the ones that break your <strong class="font-semibold text-dark-black-900">customers'</strong> systems.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4"><strong class="font-semibold text-dark-black-900">API Service Scenario:</strong> Your webhook service has a bug that sends duplicate events. Sounds minor, right? But now:</p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Customer A's billing system charges users twice</li>
+    <li>Customer B's inventory system oversells products</li>
+    <li>Customer C's notification service spams their users</li>
+    <li>All three customers are now dealing with their own production incidents because of your bug</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-4">You didn't just break your system - you broke everyone downstream. Now you're not just fixing your bug, you're:</p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Helping customers identify affected users</li>
+    <li>Providing data for their incident reports</li>
+    <li>Potentially compensating for damages</li>
+    <li>Dealing with breach of contract claims</li>
+  </ul>
+
+  <div class="bg-vanilla-100 rounded-lg p-6 mb-6 border border-gray-200">
+    <p class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Real example:</strong> When AWS had their S3 outage in 2017, the direct downtime was measured in hours. But companies spent weeks dealing with the cascading effects - corrupted data, failed backups, broken deployments, missed SLA commitments to their own customers.</p>
+  </div>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Why Bugs Reach Production: The Common Patterns</h2>
+  <p class="text-gray-700 leading-relaxed mb-6">After analyzing hundreds of production incidents, the causes are depressingly repetitive:</p>
+
+  <div class="grid md:grid-cols-2 gap-6 mb-8">
+    <div class="p-6">
+      <h3 class="text-lg font-semibold text-dark-black-900 mb-3">1. "It worked on my machine"</h3>
+      <p class="text-gray-700 leading-relaxed text-sm">The classic. Your local environment doesn't match production. Database has different data. API keys work differently. Timing is different. Load is different.</p>
+    </div>
+
+    <div class="p-6">
+      <h3 class="text-lg font-semibold text-dark-black-900 mb-3">2. "We only tested the happy path"</h3>
+      <p class="text-gray-700 leading-relaxed text-sm">Your feature works great when users do exactly what you expect. But users are creative: They upload 50MB images when you expected 5MB. They paste emojis into fields you assumed were ASCII. They click "Submit" 47 times because they think it's broken. They have 10,000 items when you tested with 10.</p>
+    </div>
+
+    <div class="p-6">
+      <h3 class="text-lg font-semibold text-dark-black-900 mb-3">3. "We didn't test the integration"</h3>
+      <p class="text-gray-700 leading-relaxed text-sm">Service A works. Service B works. But when A calls B under load, race conditions appear. Or timeouts happen. Or retry logic creates cascading failures.</p>
+    </div>
+
+    <div class="p-6">
+      <h3 class="text-lg font-semibold text-dark-black-900 mb-3">4. "The edge case seemed unlikely"</h3>
+      <p class="text-gray-700 leading-relaxed text-sm">"What are the chances two users submit at exactly the same millisecond?" Turns out: pretty good when you have 10,000 concurrent users.</p>
+    </div>
+
+    <div class="p-6">
+      <h3 class="text-lg font-semibold text-dark-black-900 mb-3">5. "We were under pressure to ship"</h3>
+      <p class="text-gray-700 leading-relaxed text-sm">The deadline was Friday. It's Thursday evening. Tests would take time. "We'll add tests after launch." Narrator: They did not add tests after launch.</p>
+    </div>
+  </div>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Prevention Mindset</h2>
+  <p class="text-gray-700 leading-relaxed mb-6">Here's what companies who rarely have production incidents do differently:</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">They Test Like Production Matters</h3>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Not just unit tests:</strong> Unit tests tell you individual functions work. They don't tell you the system works.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Integration tests:</strong> Does your auth service actually work with your API? Does your payment flow survive a database timeout?</p>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">End-to-end tests in real browsers:</strong> Does your checkout flow actually work when a real user tries it? With real network latency? On a real phone?</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Load testing:</strong> What happens when 1000 users hit your API simultaneously? Do you know? Or are you hoping to find out organically?</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">They Deploy Gradually</h3>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">Never ship to 100% at once:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Deploy to 1% of users/servers first</li>
+    <li>Monitor for errors, latency spikes, unexpected behavior</li>
+    <li>Gradually increase: 5%, 10%, 25%, 50%, 100%</li>
+    <li>At any sign of problems, roll back instantly</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Canary deployments:</strong> One server gets the new code. If it doesn't crash, add more servers. If metrics look bad, stop and investigate.</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">They Monitor Everything</h3>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">You can't fix what you can't see:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Error rates and types</li>
+    <li>Latency percentiles (p50, p95, p99)</li>
+    <li>Resource usage (CPU, memory, database connections)</li>
+    <li>Business metrics (checkout completion, API success rates)</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Alert on anomalies, not just errors:</strong> A 20% drop in checkout completion isn't an error - it's a bug that your error monitoring missed.</p>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">They Make Rollbacks Easy</h3>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">The best fix is un-shipping the bug:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>Feature flags let you disable features without deploying</li>
+    <li>Database migrations that are reversible</li>
+    <li>Deploy scripts that can rollback in seconds, not hours</li>
+    <li>No manual steps in your rollback process</li>
+  </ul>
+
+  <h3 class="text-xl font-semibold text-dark-black-900 mb-4 mt-6">They Learn From Every Incident</h3>
+
+  <p class="text-gray-700 leading-relaxed mb-3"><strong class="font-semibold text-dark-black-900">The postmortem isn't about blame:</strong></p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2 ml-4">
+    <li>What happened?</li>
+    <li>Why did it happen?</li>
+    <li>Why didn't we catch it before production?</li>
+    <li>What specific tests would have caught it?</li>
+    <li>What monitoring would have detected it faster?</li>
+    <li>What process changes prevent similar issues?</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Then actually implement those changes.</strong></p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Bottom Line</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Production bugs aren't a technical problem - they're a business problem. Every bug that reaches your users is:</p>
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-6 space-y-2 ml-4">
+    <li>Revenue you didn't earn</li>
+    <li>Engineering time you wasted</li>
+    <li>Trust you didn't maintain</li>
+    <li>Opportunities you missed</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The engineers at SpaceX are brilliant. They built a satellite constellation that provides internet globally. And yet, a bug still made it through and took down 60,000 users across five continents.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">The lesson isn't "hire better engineers" - it's "test like failure has consequences."</strong></p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Because it does.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Your users might not be coordinating military operations or flying at 30,000 feet, but they're trusting you with something important to them - their business, their work, their data, their time.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Every bug you catch in testing is a disaster you prevent in production.</strong></p>
+
+  <hr class="border-gray-200 my-8">
+
+  <div class="p-8 mb-8">
+    <p class="text-gray-700 leading-relaxed mb-4">The next time you're tempted to skip tests because "this change is simple" or "we're behind schedule," do the math:</p>
+    
+    <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-6 space-y-2 ml-4">
+      <li>5 minutes testing now</li>
+      <li>vs. 20 hours firefighting production issues later</li>
+      <li>vs. $10,000+ in total incident cost</li>
+      <li>vs. weeks rebuilding customer trust</li>
+    </ul>
+
+    <p class="text-gray-700 leading-relaxed mb-6">The math isn't even close.</p>
+
+    <p class="text-xl font-bold text-gray-800 mb-6 text-center">Test thoroughly. Deploy carefully. Sleep soundly.</p>
+  </div>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Start Testing Smarter</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Want to catch bugs before your users do? <a href="https://bugster.dev/" class="text-blue-600 hover:text-blue-800 underline">Bugster</a> runs AI-powered end-to-end tests in real browsers, validating your changes against actual user flows - not just in theory.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">Because the best way to handle a production bug is to never ship it in the first place.</p>
+  <div class="flex justify-center mt-8">
+    <a href="https://app.bugster.dev/auth/sign-up" target="_blank" id="cta-button" class="transition-all duration-300 border border-dark-black-900 flex items-center justify-center rounded-[13px] text-lg text-dark-black-900 gap-2 font-semibold p-4 h-[56px] bg-lime-300 hover:bg-lime-500 hover:scale-105 hover:shadow-lg active:scale-95">
+      <span id="button-text">START TESTING</span>
+      <svg width="26" height="27" viewBox="0 0 26 27" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M5.41675 13.5H20.5834M20.5834 13.5L13.0001 6.5M20.5834 13.5L13.0001 20.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+  </div>
+
+  <script>
+    (function() {
+      const button = document.getElementById('cta-button');
+      const buttonText = document.getElementById('button-text');
+      const originalLabel = 'START TESTING';
+      let isAnimating = false;
+      
+      const specialChars = ['!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '-', '+', '=', '[', ']', '{', '}', '|', '\\', ':', ';', '"', "'", '<', '>', ',', '.', '?', '/'];
+      
+      function animateLabel() {
+        if (isAnimating) return;
+        isAnimating = true;
+        
+        const numVariations = 4;
+        let currentVariation = 0;
+        
+        function cycleAnimation() {
+          if (currentVariation >= numVariations) {
+            revealOriginalLabel();
+            return;
+          }
+          
+          const animatedLabel = originalLabel.split('').map(char => {
+            if (char === ' ') return char;
+            return specialChars[Math.floor(Math.random() * specialChars.length)];
+          }).join('');
+          
+          buttonText.textContent = animatedLabel;
+          currentVariation++;
+          setTimeout(cycleAnimation, 100);
+        }
+        
+        function revealOriginalLabel() {
+          let currentIndex = 0;
+          
+          function revealNextLetter() {
+            if (currentIndex >= originalLabel.length) {
+              isAnimating = false;
+              return;
+            }
+            
+            const revealedPart = originalLabel.substring(0, currentIndex + 1);
+            const randomPart = originalLabel.substring(currentIndex + 1).split('').map(char => {
+              if (char === ' ') return char;
+              return specialChars[Math.floor(Math.random() * specialChars.length)];
+            }).join('');
+            
+            buttonText.textContent = revealedPart + randomPart;
+            currentIndex++;
+            setTimeout(revealNextLetter, 80);
+          }
+          
+          revealNextLetter();
+        }
+        
+        cycleAnimation();
+      }
+      
+      button.addEventListener('mouseenter', animateLabel);
+    })();
+  </script>
+</div>
+

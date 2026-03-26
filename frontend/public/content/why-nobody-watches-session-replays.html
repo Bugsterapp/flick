@@ -1,0 +1,103 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Every product team that adopts session replay has the same experience.</strong> Week one: "This is incredible, we can see exactly what users do." Week four: "Has anyone watched a replay this sprint?"</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Session replay tools like PostHog, FullStory, and LogRocket promise visibility into user behavior. They deliver on that promise — technically. The recordings exist. The data is captured. But the gap between recording sessions and actually learning from them is enormous.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Most teams watch less than 5% of their session replays. This article explores why that happens, what it costs, and what the alternative looks like.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Four Reasons Nobody Watches</h2>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">1. There Are Too Many Sessions</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">A mid-stage SaaS product with 2,000 DAU generates around 1,500–3,000 sessions per day. Each session lasts 3–10 minutes. Watching all of them would require one person working 24 hours a day, every day.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Even watching 10% means 150–300 sessions — roughly 8–50 hours of video per day. No team has that capacity. So they sample. And sampling means missing things.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">2. It Is Tedious Work</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">Watching session replays is not like watching a movie. It is repetitive, context-heavy, and cognitively draining. You are looking for anomalies in a stream of mostly normal behavior.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">One engineering manager described it as "emotionally taxing" for the team. After 30 minutes of watching normal sessions, attention drops. The subtle bug in session 47 gets missed because the reviewer's focus was depleted by sessions 1 through 46.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Replay review is the kind of task people put on their calendar and then move to next week. Indefinitely.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">3. Nobody Owns It</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">At Seed-to-Series B companies, who is responsible for watching session replays? Product managers? They are writing specs and talking to customers. Engineers? They are shipping features. QA? Most companies at this stage do not have dedicated QA.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Session replay review falls into the gap between roles. Everyone agrees it is valuable. Nobody has it in their job description. So it does not happen consistently.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">4. The Feedback Loop Is Too Slow</h3>
+  <p class="text-gray-700 leading-relaxed mb-4">Even when someone watches a replay and finds a bug, the path from discovery to fix is long: watch session, identify issue, document it, create a ticket, add context, hope someone picks it up in the next sprint.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The reward for spending an hour watching replays — a Jira ticket that might be prioritized next quarter — does not justify the time investment. So people stop doing it.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">What It Costs You</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The cost of unwatched session replays is not just the subscription fee you are paying for a tool nobody uses. It is the bugs that live in those recordings.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Reactive Bug Discovery</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Without systematic replay review, bugs are discovered reactively — through user complaints, support tickets, or churned accounts. By the time you find the issue, it has already impacted users for days or weeks. The data was there. It just was not accessed.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Invisible Churn Drivers</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">Users who hit a broken flow do not always report it. Many just leave. If your onboarding has a silent bug that blocks 5% of new users, you will see lower activation rates. But without watching the replays, you will not know why. You might attribute it to messaging, pricing, or market fit — when the actual cause is a broken form field on one browser.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">Wasted Analytics Spend</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">PostHog charges based on session volume. If you record 10,000 sessions per month but watch 400, you are paying full price for data you use 4% of. The recording has value only if it leads to action.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">The Solution Is Not "Watch More Replays"</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The answer is not hiring someone to watch replays full-time. That does not scale, and it is the kind of repetitive analytical work that humans are bad at sustaining.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The answer is automation. Specifically, AI agents that watch every session replay and surface the ones that matter.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Here is what AI-powered session replay analysis changes:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Coverage goes from 5% to 100%</strong> — every session is analyzed, not sampled</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Discovery becomes proactive</strong> — bugs are reported minutes after they occur, not days later via support</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Output is actionable</strong> — a Slack alert with reproduction steps and a replay link, not a raw recording you need to interpret</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Pattern detection at scale</strong> — clustering behavioral signals across thousands of sessions to surface friction that no individual reviewer would spot</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">No role assignment needed</strong> — the AI is the dedicated reviewer, removing the ownership gap</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The AI does not replace the value of session replay. It activates it.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">What Good Automated Review Looks Like</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">A well-implemented AI session review system produces output that looks like this in your Slack channel:</p>
+
+  <div class="bg-gray-50 border border-gray-200 rounded-lg p-6 mb-6 font-mono text-sm">
+    <p class="text-gray-800 mb-2"><strong>Bug detected: Checkout submit button unresponsive on mobile Safari</strong></p>
+    <p class="text-gray-600 mb-2">Affected users: 23 (last 24 hours)</p>
+    <p class="text-gray-600 mb-2">Severity: High (revenue-impacting flow)</p>
+    <p class="text-gray-600 mb-2">Repro: Navigate to /checkout on iPhone Safari &rarr; fill form &rarr; tap "Complete Purchase" &rarr; no response</p>
+    <p class="text-gray-600 mb-2">Console: TypeError: Cannot read property 'submit' of null</p>
+    <p class="text-gray-600 mb-0">Replay: [link to exact moment in PostHog]</p>
+  </div>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Compare that to what happens without automation: 23 users had a broken checkout experience. Some contacted support. Most just left. The bug was sitting in 23 session replays. Nobody watched them.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">With automation, the team had that Slack message within minutes of the first affected session. The fix was deployed before most of the 23 users had even tried to check out.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Making the Switch</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">If your team is in the "nobody watches replays" zone, here is a pragmatic path forward:</p>
+
+  <ol class="list-decimal list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Acknowledge the gap</strong> — if you are paying for session replay and watching less than 10%, you have an activation problem</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Do not assign a human</strong> — the task does not scale and it will not stick</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Connect an AI layer</strong> — tools that integrate with your existing PostHog setup can start analyzing sessions in minutes</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Start with critical flows</strong> — checkout, onboarding, activation — the flows where bugs directly impact revenue</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Measure impact</strong> — track bugs caught proactively vs. reactively over the first month</li>
+  </ol>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Most teams that make this switch discover bugs in their first day that had been sitting in their replay data for weeks. The data was always there. It just needed someone — or something — to actually watch it.</p>
+</div>
