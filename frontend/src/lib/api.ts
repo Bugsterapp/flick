@@ -487,6 +487,11 @@ export const eventAnalysis = {
       method: "POST",
     }),
 
+  fetchSessionContext: (projectId: string, sessionId: string) =>
+    requestBackend<any>(`/api/projects/${projectId}/event-analysis/summaries/${sessionId}/fetch-context`, {
+      method: "POST",
+    }),
+
   patterns: (projectId: string, executionMode?: string, period?: string) => {
     const params = new URLSearchParams();
     if (executionMode && executionMode !== "all") params.set("execution_mode", executionMode);

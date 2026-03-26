@@ -312,7 +312,17 @@ export default function DashboardPage() {
     [sortedRaPatterns, sortedGenericPatterns],
   );
 
-  // Client-side friction user count from displayed (time-filtered) patterns
+  // Client-side friction counts from displayed (time-filtered) patterns
+  const displayedFrictionSessions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of sortedPatterns) {
+      for (const ex of p.examples || []) {
+        if (ex.session_id) ids.add(ex.session_id);
+      }
+    }
+    return ids.size;
+  }, [sortedPatterns]);
+
   const displayedFrictionUsers = useMemo(() => {
     const users = new Set<string>();
     for (const p of sortedPatterns) {
@@ -359,7 +369,7 @@ export default function DashboardPage() {
         <div>
           <h1 className="text-xl font-semibold font-sans text-dark-900 tracking-tight">Active Issues</h1>
           <p className="text-sm text-dark-600 mt-0.5">
-            Cross-session issues extracted from event-based analysis
+            Issues detected across user sessions
           </p>
         </div>
         {isAdmin && (
@@ -472,14 +482,25 @@ export default function DashboardPage() {
                     <div className="p-1.5 bg-vanilla-100 rounded-md">
                       <Network className="h-3.5 w-3.5 text-dark-600/60" />
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600/50">Sessions Analyzed</span>
+                    <span className="text-xs font-mono font-medium uppercase tracking-wider text-dark-600/70">Sessions with Friction</span>
                   </div>
-                  <div className="flex flex-col gap-1">
-                    <span className="text-3xl font-mono font-semibold text-dark-900 leading-none group/stats relative cursor-default">
-                      {stats.sessions_analyzed.toLocaleString()}
+                  <div className="flex items-end gap-2">
+                    <span className="text-3xl font-mono font-semibold text-dark-900 leading-none">
+                      {displayedFrictionSessions.toLocaleString()}
+                    </span>
+                    <span className="text-sm text-dark-600/70 font-sans mb-[2px] group/stats relative cursor-default">
+                      of{" "}
+                      <span className="border-b border-dashed border-dark-900/20">
+                        {stats.sessions_analyzed.toLocaleString()}
+                      </span>
+                      {stats.sessions_analyzed > 0 && (
+                        <span className="text-dark-600/50 ml-1">
+                          ({(displayedFrictionSessions / stats.sessions_analyzed * 100).toFixed(1)}%)
+                        </span>
+                      )}
                       {stats.posthog_total_sessions != null && (
                         <span className="pointer-events-none absolute bottom-full left-0 mb-2 px-3 py-1.5 rounded-lg bg-dark-900 text-white text-xs font-medium whitespace-nowrap opacity-0 group-hover/stats:opacity-100 transition-opacity shadow-lg z-50">
-                          {stats.sessions_analyzed.toLocaleString()} of {stats.posthog_total_sessions.toLocaleString()} PostHog sessions
+                          {stats.sessions_analyzed.toLocaleString()} of {stats.posthog_total_sessions.toLocaleString()} PostHog sessions analyzed
                           {stats.posthog_count_fetched_at && (
                             <span className="text-white/60">
                               {" "}(as of {new Date(stats.posthog_count_fetched_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})
@@ -497,17 +518,20 @@ export default function DashboardPage() {
                     <div className="p-1.5 bg-orange-50 rounded-md">
                       <AlertCircle className="h-3.5 w-3.5 text-orange-500" />
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600/50">Users with Issues</span>
+                    <span className="text-xs font-mono font-medium uppercase tracking-wider text-dark-600/70">Affected Users</span>
                   </div>
                   <div className="flex items-end gap-2">
                     <span className="text-3xl font-mono font-semibold text-dark-900 leading-none">
                       {displayedFrictionUsers.toLocaleString()}
                     </span>
-                    {stats.total_distinct_users > 0 && (
-                      <span className="text-[10px] text-dark-600/70 font-medium font-sans mb-[2px]">
-                        ({(displayedFrictionUsers / stats.total_distinct_users * 100).toFixed(1)}%)
-                      </span>
-                    )}
+                    <span className="text-sm text-dark-600/70 font-sans mb-[2px]">
+                      of {stats.total_distinct_users.toLocaleString()}
+                      {stats.total_distinct_users > 0 && (
+                        <span className="text-dark-600/50 ml-1">
+                          ({(displayedFrictionUsers / stats.total_distinct_users * 100).toFixed(1)}%)
+                        </span>
+                      )}
+                    </span>
                   </div>
                 </div>
 
@@ -516,7 +540,7 @@ export default function DashboardPage() {
                     <div className="p-1.5 bg-vanilla-100 rounded-md">
                       <TrendingUp className="h-3.5 w-3.5 text-dark-600/60" />
                     </div>
-                    <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-dark-600/50">
+                    <span className="text-xs font-mono font-medium uppercase tracking-wider text-dark-600/70">
                       Trend {timeRange !== "all" && <span className="font-normal text-dark-600/50">({PERIOD_LABELS[timeRange]})</span>}
                     </span>
                   </div>
@@ -553,7 +577,7 @@ export default function DashboardPage() {
                     setShowTypeMenu(false);
                                   }}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-mono font-bold uppercase tracking-wider rounded-lg border transition-colors ${
-                    timeRange !== "7d"
+                    timeRange !== "all"
                       ? "bg-sky-50 border-sky-200 text-sky-700"
                       : "bg-white border-dark-900/10 text-dark-600 hover:bg-dark-900/5"
                   }`}
@@ -692,7 +716,7 @@ export default function DashboardPage() {
                       label="Research Agent Issues"
                       patterns={sortedRaPatterns}
                       sessionsAnalyzed={sessionsAnalyzed}
-                      totalDistinctUsers={stats?.total_distinct_users ?? 0}
+
                       selectedReportId={selectedReportId!}
                       expandedPattern={expandedPattern}
                       onToggle={handleTogglePattern}
@@ -700,10 +724,9 @@ export default function DashboardPage() {
                   )}
                   {sortedGenericPatterns.length > 0 && (
                     <IssueTable
-                      label="Cross-session Issues"
                       patterns={sortedGenericPatterns}
                       sessionsAnalyzed={sessionsAnalyzed}
-                      totalDistinctUsers={stats?.total_distinct_users ?? 0}
+
                       selectedReportId={selectedReportId!}
                       expandedPattern={expandedPattern}
                       onToggle={handleTogglePattern}
@@ -725,24 +748,24 @@ function IssueTable({
   label,
   patterns,
   sessionsAnalyzed,
-  totalDistinctUsers,
   selectedReportId,
   expandedPattern,
   onToggle,
 }: {
-  label: string;
+  label?: string;
   patterns: any[];
   sessionsAnalyzed: number;
-  totalDistinctUsers: number;
   selectedReportId: string;
   expandedPattern: string | null;
   onToggle: (patternId: string) => void;
 }) {
   return (
     <div>
-      <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-dark-600/50 mb-2 pl-1">
-        {label}
-      </h2>
+      {label && (
+        <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-dark-600/50 mb-2 pl-1">
+          {label}
+        </h2>
+      )}
       <div className="bg-white border border-dark-900/10 rounded-xl shadow-sm overflow-hidden">
         <div className="grid grid-cols-[1fr_100px_120px_80px_60px_24px] gap-4 items-center px-4 py-2.5 border-b border-dark-900/10 bg-[#FAFAFA]">
           <span className="text-xs font-medium text-dark-600/70 pl-2">Issue</span>
@@ -758,7 +781,6 @@ function IssueTable({
               key={pattern.pattern_id}
               pattern={pattern}
               sessionsAnalyzed={sessionsAnalyzed}
-              totalDistinctUsers={totalDistinctUsers}
               reportId={pattern._reportId || selectedReportId}
               isExpanded={expandedPattern === pattern.pattern_id}
               onToggle={onToggle}
@@ -777,14 +799,12 @@ function IssueTable({
 const PatternCard = memo(function PatternCard({
   pattern,
   sessionsAnalyzed,
-  totalDistinctUsers,
   reportId,
   isExpanded,
   onToggle,
 }: {
   pattern: any;
   sessionsAnalyzed: number;
-  totalDistinctUsers: number;
   reportId: string;
   isExpanded: boolean;
   onToggle: (patternId: string) => void;
@@ -851,9 +871,8 @@ const PatternCard = memo(function PatternCard({
           {lastSeenLabel}
         </span>
 
-        <span className="text-[11px] font-mono text-dark-900 text-center" title={`${uniqueUsers} of ${totalDistinctUsers} distinct users`}>
-          {totalDistinctUsers > 0 ? `${((uniqueUsers / totalDistinctUsers) * 100).toFixed(0)}%` : "-"}{" "}
-          <span className="text-dark-600/60">({uniqueUsers})</span>
+        <span className="text-[11px] font-mono text-dark-900 text-center">
+          {uniqueUsers} {uniqueUsers === 1 ? "user" : "users"}
         </span>
 
         <div className="flex justify-end transition-opacity">

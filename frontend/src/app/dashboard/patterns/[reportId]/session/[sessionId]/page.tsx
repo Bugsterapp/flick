@@ -6,15 +6,13 @@ import { useProject } from "@/lib/project-context";
 import { useDashboardAuth } from "@/lib/dashboard-auth-context";
 import { eventAnalysis, integrations as intApi } from "@/lib/api";
 import { resolvePosthogOpenReplayUrl } from "@/lib/utils";
-import { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from "react";
-import { Check, Loader2, Terminal } from "lucide-react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Check, Loader2 } from "lucide-react";
 
 import { SessionHeader } from "./_components/SessionHeader";
 import { ReplayPlayer } from "./_components/ReplayPlayer";
 import { ContextTabs } from "./_components/ContextTabs";
 import { IssueDetailTab } from "./_components/IssueDetailTab";
-
-const TimelineTab = lazy(() => import("./_components/TimelineTab"));
 
 // ---------------------------------------------------------------------------
 // Main page
@@ -31,7 +29,6 @@ export default function PatternSessionDetailPage() {
   const [reportCopied, setReportCopied] = useState(false);
   const embedFixAttempted = useRef(false);
   const [stepsCopied, setStepsCopied] = useState(false);
-  const [rightTab, setRightTab] = useState<"detail" | "timeline" | "context">("detail");
   const [iframeKey, setIframeKey] = useState(0);
   const [toast, setToast] = useState<{ message: string; url?: string } | null>(null);
 
@@ -44,7 +41,6 @@ export default function PatternSessionDetailPage() {
     retry: (failureCount, error: any) => error?.status !== 404 && failureCount < 1,
   });
 
-  const isResearchAgent = report?.execution_mode === "research_agent";
   const allPatterns = report?.patterns?.patterns || [];
   const matchingPattern = allPatterns.find((p: any) =>
     (p.examples || []).some((ex: any) => ex.session_id === sessionId),
@@ -106,12 +102,6 @@ export default function PatternSessionDetailPage() {
   useEffect(() => {
     embedFixAttempted.current = false;
   }, [sessionId]);
-
-  useEffect(() => {
-    if (isResearchAgent && rightTab === "timeline") {
-      setRightTab("detail");
-    }
-  }, [isResearchAgent, rightTab]);
 
   const patternNotFound = reportFetched && report && !matchingPattern;
 
@@ -186,8 +176,6 @@ export default function PatternSessionDetailPage() {
   }, [summary, matchingPattern, selectedOcc, sessionId, project]);
 
   const handleResolve = useCallback(() => {}, []);
-
-  const handleDismiss = useCallback(() => {}, []);
 
   const deleteExample = useMutation({
     mutationFn: () =>
@@ -312,7 +300,6 @@ export default function PatternSessionDetailPage() {
         reportCopied={reportCopied}
         onCopyBugReport={handleCopyBugReport}
         onResolve={handleResolve}
-        onDismiss={handleDismiss}
         onDelete={handleDelete}
         isDeleting={deleteExample.isPending}
       />
@@ -333,79 +320,24 @@ export default function PatternSessionDetailPage() {
               onJumpToMoment={jumpToMoment}
             />
             <div className="w-full bg-white border border-dark-900/10 border-t-0 rounded-b-2xl shadow-sm overflow-hidden">
-              <ContextTabs summary={summary} meta={meta} />
+              <ContextTabs summary={summary} meta={meta} projectId={project?.id} sessionId={sessionId as string} />
             </div>
           </div>
         </div>
 
-        {/* RIGHT: Tabbed detail panel */}
+        {/* RIGHT: Detail panel */}
         <div className="flex-[4] border-l border-dark-900/10 bg-white flex flex-col overflow-hidden">
-          {/* Tab bar */}
-          <div className="flex items-center border-b border-dark-900/10 shrink-0">
-            {([
-              { id: "detail" as const, label: "Issue Detail" },
-              ...(!isResearchAgent ? [{ id: "timeline" as const, label: "Timeline" }] : []),
-              { id: "context" as const, label: "Technical" },
-            ] as const).map((tab) => {
-              const active = rightTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setRightTab(tab.id)}
-                  className={`flex items-center justify-center gap-1.5 px-4 py-3 text-xs font-mono font-medium uppercase tracking-wider transition-colors border-b-2 ${
-                    active
-                      ? "border-dark-900 text-dark-900"
-                      : "border-transparent text-dark-600/60 hover:text-dark-900"
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tab content */}
           <div className="flex-1 overflow-y-auto p-6 lg:p-10 space-y-10">
-            {rightTab === "detail" && (
-              <IssueDetailTab
-                matchingPattern={matchingPattern}
-                sessionOutcome={sessionOutcome}
-                affectedUsersList={affectedUsersList}
-                selectedOcc={selectedOcc}
-                stepsCopied={stepsCopied}
-                onCopySteps={copyStepsToClipboard}
-              />
-            )}
-
-            {rightTab === "timeline" && (
-              <Suspense
-                fallback={
-                  <div className="flex items-center justify-center py-16">
-                    <div className="animate-pulse space-y-4 w-full">
-                      <div className="h-4 w-32 bg-dark-900/10 rounded" />
-                      {Array.from({ length: 4 }).map((_, i) => (
-                        <div key={i} className="flex items-center gap-3 pl-6">
-                          <div className="w-3 h-3 bg-dark-900/10 rounded-full" />
-                          <div className="h-4 bg-dark-900/5 rounded flex-1" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                }
-              >
-                <TimelineTab segments={segments} segmentOutcomes={segmentOutcomes} />
-              </Suspense>
-            )}
-
-            {rightTab === "context" && (
-              <div className="flex flex-col items-center justify-center py-16 text-dark-600/40">
-                <Terminal className="h-8 w-8 mb-3" />
-                <p className="text-sm font-medium">Technical Context</p>
-                <p className="text-xs mt-1.5 text-dark-600/30 text-center max-w-xs">
-                  Console logs and network requests for the issue moment will appear here soon.
-                </p>
-              </div>
-            )}
+            <IssueDetailTab
+              matchingPattern={matchingPattern}
+              sessionOutcome={sessionOutcome}
+              affectedUsersList={affectedUsersList}
+              selectedOcc={selectedOcc}
+              stepsCopied={stepsCopied}
+              onCopySteps={copyStepsToClipboard}
+              segments={segments}
+              segmentOutcomes={segmentOutcomes}
+            />
           </div>
         </div>
       </div>

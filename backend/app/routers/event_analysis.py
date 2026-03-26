@@ -573,6 +573,91 @@ async def enable_replay_embed(
     return _summary_response(s)
 
 
+@router.post("/summaries/{session_id}/fetch-context", response_model=SessionSummaryResponse)
+async def fetch_session_context(
+    project_id: str,
+    session_id: str,
+    user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Fetch console/network from PostHog recording blobs on demand.
+
+    Useful for sessions stored before blob-based extraction was added,
+    or when HogQL had no $console_log / $network_request events.
+    """
+    project = await get_project_for_user_or_admin(db, project_id, user)
+
+    result = await db.execute(
+        select(EventSessionSummary).where(
+            EventSessionSummary.project_id == uuid.UUID(project_id),
+            EventSessionSummary.session_id == session_id,
+        )
+    )
+    s = result.scalar_one_or_none()
+    if not s:
+        raise HTTPException(status_code=404, detail="Session summary not found")
+
+    from app.models.project_credential import ProjectCredential
+    from app.routers.integrations import get_valid_posthog_token
+    from src.posthog_pipeline.client.posthog_client import PipelinePostHogClient
+    from src.posthog_pipeline.ingestion.blob_ingester import ingest_session_blobs
+    from src.posthog_pipeline.extraction.console import extract_console
+    from src.posthog_pipeline.extraction.network import extract_network
+
+    cred_result = await db.execute(
+        select(ProjectCredential).where(
+            ProjectCredential.project_id == uuid.UUID(project_id),
+        )
+    )
+    credentials = cred_result.scalar_one_or_none()
+    if not credentials:
+        raise HTTPException(status_code=400, detail="Project credentials not configured")
+
+    oauth_token = await get_valid_posthog_token(uuid.UUID(project_id), db)
+    api_key = oauth_token or credentials.posthog_api_key
+
+    client = PipelinePostHogClient(
+        api_key=api_key,
+        host=project.posthog_host,
+        project_id=project.posthog_project_id,
+    )
+
+    _MAX_CONSOLE = 100
+    _MAX_NETWORK = 100
+    _STATIC_SUFFIXES = (
+        ".js", ".css", ".png", ".jpg", ".jpeg", ".gif", ".svg",
+        ".woff", ".woff2", ".ttf", ".ico", ".map",
+    )
+
+    try:
+        blob_result = await ingest_session_blobs(client=client, session_id=session_id)
+    except Exception as exc:
+        logger.warning("fetch-context: blob fetch failed for %s — %s", session_id, exc)
+        raise HTTPException(status_code=502, detail="Could not fetch recording blobs from PostHog")
+
+    console_logs = extract_console(blob_result.events)[:_MAX_CONSOLE]
+    raw_network = extract_network(blob_result.events)
+    network_requests = [
+        r for r in raw_network
+        if not any(r.url.rstrip("/").lower().endswith(suf) for suf in _STATIC_SUFFIXES)
+    ][:_MAX_NETWORK]
+
+    s.session_metadata = {
+        **(s.session_metadata or {}),
+        "console_logs": [e.model_dump() for e in console_logs],
+        "network_requests": [r.model_dump() for r in network_requests],
+    }
+
+    await db.commit()
+    await db.refresh(s)
+
+    logger.info(
+        "fetch-context: session %s — stored %d console, %d network from blobs",
+        session_id, len(console_logs), len(network_requests),
+    )
+    return _summary_response(s)
+
+
 @router.get("/patterns", response_model=list[PatternReportListItem])
 async def list_pattern_reports(
     project_id: str,
