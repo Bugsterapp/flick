@@ -5,6 +5,7 @@ import { NoiseOverlay } from "@/components/landing/ui/noise-overlay";
 export const metadata = {
   title: "Privacy Policy | Bugster",
   description: "Privacy Policy for Bugster (Bugster)",
+  alternates: { canonical: "https://heyflick.dev/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {

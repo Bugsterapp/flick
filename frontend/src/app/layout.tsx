@@ -12,13 +12,15 @@ const figtree = Figtree({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://heyflick.dev"),
-  title: "Bugster - Every replay watched. Every bug caught.",
+  title: "Session Replay Bug Detection | Bugster - AI-Powered Bug Finder",
   description:
-    "Bugster automatically watches your PostHog session replays and finds the bugs your users hit — so you don't have to watch a single one.",
+    "Find session replay bugs automatically with Bugster. AI watches 100% of your PostHog replays to detect rage clicks, broken flows, and UX issues — so you don't have to watch a single one.",
+  robots: { index: true, follow: true },
+  alternates: { canonical: "https://heyflick.dev" },
   openGraph: {
-    title: "Bugster - Every replay watched. Every bug caught.",
+    title: "Session Replay Bug Detection | Bugster - AI-Powered Bug Finder",
     description:
-      "AI-powered bug detection from PostHog session replays. Find rage clicks, broken flows, and UX issues automatically.",
+      "Find session replay bugs automatically with Bugster. AI watches 100% of your PostHog replays to detect rage clicks, broken flows, and UX issues.",
     images: [
       {
         url: "/meta-description.png",
@@ -32,9 +34,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Bugster - Every replay watched. Every bug caught.",
+    title: "Session Replay Bug Detection | Bugster",
     description:
-      "AI-powered bug detection from PostHog session replays. Find rage clicks, broken flows, and UX issues automatically.",
+      "Find session replay bugs automatically with Bugster. AI watches 100% of your PostHog replays to detect rage clicks, broken flows, and UX issues.",
     images: [
       {
         url: "/meta-description.png",
