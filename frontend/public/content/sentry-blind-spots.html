@@ -1,0 +1,97 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Sentry is one of the most important tools in a modern engineering stack.</strong> It catches uncaught exceptions, tracks error rates, and alerts teams when something breaks at the code level. If your production app throws an error, Sentry will find it.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">But Sentry has a fundamental blind spot: it only sees errors that the code explicitly throws.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">A significant category of bugs — broken user flows, wrong data displays, UX dead ends, copy regressions, and silent logic failures — never produce an exception. They are invisible to Sentry, Datadog, Bugsnag, and every error monitoring tool that relies on thrown errors as its signal. These are the bugs that erode trust, drive churn, and cost revenue without ever triggering an alert.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">How Error Monitoring Works (and Where It Stops)</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Sentry and similar tools work by intercepting unhandled exceptions and reported errors in your application. When your JavaScript throws a TypeError, when a React component crashes, when a Python backend raises an unhandled exception — Sentry captures the stack trace, groups similar errors, and alerts your team.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">This model works brilliantly for a specific class of bugs: code that crashes. The bug produces a signal. The signal is captured. The team is alerted.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The model breaks down when the bug does not produce a signal. And many of the most impactful bugs in SaaS products fall into this category.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Sentry answers: <strong class="font-semibold text-dark-black-900">"Did the code throw an error?"</strong> It does not answer: <strong class="font-semibold text-dark-black-900">"Did the user successfully complete what they were trying to do?"</strong></p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Seven Categories of Bugs Sentry Cannot See</h2>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">1. Broken Redirect Loops</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A user logs in and gets redirected to the dashboard. The dashboard checks authentication, finds an edge case (e.g., expired session token that still passes validation), and redirects back to login. The user bounces between two pages. No exception is thrown. The HTTP status codes are all 200 or 302. Sentry sees nothing. The user sees a spinning browser and gives up.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">2. Silent API Mismatches</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">An API endpoint returns a 200 OK response with a body that contains an error message inside the data payload: <code class="text-sm bg-gray-100 px-1 rounded">{"success": true, "data": {"error": "insufficient_credits"}}</code>. The frontend checks <code class="text-sm bg-gray-100 px-1 rounded">response.ok</code>, sees it is true, and shows a success toast. The user thinks their action worked. It did not. No exception. No Sentry event.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">3. Unresponsive UI Elements</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A CSS change causes a transparent overlay to sit on top of a button. The button is visible but not clickable. Users see it, try to click it, and nothing happens. They rage-click. They give up. The DOM is intact. The button's click handler is correctly attached. It is just not receiving events because another element is intercepting them. No error is thrown.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">4. Wrong Data Displays</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A dashboard shows yesterday's metrics because a cache key was not invalidated after a deploy. The page loads successfully. The API returns data. The charts render. But the data is 24 hours stale. Users making business decisions based on this data are working with wrong information. No exception. No alert.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">5. Copy and Content Regressions</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A deploy overwrites a CTA button label from "Start Free Trial" to "undefined". A pricing page shows "$NaN/month". An i18n fallback displays raw template keys. These are visible to users but invisible to error monitoring because the rendering pipeline completed without errors — it just rendered the wrong strings.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">6. Form Submission Data Loss</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A multi-step form saves progress on each step. A race condition causes step 3 data to be overwritten by step 2 data when the user navigates quickly. The form submits. The API returns success. But the saved data is missing fields. No exception. The user discovers the problem days later when they try to use the data.</p>
+
+  <h3 class="text-xl font-bold text-dark-black-900 mb-4 mt-6">7. Broken Third-Party Integrations</h3>
+  <p class="text-gray-700 leading-relaxed mb-6">A payment provider's embedded checkout widget fails to load because of a Content Security Policy change in your last deploy. The checkout page renders, but the payment form is empty. The user sees a blank space where the credit card form should be. Your error boundary catches the widget failure gracefully and shows nothing. Sentry records no event because the error was handled.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Why This Matters More at Startup Scale</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Enterprise teams can absorb silent bugs because they have dedicated QA, manual testing cycles, and large enough user bases that patterns surface through support volume alone.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Seed-to-Series B teams cannot. Every churned user matters. Every broken checkout costs real revenue. Every onboarding failure delays the path to product-market fit.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">At this stage, teams typically:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed">Have Sentry installed and configured (covering thrown errors)</li>
+    <li class="text-gray-700 leading-relaxed">Use PostHog or a similar tool for session replay (recording everything)</li>
+    <li class="text-gray-700 leading-relaxed">Watch less than 5% of those recordings (massive data waste)</li>
+    <li class="text-gray-700 leading-relaxed">Discover silent bugs through user complaints (reactive and slow)</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The gap between error monitoring and session replay review is where silent bugs live. Closing that gap requires automated session analysis.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Closing the Gap: Error Monitoring + Session Analysis</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Sentry is not the wrong tool. It is an incomplete tool. The right approach layers automated session replay analysis on top of error monitoring:</p>
+
+  <ul class="list-disc list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Sentry catches what the code throws</strong> — exceptions, crashes, unhandled rejections</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">AI session analysis catches what users experience</strong> — broken flows, wrong data, UX dead ends, rage clicks, silent failures</li>
+  </ul>
+
+  <p class="text-gray-700 leading-relaxed mb-4">Together, they provide complete coverage. Separately, each leaves significant gaps.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">The ideal setup:</p>
+
+  <ol class="list-decimal list-inside text-gray-700 leading-relaxed mb-4 space-y-2">
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Keep Sentry</strong> — it is essential for code-level error tracking</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Keep PostHog session replay</strong> — you need the behavioral data</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Add AI session analysis</strong> — connect it to PostHog to automatically review 100% of sessions</li>
+    <li class="text-gray-700 leading-relaxed"><strong class="font-semibold text-dark-black-900">Route both to Slack/Linear</strong> — unified alerting for both error types and behavioral issues</li>
+  </ol>
+
+  <p class="text-gray-700 leading-relaxed mb-6">The result: your monitoring catches both what the code says went wrong and what the user experienced as wrong. Sentry handles the first half. AI session analysis handles the second.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">Getting Started</h2>
+
+  <p class="text-gray-700 leading-relaxed mb-4">If you are already using Sentry and PostHog, you are halfway there. The missing piece is an AI agent that connects to PostHog and watches what Sentry cannot see.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">No new SDK. No additional instrumentation. Connect your PostHog API key, set up a Slack channel for alerts, and start receiving reports on the silent bugs that have been hiding in your session data.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">Most teams find issues within the first day. Not because the bugs are new — because the bugs were always there, sitting in recordings nobody had time to watch, invisible to the error monitoring tools that only see what the code throws.</p>
+</div>

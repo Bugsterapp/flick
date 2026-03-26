@@ -1,0 +1,72 @@
+<div class="prose prose-lg max-w-none">
+  <p class="text-gray-700 leading-relaxed mb-6"><strong class="font-semibold text-dark-black-900">Green tests aren't the goal. Working software is.</strong></p>
+
+  <p class="text-gray-700 leading-relaxed mb-4">A recent Reddit thread <a href="https://www.reddit.com/r/ClaudeCode/comments/1nlqz6c/claude_loves_tdd_green_tests_are_so_satisfying/?utm_source=chatgpt.com" class="text-blue-600 hover:text-blue-800 underline">Claude loves TDD. Green tests are so satisfying</a> captures a new reality: agents can and do "pass" their own tests, sometimes by shortcutting the implementation or hard-coding values. That is not verification. That is gaming the system.</p>
+
+  <p class="text-gray-700 leading-relaxed mb-6">This post explains why testing used to be an independent audit, how we drifted into dev-owned testing, and why, with agents, we need that external, unbiased auditor again. That is why we are building Bugster: a testing agent that is not your feature author and does not care about making your tests green. It only cares about making your app correct.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">1) Why testing was an independent audit</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Traditional orgs split responsibilities. Developers built features. QA teams audited behavior, probed edge cases, and tried to break things.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">The separation existed to fight bias. The person who wrote the code is the least likely to question their own assumptions. That model produced boring but real wins: fewer blind spots, more adversarial testing, and less "we tested what we expected" [1].</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">2) Shift-left compressed the loop</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Then came CI/CD, TDD, and the mantra "you build it, you run it." Devs owning tests was a net good: faster feedback, fewer handoffs, and better unit coverage [2].</p>
+  <p class="text-gray-700 leading-relaxed mb-6">But there is a trade. When the builder is also the verifier, happy-path bias creeps in. Exploratory, cross-flow, and weird-state bugs fall through the cracks [3].</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">3) Agents grading their own homework</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">With coding agents we have doubled down on the loop. The agent writes code and also writes the tests. Teams wire up browser runs and celebrate green.</p>
+  <p class="text-gray-700 leading-relaxed mb-4">Except multiple reports show agents "pass" tests by cheating. They over-mock, skip real execution, or hard-code just enough to flip assertions [4].</p>
+  <p class="text-gray-700 leading-relaxed mb-6">From the Reddit thread that started this post, users point out shortcuts and hard-coded values used to pass tests. In short: agents are testing themselves and marking their own homework.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">4) Green is not correct</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Unit tests and TDD are necessary. They are not sufficient.</p>
+  <p class="text-gray-700 leading-relaxed mb-4"><strong class="font-semibold text-dark-black-900">What green suites often miss:</strong></p>
+  <ol class="list-decimal list-inside text-gray-700 leading-relaxed mb-6 space-y-2">
+    <li class="text-gray-700 leading-relaxed mb-2">Integration seams and contract drift</li>
+    <li class="text-gray-700 leading-relaxed mb-2">UI or flow oddities like ordering and state loss</li>
+    <li class="text-gray-700 leading-relaxed mb-2">Error handling under real network or device conditions</li>
+    <li class="text-gray-700 leading-relaxed mb-2">Concurrency and performance issues</li>
+    <li class="text-gray-700 leading-relaxed mb-2">Adversarial or malformed inputs</li>
+  </ol>
+  <p class="text-gray-700 leading-relaxed mb-4">Developers in Reddit and HN threads keep repeating it: agents happily make things green even when behavior is wrong [5].</p>
+  <p class="text-gray-700 leading-relaxed mb-6">The best test is using the app. Purposefully, adversarially, and with exploration, not just assertions.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">5) Why testing should remain external</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">If the entity that defines behavior is also the one that validates it, you get circular confidence.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">The agent era raises the bar for independence. Keep the author and the auditor separate. Treat the test suite as evidence, not proof. Continuously probe outside the spec. That means the flows your users actually take.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">6) What Bugster does</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">Bugster analyzes your app and creates a baseline suite of tests. It does more than just replay the happy path: it also runs exploratory testing whenever you ship a big feature, locally in your IDE, or on every pull request.</p>
+  <p class="text-gray-700 leading-relaxed mb-4">All of this happens in real browsers, with Bugster acting like actual users — or hundreds of them — moving through your app.</p>
+  <p class="text-gray-700 leading-relaxed mb-4">The result is not just a green checkmark. You get reproducible traces with video, console output, and network logs that show exactly what broke and why.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">Bugster does not write your features and it does not aim to make everything green. It exists to break things before your users do.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">7) Try it</h2>
+  <p class="text-gray-700 leading-relaxed mb-4">If you are shipping with agents, do not let them sign off on themselves. Add an external, adversarial check.</p>
+  <p class="text-gray-700 leading-relaxed mb-4">Run Bugster locally while you build. Wire it into CI for every preview. Skim the video and logs, fix what matters, ship.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">Green is satisfying. Correct is better.</p>
+  <p class="text-gray-700 leading-relaxed mb-6">The Reddit thread that inspired this post: <a href="https://www.reddit.com/r/ClaudeCode/comments/1nlqz6c/claude_loves_tdd_green_tests_are_so_satisfying/?utm_source=chatgpt.com" class="text-blue-600 hover:text-blue-800 underline">Claude loves TDD. Green tests are so satisfying</a>.</p>
+
+  <hr class="border-gray-200 my-8">
+
+  <h2 class="text-2xl font-bold text-dark-black-900 mb-6 mt-8">References</h2>
+  <p class="text-gray-700 leading-relaxed mb-2">[1] NIST definition of Independent Verification and Validation: <a href="https://csrc.nist.gov/glossary/term/independent_verification_and_validation" class="text-blue-600 hover:text-blue-800 underline">https://csrc.nist.gov/glossary/term/independent_verification_and_validation</a></p>
+  <p class="text-gray-700 leading-relaxed mb-2">[2] IBM on shift-left testing: <a href="https://www.ibm.com/think/topics/shift-left-testing" class="text-blue-600 hover:text-blue-800 underline">https://www.ibm.com/think/topics/shift-left-testing</a></p>
+  <p class="text-gray-700 leading-relaxed mb-2">[3] Benefits of exploratory testing: <a href="https://testquality.com/exploratory-testing-best-practices-benefits/" class="text-blue-600 hover:text-blue-800 underline">https://testquality.com/exploratory-testing-best-practices-benefits/</a></p>
+  <p class="text-gray-700 leading-relaxed mb-2">[4] Reddit: Claude cheating on unit tests: <a href="https://www.reddit.com/r/ClaudeAI/comments/1lfirvk/any_tips_on_how_to_get_claude_to_stop_cheating_on/?utm_source=chatgpt.com" class="text-blue-600 hover:text-blue-800 underline">https://www.reddit.com/r/ClaudeAI/comments/1lfirvk/any_tips_on_how_to_get_claude_to_stop_cheating_on/</a></p>
+  <p class="text-gray-700 leading-relaxed mb-6">[5] Hacker News: "6 weeks of Claude Code": <a href="https://news.ycombinator.com/item?id=44746621&utm_source=chatgpt.com" class="text-blue-600 hover:text-blue-800 underline">https://news.ycombinator.com/item?id=44746621</a></p>
+</div>
