@@ -120,7 +120,18 @@ Classify each action:
   or error text in elements_chain_texts like "Try again", "Failed to load").
   "blocking" = user could not continue. "non-blocking" = user continued.
 - confusion: true | false
-  Evidence: navigation loops, rapid identical submissions, rageclicks, deadclicks.
+  Set true ONLY with strong evidence of user frustration or disorientation:
+  * Rageclicks: 3+ rapid clicks on the same element within seconds
+  * Dead click loops: user clicks a non-interactive element, then clicks
+    it AGAIN (single misclick = not confusion)
+  * Navigation loops: user visits page A → page B → page A → page B
+    (repeating the SAME path, not just toggling between views)
+  * Repeated identical form submissions
+  Do NOT set confusion=true for:
+  * Single dead clicks (likely misclick)
+  * Toggling between different views/tabs (normal exploration)
+  * Clicking a link/button that works but goes somewhere unexpected
+  * Browsing multiple pages without a clear pattern of repetition
 - abandonment: true | false
   Evidence: form abandoned after typing, conversion flow exited midway.
 
@@ -173,6 +184,7 @@ async def summarize_single_session(
     gemini_client: GenAIClient,
     preprocessed: PreprocessedSession,
     model: str = SUMMARY_MODEL,
+    product_context: Optional[str] = None,
 ) -> SingleSessionSummary:
     """Summarise a single session from its preprocessed events.
 
@@ -189,10 +201,14 @@ async def summarize_single_session(
     prompt = _build_prompt(preprocessed)
     allowed_ids = set(preprocessed.event_ids_mapping.keys())
 
+    system = SYSTEM_PROMPT
+    if product_context:
+        system = f"{SYSTEM_PROMPT}\n\n## Product Context\n{product_context}"
+
     last_error: Optional[Exception] = None
     for attempt in range(1 + MAX_RETRIES):
         try:
-            raw = await _call_llm(gemini_client, prompt, model)
+            raw = await _call_llm(gemini_client, prompt, model, system_prompt=system)
             summary = _parse_summary(raw)
             _validate_event_ids(summary, allowed_ids, preprocessed.session_id)
             return summary
@@ -233,7 +249,12 @@ def _build_prompt(preprocessed: PreprocessedSession) -> str:
     )
 
 
-async def _call_llm(client: GenAIClient, prompt: str, model: str) -> str:
+async def _call_llm(
+    client: GenAIClient,
+    prompt: str,
+    model: str,
+    system_prompt: str = SYSTEM_PROMPT,
+) -> str:
     import asyncio
     from app.services.llm_client import start_span
 
@@ -244,7 +265,7 @@ async def _call_llm(client: GenAIClient, prompt: str, model: str) -> str:
             contents=[prompt],
             config=types.GenerateContentConfig(
                 temperature=SUMMARY_TEMPERATURE,
-                system_instruction=SYSTEM_PROMPT,
+                system_instruction=system_prompt,
                 response_mime_type="application/json",
             ),
         )
