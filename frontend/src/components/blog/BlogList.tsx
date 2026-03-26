@@ -120,6 +120,7 @@ export default function BlogList({ posts }: BlogListProps) {
                       alt={post.title}
                       fill
                       className="object-cover"
+                      priority={page === 1 && idx < 3}
                     />
                   </div>
                   <div className="flex-1 flex flex-col p-6 pt-5 border-t border-dark-900/10 relative">
