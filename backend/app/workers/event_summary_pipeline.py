@@ -359,6 +359,14 @@ async def run_event_summary_pipeline(
             len(report.patterns) if pattern_report_id else "no",
         )
 
+        batch_with_issues = sum(
+            1 for s in successful_summaries.values() if _count_issues(s) > 0
+        )
+        batch_without_issues = sum(
+            1 for s in successful_summaries.values() if _count_issues(s) == 0
+        )
+        batch_groups_created = len(report.patterns) if pattern_report_id else 0
+
         async with async_session() as db:
             run_obj = await db.get(AnalysisRun, run_uuid)
             if run_obj:
@@ -369,6 +377,9 @@ async def run_event_summary_pipeline(
                 run_obj.issues_found = 0 if reextract_only else sum(
                     _count_issues(r.summary) for r in succeeded if r.summary
                 )
+                run_obj.sessions_with_issues = batch_with_issues
+                run_obj.sessions_without_issues = batch_without_issues
+                run_obj.groups_created = batch_groups_created
                 await db.commit()
         complete_run_progress(run_id, issues_found=0)
 
