@@ -118,7 +118,7 @@ allowed_origins = get_allowed_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    allow_origin_regex=r"^https?://localhost:\d+$",
+    allow_origin_regex=r"^https?://(localhost:\d+|([a-z]+\.)?heyflick\.dev|([a-z]+\.)?bugster\.dev)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
