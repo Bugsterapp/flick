@@ -193,7 +193,9 @@ class PipelinePostHogClient:
             raise  # network error — can't test anything
 
         # 3. sharing_configuration:write — PATCH sharing on a fake session
-        #    404 = scope granted (session doesn't exist); 403 = scope denied
+        #    Only 401/403 means the scope is denied. Any other error (404, 400,
+        #    405, 500, etc.) means the request passed authorization — the scope
+        #    is granted, the endpoint just can't act on a non-existent session.
         try:
             async with httpx.AsyncClient(timeout=timeout) as client:
                 resp = await client.patch(
@@ -204,15 +206,14 @@ class PipelinePostHogClient:
                 resp.raise_for_status()
                 results["sharing_configuration:write"] = {"ok": True}
         except httpx.HTTPStatusError as e:
-            if e.response.status_code == 404:
-                # 404 means scope is granted, session just doesn't exist
-                results["sharing_configuration:write"] = {"ok": True}
-            else:
+            if e.response.status_code in (401, 403):
                 results["sharing_configuration:write"] = {
                     "ok": False,
                     "status": e.response.status_code,
                     "error": e.response.text[:200],
                 }
+            else:
+                results["sharing_configuration:write"] = {"ok": True}
         except httpx.RequestError:
             raise  # network error — can't test anything
 
